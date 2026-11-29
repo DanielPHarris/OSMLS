@@ -15,6 +15,7 @@ import { AGENT_EXPORT_COLUMNS, CLIENT_EXPORT_COLUMNS, exportDisclosure, exportsB
 import { addPhoto, createListing, updateListing } from "../src/lib/listings";
 import { createMember } from "../src/lib/members";
 import { createOffice } from "../src/lib/offices";
+import { CLIENT_LISTING_FIELDS, toClientListing } from "../src/lib/rules/client-copy";
 import { FEEDS, SERVED_RESOURCES, feedView } from "../src/lib/rules/data-exchange";
 import { MAX_SEARCH_RESULTS } from "../src/lib/rules/local";
 import { DEFAULT_CRITERIA } from "../src/lib/search-criteria";
@@ -75,6 +76,46 @@ describe("what a feed is", () => {
 });
 
 describe("the public display feed", () => {
+  it("carries the saved pin of a listing it carries, exactly, and no listing it does not carry can be found by one", async () => {
+    const pub = (await createDataConsumer(admin, { name: `Feeds ${run} pins public`, feed: "public" })).token;
+    const full = (await createDataConsumer(admin, { name: `Feeds ${run} pins full`, feed: "full" })).token;
+    const city = `Pins${run}`;
+    // Pins of this test's own, away from every other listing's.
+    const pinned = await createListing(agent, fields(city, { Latitude: "12.345678", Longitude: "98.765432" }));
+    const unpinned = await createListing(agent, fields(city));
+    const hidden = await createListing(agent, fields(city, { StandardStatus: "Coming Soon", Latitude: "12.345679", Longitude: "98.765433" }));
+    type Pin = { ListingKey: string; Latitude: number | null; Longitude: number | null };
+    const read = async (path: string, token: string) => (await (await get(path, token)).json()).value as Pin[];
+
+    // The pair as saved, and a listing with no pin is still there, with neither.
+    const inCity = await read(`/Property?$filter=City eq '${city}'&$select=ListingKey,Latitude,Longitude`, pub);
+    expect(inCity.find((r) => r.ListingKey === pinned.ListingKey)).toEqual({ ListingKey: pinned.ListingKey, Latitude: 12.345678, Longitude: 98.765432 });
+    expect(inCity.find((r) => r.ListingKey === unpinned.ListingKey)).toEqual({ ListingKey: unpinned.ListingKey, Latitude: null, Longitude: null });
+    expect(inCity.map((r) => r.ListingKey).sort()).toEqual([pinned.ListingKey, unpinned.ListingKey].sort());
+    const one = await (await get(`/Property('${pinned.ListingKey}')`, pub)).json();
+    expect([one.Latitude, one.Longitude]).toEqual([12.345678, 98.765432]);
+
+    // Asking by the pin, every way, finds the listing the feed carries and never the one it does not.
+    for (const filter of [
+      "Latitude eq 12.345679", "Longitude eq 98.765433", "Latitude gt 12.345678 and Latitude lt 12.35",
+      "Latitude ge 12.3 and Latitude le 12.4 and Longitude ge 98.7 and Longitude le 98.8", "not (Latitude lt 12.345679) and Latitude lt 12.35",
+    ]) {
+      expect((await read(`/Property?$filter=${filter}`, pub)).map((r) => r.ListingKey), filter).not.toContain(hidden.ListingKey);
+      expect((await read(`/Property?$filter=${filter}`, full)).map((r) => r.ListingKey), filter).toContain(hidden.ListingKey);
+    }
+    expect((await read("/Property?$filter=Latitude ge 12.3 and Latitude le 12.4", pub)).map((r) => r.ListingKey)).toEqual([pinned.ListingKey]);
+    const ordered = await read(`/Property?$filter=City eq '${city}'&$orderby=Latitude desc,ListingKey asc`, pub);
+    expect(ordered.map((r) => r.ListingKey)).not.toContain(hidden.ListingKey);
+    expect((await get(`/Property('${hidden.ListingKey}')`, pub)).status).toBe(404);
+
+    // The pin is the feed's alone: a client copy has what it had.
+    expect(CLIENT_LISTING_FIELDS).not.toContain("Latitude");
+    expect(CLIENT_LISTING_FIELDS).not.toContain("Longitude");
+    const copy = toClientListing({ listing: pinned, agentName: "A", officeName: "O", photoKeys: [] });
+    expect(Object.keys(copy)).not.toContain("Latitude");
+    expect(Object.keys(copy)).not.toContain("Longitude");
+  });
+
   it("carries only its fields and its four statuses, to every way of asking, while the full feed is unchanged", async () => {
     const pub = (await createDataConsumer(admin, { name: `Feeds ${run} public`, feed: "public" })).token;
     const full = (await createDataConsumer(admin, { name: `Feeds ${run} full`, feed: "full" })).token;
@@ -90,7 +131,7 @@ describe("the public display feed", () => {
 
     // ---- Its metadata describes its fields and no others ----
     const expected = {
-      Property: ["ListingKey", "ListingId", "StandardStatus", "PropertyType", "ListPrice", "ClosePrice", "CloseDate", "UnparsedAddress", "City", "StateOrProvince", "PostalCode", "BedroomsTotal", "BathroomsTotalInteger", "LivingArea", "LotSizeAcres", "YearBuilt", "PublicRemarks", "ListAgentKey", "ListOfficeKey", "ModificationTimestamp"],
+      Property: ["ListingKey", "ListingId", "StandardStatus", "PropertyType", "ListPrice", "ClosePrice", "CloseDate", "UnparsedAddress", "City", "StateOrProvince", "PostalCode", "BedroomsTotal", "BathroomsTotalInteger", "LivingArea", "LotSizeAcres", "YearBuilt", "PublicRemarks", "ListAgentKey", "ListOfficeKey", "ModificationTimestamp", "Latitude", "Longitude"],
       Member: ["MemberKey", "MemberFullName", "OfficeKey", "ModificationTimestamp"],
       Office: ["OfficeKey", "OfficeName", "ModificationTimestamp"],
     };
@@ -100,7 +141,7 @@ describe("the public display feed", () => {
       const type = new RegExp(`<EntityType Name="${resource}">([\\s\\S]*?)</EntityType>`).exec(metadata)![1];
       expect([...type.matchAll(/<Property Name="([^"]+)"/g)].map((m) => m[1]).sort(), resource).toEqual([...names].sort());
     }
-    for (const absent of ["ParcelNumber", "CountyOrParish", "Latitude", "OriginalListPrice", "DaysOnMarket", "StreetName", "MemberMlsId", "MemberStatus", "OfficePhone", "OfficeMlsId", "ShowingInstructions"]) {
+    for (const absent of ["ParcelNumber", "CountyOrParish", "OriginalListPrice", "DaysOnMarket", "StreetName", "MemberMlsId", "MemberStatus", "OfficePhone", "OfficeMlsId", "ShowingInstructions"]) {
       expect(metadata.includes(`"${absent}"`), absent).toBe(false);
     }
     expect((await (await get("/$metadata", full)).text()).includes('"ParcelNumber"')).toBe(true);
@@ -116,7 +157,7 @@ describe("the public display feed", () => {
 
     // ---- A field outside the feed does not exist for this consumer ----
     for (const path of [
-      "/Property?$select=ParcelNumber", "/Property?$filter=Latitude gt 0", "/Property?$orderby=DaysOnMarket", "/Property?$filter=StreetName eq 'Feed St'",
+      "/Property?$select=ParcelNumber", "/Property?$filter=CountyOrParish eq 'x'", "/Property?$orderby=DaysOnMarket", "/Property?$filter=StreetName eq 'Feed St'",
       "/Member?$select=MemberMlsId", "/Member?$filter=MemberStatus eq 'Active'", "/Office?$orderby=OfficePhone",
     ]) {
       expect((await get(path, pub)).status, path).toBe(400);

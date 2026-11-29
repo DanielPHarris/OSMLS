@@ -157,12 +157,20 @@ value. A test fails if a feed names anything that is not on the allowlist.
 | | Full | Public display |
 | --- | --- | --- |
 | Listings | Every status | Active, Active Under Contract, Pending, Closed |
-| Property | Everything on the allowlist | Keys, listing number, status, type, list price, sale price and date, address, city, state, ZIP code, bedrooms, bathrooms, living area, lot size, year built, public remarks, last change |
-| Left off Property | Nothing | Parcel, county, coordinates, original list price, days on market, street parts, contract and on-market dates, other timestamps |
+| Property | Everything on the allowlist | Keys, listing number, status, type, list price, sale price and date, address, city, state, ZIP code, bedrooms, bathrooms, living area, lot size, year built, public remarks, last change, and the map pin (latitude and longitude) |
+| Left off Property | Nothing | Parcel, county, original list price, days on market, street parts, contract and on-market dates, other timestamps |
 | Member | Agents, with member ID and status | Agents who have a listing in this feed: key, name, office |
 | Office | With office ID, status, phone, city, state | Offices that have a listing in this feed: key and name |
 | Media | Photos of any listing | Photos of listings in this feed |
 
+- **The map pin is in both feeds.** The public display feed gives a listing's
+  latitude and longitude exactly as its agent saved them, so a consumer can map a
+  listing without working out a place from the address. A pin can mark a spot the
+  address alone does not, such as one building on a long road, and every consumer
+  of this feed receives it for every listing the feed carries, sold ones included.
+  A listing with no pin is still in the feed, with neither value. This is the one
+  thing the feed has that a client copy does not (decided 2026-11-29); a printed
+  or shared client copy is unchanged.
 - **"Public display" is what the narrower feed is meant for.** It is still read only
   with a token, and being in it does not by itself mean a consumer may publish a
   listing: that is between the MLS and the consumer.
@@ -222,6 +230,11 @@ certification, variations not checked, plain HTTP, and small synthetic data.
 | --- | --- | --- |
 | Full | 153 passed, 0 failed, 173 skipped; 18 optional scenarios not supported | 6 steps passed, 1 skipped; 756 records; 49 warnings |
 | Public display | 147 passed, 0 failed, 179 skipped; 18 optional scenarios not supported | 6 steps passed, 1 skipped; 570 records; 32 warnings |
+
+These figures are from 2026-11-20 and have not been rerun since. On 2026-11-29 the
+public display feed gained two fields, Latitude and Longitude, both already in the
+full feed that was tested then; the tool has not been run against the public
+display feed as it now is.
 
 The six scenarios the public display feed skips and the full feed passes are the
 lookup tests on Member and Office. In that feed neither resource has a field that

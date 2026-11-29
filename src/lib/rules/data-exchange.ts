@@ -176,8 +176,8 @@ export const FOUND_LOOKUPS: Readonly<Record<string, { sources: readonly { resour
   MediaType: { sources: [{ resource: "Media", field: "MediaType" }] },
 };
 
-/** When the fixed descriptions of the feed (its fields, its fixed lookup values) last changed. Moved by hand with the allowlist. */
-export const DESCRIPTION_CHANGED = "2026-11-20T00:00:00.000Z";
+/** When the fixed descriptions of the feed (its fields, its fixed lookup values) last changed. Moved by hand with the allowlist and with a feed's fields. */
+export const DESCRIPTION_CHANGED = "2026-11-29T00:00:00.000Z";
 
 export const servedResource = (name: string): ServedResource | undefined => SERVED_RESOURCES.find((r) => r.name === name);
 
@@ -230,12 +230,15 @@ export const FEEDS = {
   public: {
     label: "Public display",
     purpose:
-      "Meant for showing listings to the public: listings that are Active, Active Under Contract, Pending or Closed, with the fields a client copy has. It is still read only with a token, and being in it does not by itself mean a consumer may publish a listing.",
+      "Meant for showing listings to the public: listings that are Active, Active Under Contract, Pending or Closed, with the fields a client copy has and the map pin. It is still read only with a token, and being in it does not by itself mean a consumer may publish a listing.",
     resources: {
       Property: {
         fields: [
           "ListingKey", "ListingId", "StandardStatus", "PropertyType", "ListPrice", "ClosePrice", "CloseDate", "UnparsedAddress", "City", "StateOrProvince", "PostalCode",
           "BedroomsTotal", "BathroomsTotalInteger", "LivingArea", "LotSizeAcres", "YearBuilt", "PublicRemarks", "ListAgentKey", "ListOfficeKey", "ModificationTimestamp",
+          // Not on a client copy. The pin as the listing agent saved it, so a consumer can map a listing: it can
+          // mark a spot the address alone does not. A listing with no pin has neither.
+          "Latitude", "Longitude",
         ],
         only: DISPLAYED,
         // As on a client copy: what a listing sold for, and when, only once it has sold.
