@@ -17,6 +17,9 @@ pnpm db:seed
 pnpm dev
 ```
 
+An optional Las Vegas demo, with listing photos, loads into a database of its own
+with `pnpm db:seed:las-vegas`: see [scripts/las-vegas-demo](../scripts/las-vegas-demo/README.md).
+
 ### Tests
 
 ```bash
