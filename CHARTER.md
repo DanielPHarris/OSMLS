@@ -130,7 +130,11 @@ production-ready.**
   is not built. What committing listing changes one at a time costs was
   measured, on one laptop with a synthetic dataset: the figures and their
   limits are in docs/operations.md, and nothing was changed because of them.
-- Deployed: nowhere. There is no hosted instance.
+- Deployed: as a demonstration only. Since 2026-11-29 the maintainer runs a
+  hosted demonstration on Railway with synthetic listings and photos. It has
+  been checked for authenticated feed access and for keeping its data across a
+  restart. It has not been validated for production MLS use, has no backups
+  arranged, and no real MLS uses it.
 
 ## 1. Purpose
 
@@ -576,7 +580,8 @@ Next, in this order unless contributors and the maintainer agree otherwise:
 Agreed by the maintainer on 2026-11-20: this roadmap ends with items 4 and 5,
 data exchange and then production operations, in that order. What section 4
 defers stays outside it unless the maintainer changes the scope. Finishing the
-roadmap is not production readiness: there is no hosted instance, and wider
+roadmap is not production readiness: the maintainer's hosted instance is a
+demonstration with synthetic data (since 2026-11-29), and wider
 browser and device testing, a security review, and the fair-housing design
 requirements below would still be needed before that could be said. Items 4
 and 5 are complete, and so is this roadmap, as of 2026-11-21. Nothing further

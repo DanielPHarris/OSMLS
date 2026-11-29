@@ -135,8 +135,10 @@ It is **not production-ready**.
 - **Validated locally.** The workflows above are covered by automated tests that run
   on each change, in Chromium on Linux, with synthetic data. All people, offices and
   listings in the demo are synthetic.
-- **Not yet used by a real MLS.** There is no hosted instance, and it has had no
-  security review.
+- **Not yet used by a real MLS.** It has had no security review. A hosted
+  demonstration runs on Railway with synthetic listings and photos. It has been
+  checked for authenticated feed access and persistence across a restart. It has
+  not been validated for production MLS use.
 - **Not RESO certified.** Only RESO certifies, and OSMLS has not been submitted.
   RESO's own certification tool has been run against a local instance, with the
   results and limits given in the [data exchange guide](docs/data-exchange.md). A
