@@ -475,6 +475,11 @@ Next, in this order unless contributors and the maintainer agree otherwise:
      offices only where they have a listing in it, by name.
    - A consumer's feed is fixed when it is added; changing it means revoking
      and adding another. Existing consumers are on the full feed.
+   - Amended by the maintainer on 2026-11-29: the public display feed also
+     carries a listing's saved map pin (Latitude and Longitude), exactly as
+     stored, for every listing the feed carries, so that a consumer can map a
+     listing. The feed is otherwise still the client-copy fields, and a client
+     copy itself is unchanged.
    - Members may export a search's listings as CSV in an agent kind and a
      client kind, from the up-to-100 listings a search reads, with no showing
      or lock box details in either.

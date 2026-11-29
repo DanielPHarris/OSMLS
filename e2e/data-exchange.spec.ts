@@ -136,7 +136,7 @@ test("a consumer on the public display feed reads only that feed, over HTTP", as
   const outside = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { Authorization: `Bearer ${token}`, Prefer: "odata.maxpagesize=200" } });
   const metadata = await (await outside.get("/api/reso/$metadata")).text();
   expect(metadata).toContain('<Property Name="ListPrice"');
-  for (const absent of ["ParcelNumber", "DaysOnMarket", "Latitude", "MemberMlsId", "OfficePhone"]) expect(metadata.includes(`"${absent}"`), absent).toBe(false);
+  for (const absent of ["ParcelNumber", "DaysOnMarket", "CountyOrParish", "MemberMlsId", "OfficePhone"]) expect(metadata.includes(`"${absent}"`), absent).toBe(false);
   const listings = (await (await outside.get("/api/reso/Property")).json()).value as Record<string, unknown>[];
   expect(listings.length).toBeGreaterThan(10);
   for (const listing of listings) {
