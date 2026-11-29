@@ -125,8 +125,8 @@ What the final run does **not** show:
   local name is too close to a standard one is unknown. A run that skips it cannot
   be certified.
 - **HTTPS was not tested.** The specification requires HTTPS with TLS 1.2 or later.
-  OSMLS serves plain HTTP and expects a deployment to put TLS in front of it; there
-  is no hosted instance.
+  OSMLS serves plain HTTP and expects a deployment to put TLS in front of it. The
+  tool was run against a local instance, not against the hosted demonstration.
 - **The data was synthetic and small**: the seeded demo listings, with placeholder
   photos added by `pnpm feed:fixtures`. Certification samples up to 100,000 records
   per resource.
