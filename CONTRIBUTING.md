@@ -13,10 +13,10 @@ contributions of code, tests, documentation, and MLS domain knowledge are welcom
 
 ## Pull requests
 
-Use pull requests for substantive changes. Keep each pull request focused on one
-coherent change that can be reviewed independently, and include review fixes in that
-same pull request. Maintainers may commit small documentation-only fixes directly to
-`main`.
+Every change to `main` goes through a pull request, small documentation fixes
+included. GitHub does not merge one until its checks have passed, and that applies
+to maintainers too. Keep each pull request focused on one coherent change that can
+be reviewed independently, and include review fixes in that same pull request.
 
 ## Setting up
 
