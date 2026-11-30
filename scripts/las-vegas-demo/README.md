@@ -8,8 +8,10 @@ sale and three recently sold, with photo galleries and map pins. It also
 supports trying search, the map and comparables inside OSMLS. The Washington
 data from `pnpm db:seed` stays the default, and has no photos.
 
-The website it was first made for is Fairbourne Realty, a fictional real estate
-demonstration website that is still under development.
+This dataset was created for
+[Fairbourne Realty](https://fairbourne-site-production.up.railway.app), a
+fictional real estate demonstration website that displays listings, photos and
+map locations supplied by OSMLS through the integration.
 
 ```bash
 pnpm db:seed:las-vegas
