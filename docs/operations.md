@@ -9,7 +9,8 @@ Running an OSMLS installation: backup and recovery, monitoring, and what committ
 One command backs up the
 database and the photo and document files together, and another restores them.
 
-**What this does and does not show.** There is no hosted instance. The backup and
+**What this does and does not show.** Nothing here shows that the hosted
+demonstration instance is backed up. The backup and
 restore mechanism is proved locally, by a drill in the test suite that destroys a
 database and its files and restores them. That shows the mechanism works. It does
 not show that any installation is protected: whether backups run, where they are

@@ -125,8 +125,8 @@ What the final run does **not** show:
   local name is too close to a standard one is unknown. A run that skips it cannot
   be certified.
 - **HTTPS was not tested.** The specification requires HTTPS with TLS 1.2 or later.
-  OSMLS serves plain HTTP and expects a deployment to put TLS in front of it; there
-  is no hosted instance.
+  OSMLS serves plain HTTP and expects a deployment to put TLS in front of it. The
+  run was against a local instance over HTTP, not the hosted demonstration instance.
 - **The data was synthetic and small**: the seeded demo listings, with placeholder
   photos added by `pnpm feed:fixtures`. Certification samples up to 100,000 records
   per resource.
@@ -141,7 +141,7 @@ What the final run does **not** show:
   without strict mode, to survey everything at once; the final run used neither.
 
 Not included: writing through the API, EntityEvent, feeds with differing field
-sets, file export, imports, webhooks, and a hosted instance.
+sets, file export, imports, webhooks, and the hosted demonstration instance.
 
 ## Feeds and file export
 

@@ -135,7 +135,9 @@ It is **not production-ready**.
 - **Validated locally.** The workflows above are covered by automated tests that run
   on each change, in Chromium on Linux, with synthetic data. All people, offices and
   listings in the demo are synthetic.
-- **Not yet used by a real MLS.** There is no hosted instance, and it has had no
+- **Not yet used by a real MLS.** One demonstration instance, with synthetic data,
+  is hosted: it feeds [Fairbourne Realty](https://www.fairbournerealty.com), a
+  demonstration brokerage website whose homes are fictional. OSMLS has had no
   security review.
 - **Not RESO certified.** Only RESO certifies, and OSMLS has not been submitted.
   RESO's own certification tool has been run against a local instance, with the
