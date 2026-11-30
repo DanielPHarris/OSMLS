@@ -89,7 +89,10 @@ describe("what is sent", () => {
     expect(email.subject).toBe(`New activity for your saved search "Alert ${city}"`);
     expect(email.text).toContain("1 listing has new activity");
     expect(email.text).toContain(`/saved-searches/${key}/activity`);
-    for (const absent of [listing.ListingId, listing.ListingKey, "Alert Ave", "480", "500"]) expect(email.text.includes(absent), absent).toBe(false);
+    // The search's own name and the link's key belong in the email, and either can contain any digits by chance.
+    // They are taken out before looking for the listing's details, so that only the listing can supply a match.
+    const rest = email.text.replaceAll(`Alert ${city}`, "").replaceAll(key, "");
+    for (const absent of [listing.ListingId, listing.ListingKey, "Alert Ave", "480", "500"]) expect(rest.includes(absent), absent).toBe(false);
 
     // The email did not mark anything as seen.
     const after = await state(key);
