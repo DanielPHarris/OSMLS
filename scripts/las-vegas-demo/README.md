@@ -9,7 +9,7 @@ supports trying search, the map and comparables inside OSMLS. The Washington
 data from `pnpm db:seed` stays the default, and has no photos.
 
 This dataset was created for
-[Fairbourne Realty](https://fairbourne-site-production.up.railway.app), a
+[Fairbourne Realty](https://www.fairbournerealty.com), a
 fictional real estate demonstration website that displays listings, photos and
 map locations supplied by OSMLS through the integration.
 
