@@ -22,6 +22,23 @@ a member's details and role, and suspend or reinstate a member's access, at
   one. Using a link ends the member's other sessions. With email off, the link is
   shown once to the staff member to pass on. There is no self-service "forgot
   password".
+- **Guessing a password.** After five wrong passwords for one email address within
+  15 minutes, further sign-in attempts on that address are refused, the right
+  password included, until the earliest of them is 15 minutes old. A successful
+  sign-in starts the count again. The count is kept for any address, whether or
+  not it has an account, so the answer does not reveal whether one exists. Both
+  numbers are in [src/lib/rules/local.ts](../src/lib/rules/local.ts). What this
+  does not do:
+  - It does not stop someone trying one password against many addresses, or a
+    flood of requests. Whatever stands in front of an installation still has to
+    deal with those.
+  - Anyone who knows a member's address can keep them from signing in for as
+    long as they keep guessing. Nothing lifts the limit early. A password link
+    does not: the new password is refused too until the limit has run out.
+  - A record of each failed attempt (the address and the time, never a password)
+    is deleted when that address signs in. Otherwise it is deleted, once a day
+    old, the next time anyone tries to sign in, so it can stay longer on an
+    installation where no one does.
 - **Changing an email** changes the sign-in address with it, and ends any password
   link already sent, since that went to the old address. Making a link and changing
   an email are taken one at a time for each member, so a link is always for the

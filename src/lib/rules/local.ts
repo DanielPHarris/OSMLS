@@ -44,3 +44,11 @@ export const MIN_PASSWORD_LENGTH = 12;
 // Compliance flags.
 export const MAX_FLAGS_PER_MEMBER_PER_DAY = 20;
 export const MAX_FLAG_TEXT_LENGTH = 1000;
+
+/*
+ * Signing in. After this many wrong passwords for one email address within the
+ * window, further attempts on that address are refused, the right password
+ * included, until the earliest of them is older than the window.
+ */
+export const SIGN_IN_FAILURES_ALLOWED = 5;
+export const SIGN_IN_WINDOW_MINUTES = 15;

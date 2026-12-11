@@ -9,6 +9,7 @@ import { MULTI_VALUE_SEPARATOR, type FieldErrors } from "@/lib/listing-input";
 import { ListingError, addPhoto, createListing, removePhoto, updateListing } from "@/lib/listings";
 import { withOneSettingsVersion } from "@/lib/market-time";
 import { getCurrentMember } from "@/lib/session";
+import { signInWithPassword } from "@/lib/sign-in";
 
 export type FormState = {
   /** True when the message reports success. */
@@ -21,11 +22,15 @@ export type FormState = {
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  try {
-    await auth.api.signInEmail({ body: { email, password } });
-  } catch {
-    return { message: "That email and password do not match an account.", values: { email } };
-  }
+  const result = await signInWithPassword(email, password);
+  if (!result.ok)
+    return {
+      message:
+        result.reason === "too-many"
+          ? `Too many sign-in attempts for this email address. Try again in ${result.retryInMinutes} ${result.retryInMinutes === 1 ? "minute" : "minutes"}.`
+          : "That email and password do not match an account.",
+      values: { email },
+    };
   redirect("/search");
 }
 
