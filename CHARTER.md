@@ -427,6 +427,19 @@ Next, in this order unless contributors and the maintainer agree otherwise:
      no stored snapshots.
    - Accumulating statuses never include Closed, Canceled, Expired or Withdrawn,
      and the relisting gap is 0 to 365 days.
+
+   Decided by the maintainer on 2026-12-10, after a review found that nothing
+   limited how many passwords could be tried at the sign-in form (issue #58):
+   - After five wrong passwords for one email address within 15 minutes,
+     further sign-in attempts on that address are refused, the right password
+     included, until the earliest is 15 minutes old.
+   - Accepted for the synthetic demonstration, knowing that someone who knows
+     a member's address can deliberately keep them locked out, and that a
+     password link does not lift the limit. It has not been decided for use
+     with real members.
+   - It does not address one password tried against many addresses, or a
+     flood of requests.
+
 3. Compliance flags. A tool to correct a wrongly linked relisting belongs here.
    Done 2026-11-20 as one issue and one pull request (issue #27).
 
