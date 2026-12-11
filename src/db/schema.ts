@@ -725,7 +725,8 @@ export type OperatingCondition = typeof operatingCondition.$inferSelect;
 /*
  * A sign-in attempt that did not succeed, kept only to limit guessing at a
  * password: which email address was tried, and when. No password is kept. Rows
- * are deleted when that address signs in, and after a day at most.
+ * are deleted when that address signs in; otherwise, once a day old, the next
+ * time anyone tries to sign in.
  */
 export const signInAttempt = pgTable(
   "OsmlsSignInAttempt",

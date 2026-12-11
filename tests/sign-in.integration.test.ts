@@ -73,8 +73,10 @@ describe("signing in", () => {
     expect(results.filter((r) => !r.ok && r.reason === "too-many")).toHaveLength(2);
   });
 
-  it("keeps no record of attempts longer than a day", async () => {
+  it("deletes attempts more than a day old the next time anyone tries to sign in", async () => {
     await wrong("old.attempt@osmls.example", start, 2);
+    // Nothing removes them on a schedule: they are still there a day later, until someone tries to sign in.
+    expect(await db.select().from(signInAttempt).where(eq(signInAttempt.Email, "old.attempt@osmls.example"))).toHaveLength(2);
     await wrong(JORDAN, after(25 * 60), 1);
     expect(await db.select().from(signInAttempt).where(eq(signInAttempt.Email, "old.attempt@osmls.example"))).toEqual([]);
   });

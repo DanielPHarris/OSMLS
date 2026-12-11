@@ -13,11 +13,20 @@ import { SIGN_IN_FAILURES_ALLOWED, SIGN_IN_WINDOW_MINUTES } from "./rules/local"
  * ever checked on.
  *
  * It is counted for each email address, whether or not it has an account, so
- * the answer says nothing about whether one exists. What it does not do: it
- * does not limit one visitor trying a single password against many addresses,
- * and anyone who knows a member's address can keep that member from signing
- * in for as long as they keep guessing. Staff can still send that member a
- * password link.
+ * the answer says nothing about whether one exists.
+ *
+ * What it does not do:
+ * - It does not limit one visitor trying a single password against many
+ *   addresses, or a flood of requests. Whatever stands in front of an
+ *   installation still has to deal with those.
+ * - Anyone who knows a member's address can keep that member from signing in
+ *   for as long as they keep guessing. Nothing lifts the limit early: setting
+ *   a new password through a link does not, so the new password is refused
+ *   too until the limit has run out.
+ *
+ * Attempts are deleted when their address signs in. Otherwise they are
+ * deleted, once a day old, the next time anyone tries to sign in; nothing
+ * removes them on a schedule, so with no sign-in attempts they stay.
  */
 
 const MINUTE = 60 * 1000;
