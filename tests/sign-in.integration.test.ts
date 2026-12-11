@@ -75,7 +75,7 @@ describe("signing in", () => {
 
   it("deletes attempts more than a day old the next time anyone tries to sign in", async () => {
     await wrong("old.attempt@osmls.example", start, 2);
-    // Nothing removes them on a schedule: they are still there a day later, until someone tries to sign in.
+    // They are on record now. Nothing in this test moves a clock: what removes them is the later attempt below.
     expect(await db.select().from(signInAttempt).where(eq(signInAttempt.Email, "old.attempt@osmls.example"))).toHaveLength(2);
     await wrong(JORDAN, after(25 * 60), 1);
     expect(await db.select().from(signInAttempt).where(eq(signInAttempt.Email, "old.attempt@osmls.example"))).toEqual([]);
