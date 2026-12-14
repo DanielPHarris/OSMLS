@@ -159,6 +159,7 @@ what is deferred.
 | [Data exchange](docs/data-exchange.md) | The RESO Web API feed, file export, importing new listings |
 | [Operations](docs/operations.md) | Backup and recovery, monitoring, performance measurement |
 | [Development](docs/development.md) | Running it for development, tests, how it is built, the data model |
+| [Proposals](docs/proposals/README.md) | Ideas that have been thought through and are not being built; none is a commitment |
 
 Each guide states the limits of what it describes, beside the feature they apply to.
 
