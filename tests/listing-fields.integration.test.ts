@@ -50,7 +50,8 @@ afterAll(async () => {
 
 describe("entering and changing answers", () => {
   it("comes with stories and garage spaces, for homes only", async () => {
-    expect((await listFieldDefinitions()).filter((d) => !d.name.startsWith("Test"))).toMatchObject([
+    // Left out: fields added by these tests, and by the browser tests if they ran on this database.
+    expect((await listFieldDefinitions()).filter((d) => !/^(Test|E2e)/.test(d.name))).toMatchObject([
       { name: "Stories", kind: "number", increment: 1, propertyTypes: ["Residential"] },
       { name: "GarageSpaces", kind: "number", increment: 0.5, propertyTypes: ["Residential"] },
     ]);
@@ -210,8 +211,12 @@ describe("descriptions", () => {
 
 describe("what does not carry the new fields", () => {
   it("is a client copy, an agent report and an exported file", async () => {
-    const made = await createListing(agent, input({ StreetNumber: "60", GarageSpaces: "77" }));
-    for (const copy of ["client", "agent"] as const) expect(JSON.stringify(await listingReport(agent, made.ListingKey, copy))).not.toMatch(/GarageSpaces|77/);
-    for (const kind of ["client", "agent"] as const) expect(toCsv((await searchExport(agent, criteria({}), kind))!)).not.toMatch(/GarageSpaces|77/);
+    // A word no key, number or date can contain, so finding it means the answer itself got out.
+    await loadFieldDefinitions({ name: "TestSecret", label: "Test secret", kind: "choice", choices: ["Zanzibar"], propertyTypes: ["Residential"] });
+    const made = await createListing(agent, input({ StreetNumber: "60", GarageSpaces: "2", TestSecret: "Zanzibar" }));
+    expect(answersOf(made)).toMatchObject({ TestSecret: "Zanzibar" });
+    const carried = /GarageSpaces|TestSecret|Zanzibar|OsmlsLocalFields/;
+    for (const copy of ["client", "agent"] as const) expect(JSON.stringify(await listingReport(agent, made.ListingKey, copy))).not.toMatch(carried);
+    for (const kind of ["client", "agent"] as const) expect(toCsv((await searchExport(agent, criteria({}), kind))!)).not.toMatch(carried);
   });
 });
