@@ -193,6 +193,12 @@ describe("bathrooms by type and association dues", () => {
   });
 
   it("works out the same figure in the database as on the page", async () => {
+    expect(await found({ maxMonthlyDues: 100.16 })).toEqual([]);
+    const half = await createListing(agent, input({ StreetNumber: "90", AssociationFee: "1201.86", AssociationFeeFrequency: "Annually" }));
+    expect(monthlyDues(half)).toBe(100.16);
+    expect(await found({ minMonthlyDues: 100.16, maxMonthlyDues: 100.16 })).toEqual(["90"]);
+    expect(await found({ maxMonthlyDues: 100.15 })).toEqual([]);
+
     const amounts = [0, 0.01, 0.05, 1, 33.33, 99.99, 100, 250.5, 1000];
     const often = ["Monthly", "Quarterly", "Semi-Annually", "Annually", "Weekly"];
     const cases = amounts.flatMap((a, i) => often.map((f, j) => ({ AssociationFee: a, AssociationFeeFrequency: f, ...(i % 2 ? { AssociationFee2: amounts[(i + j) % amounts.length], AssociationFee2Frequency: often[(i + j) % often.length] } : {}) })));
@@ -202,6 +208,19 @@ describe("bathrooms by type and association dues", () => {
       const [{ dues }] = await db.select({ dues: monthlyDuesSql() }).from(property).where(eq(property.ListingKey, made.ListingKey));
       expect(dues === null ? null : Number(dues), JSON.stringify(answers)).toBe(monthlyDues({ OsmlsLocalFields: answers }));
     }
+
+    // Every amount in cents from $1,200.00 to $1,202.39, each way of paying, alone and with a second fee: ties included.
+    const pairs = await db.execute(sql`
+      select answers as "OsmlsLocalFields", ${monthlyDuesSql()} as dues
+      from generate_series(120000, 120239) cents
+      cross join unnest(array['Monthly', 'Quarterly', 'Semi-Annually', 'Annually']) paid
+      cross join unnest(array[null, 'Quarterly', 'Annually']) paid2
+      cross join lateral (select jsonb_strip_nulls(jsonb_build_object('AssociationFee', cents / 100.0, 'AssociationFeeFrequency', paid,
+        'AssociationFee2', case when paid2 is not null then (cents % 97) / 100.0 end, 'AssociationFee2Frequency', paid2)) as answers) a
+      cross join lateral (select a.answers as "OsmlsLocalFields") "Property"`);
+    expect(pairs.rows).toHaveLength(240 * 4 * 3);
+    const differ = (pairs.rows as { OsmlsLocalFields: Record<string, number>; dues: string | null }[]).filter((r) => Number(r.dues) !== monthlyDues(r));
+    expect(differ.slice(0, 3)).toEqual([]);
   });
 });
 

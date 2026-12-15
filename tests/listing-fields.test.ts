@@ -192,6 +192,9 @@ describe("rules between fields", () => {
     ["nothing answered", {}, null],
     ["twice a year", { AssociationFee: 600, AssociationFeeFrequency: "Semi-Annually" }, 100],
     ["once a year", { AssociationFee: 1000, AssociationFeeFrequency: "Annually" }, 83.33],
+    // Exactly half a cent over, which rounds up: 1201.86 / 12 is 100.155.
+    ["half a cent", { AssociationFee: 1201.86, AssociationFeeFrequency: "Annually" }, 100.16],
+    ["half a cent from two fees together", { AssociationFee: 0.01, AssociationFeeFrequency: "Quarterly", AssociationFee2: 0.02, AssociationFee2Frequency: "Annually" }, 0.01],
     ["a frequency it cannot compare", { AssociationFee: 100, AssociationFeeFrequency: "Weekly" }, null],
     ["a second fee it cannot compare", { AssociationFee: 100, AssociationFeeFrequency: "Monthly", AssociationFee2: 5, AssociationFee2Frequency: "Weekly" }, null],
   ] as const)("%s by the month", (_what, answers, expected) => {

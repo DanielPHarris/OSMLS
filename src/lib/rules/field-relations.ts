@@ -47,11 +47,12 @@ export function relationErrors(answers: Answers, totalBathrooms: number | null, 
 
 // ---- Association dues by the month ----
 
-const monthly = (amount: Answer | undefined, frequency: Answer | undefined): number | null => {
+/** What a fee comes to in a year, in whole cents so that nothing is lost, or null where that is not known. */
+const centsAYear = (amount: Answer | undefined, frequency: Answer | undefined): number | null => {
   if (typeof amount !== "number") return null;
   if (amount === 0) return 0;
   const payments = typeof frequency === "string" && Object.hasOwn(PAYMENTS_A_YEAR, frequency) ? PAYMENTS_A_YEAR[frequency] : undefined;
-  return payments === undefined ? null : (amount * payments) / 12;
+  return payments === undefined ? null : Math.round(amount * 100) * payments;
 };
 
 /**
@@ -59,13 +60,17 @@ const monthly = (amount: Answer | undefined, frequency: Answer | undefined): num
  * is not known. No association is nothing to pay. A second fee that was not
  * reported adds nothing, so this is the total of what was reported, not a
  * promise that there is no more.
+ *
+ * The year's fees are added up before dividing, and half a cent rounds up, here
+ * and in monthlyDuesSql alike: a search must find a listing at the figure shown
+ * on it.
  */
 export function monthlyDues(listing: { OsmlsLocalFields: unknown }): number | null {
   const a = answersOf(listing);
   if (a.AssociationYN === false) return 0;
-  const first = monthly(a.AssociationFee, a.AssociationFeeFrequency);
-  const second = a.AssociationFee2 === undefined ? 0 : monthly(a.AssociationFee2, a.AssociationFee2Frequency);
-  return first === null || second === null ? null : Math.round((first + second) * 100) / 100;
+  const first = centsAYear(a.AssociationFee, a.AssociationFeeFrequency);
+  const second = a.AssociationFee2 === undefined ? 0 : centsAYear(a.AssociationFee2, a.AssociationFee2Frequency);
+  return first === null || second === null ? null : Math.floor((first + second + 6) / 12) / 100;
 }
 
 /** The same figure in the database, for searching. Null, and so never a match, where it is not known. */
@@ -73,7 +78,7 @@ export function monthlyDuesSql(): SQL<number | null> {
   const text = (name: string) => sql`(${property.OsmlsLocalFields} ->> ${name}::text)`;
   const one = ({ fee, frequency }: (typeof FEES)[number]) => {
     const payments = sql.join(Object.entries(PAYMENTS_A_YEAR).map(([name, n]) => sql`when ${name}::text then ${n}::numeric`), sql` `);
-    return sql`(case when ${text(fee)}::numeric = 0 then 0 else ${text(fee)}::numeric * (case ${text(frequency)} ${payments} end) / 12 end)`;
+    return sql`(case when ${text(fee)}::numeric = 0 then 0 else ${text(fee)}::numeric * (case ${text(frequency)} ${payments} end) end)`;
   };
-  return sql<number | null>`(case when ${text("AssociationYN")} = 'false' then 0 else round(${one(FEES[0])} + (case when ${text(FEES[1].fee)} is null then 0 else ${one(FEES[1])} end), 2) end)`;
+  return sql<number | null>`(case when ${text("AssociationYN")} = 'false' then 0 else round((${one(FEES[0])} + (case when ${text(FEES[1].fee)} is null then 0 else ${one(FEES[1])} end)) / 12, 2) end)`;
 }
