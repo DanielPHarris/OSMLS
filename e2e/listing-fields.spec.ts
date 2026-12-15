@@ -122,6 +122,8 @@ test("an agent answers described fields, members search them, and a new one need
   await page.goto(`${listingUrl}/edit`);
   await page.getByLabel("Property type").selectOption("Land");
   await expect(page.getByTestId("dropped-answers")).toContainText("Bedrooms, Bathrooms, Garage spaces");
+  // Retired, and still said: the answer is about to go.
+  await expect(page.getByTestId("dropped-answers")).toContainText("Private pool");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(fact(page, "Garage spaces")).toHaveCount(0);
   await expect(fact(page, "Bedrooms")).toHaveCount(0);
@@ -133,6 +135,7 @@ test("an agent answers described fields, members search them, and a new one need
   await signIn(page, "morgan.ellis@osmls.example");
   await page.goto(listingUrl);
   const rows = page.getByTestId("history-table").locator("tbody tr");
-  await expect(rows.filter({ hasText: "Private pool" })).toContainText("Not answered");
+  // Answered, then removed when the home became land, although the field was retired by then.
+  await expect(rows.filter({ hasText: "Private pool" })).toHaveText([/Private pool\s*Yes\s*Not answered/, /Private pool\s*Not answered\s*Yes/]);
   await expect(rows.filter({ hasText: "Garage spaces" })).toHaveCount(2);
 });

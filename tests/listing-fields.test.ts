@@ -66,6 +66,12 @@ describe("answers to described fields", () => {
     expect(changedAnswers(had.answers, after.answers)).toEqual(["GarageSpaces", "PoolYN"]);
   });
 
+  it("removes a retired field's answer too when it does not apply to the new type, and only then", () => {
+    const retired = ALL.map((d) => ({ ...d, retired: true }));
+    expect(checkAnswers(retired, "Land", {}, had).answers).toEqual({ Fee: 40 });
+    expect(checkAnswers(retired, "Residential", {}, had).answers).toEqual(had.answers);
+  });
+
   it("never makes an old listing impossible to save when a description becomes stricter", () => {
     const stricter = [{ ...garage, maximum: 1 }, { ...fee, propertyTypes: ["Land" as const] }, { ...pool, retired: true }];
     expect(checkAnswers(stricter, "Residential", { GarageSpaces: "2", Fee: "40", PoolYN: "yes" }, had)).toEqual({ answers: had.answers, errors: {} });

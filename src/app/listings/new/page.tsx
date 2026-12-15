@@ -17,7 +17,7 @@ export default async function NewListingPage() {
         initial={{ StandardStatus: "Active", PropertyType: "Residential", ListingContractDate: new Date().toISOString().slice(0, 10) }}
         statusOptions={INITIAL_STATUSES}
         propertyTypes={PROPERTY_TYPES}
-        fields={(await listFieldDefinitions()).filter((f) => !f.retired)}
+        fields={await listFieldDefinitions()}
         isStaffCorrection={false}
         cancelHref="/search"
         mapConfig={getMapConfig()}

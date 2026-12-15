@@ -103,7 +103,7 @@ const isSameAnswer = (typed: string, had: Answer | undefined): boolean =>
  * - An answer that has not changed is not checked again, so a description that
  *   became stricter never makes an old listing impossible to save.
  * - When the property type changes, answers that do not apply to the new type
- *   go. The change is in the listing's history.
+ *   go, those of retired fields included. The change is in the listing's history.
  */
 export function checkAnswers(
   definitions: readonly FieldDefinition[],
@@ -117,9 +117,10 @@ export function checkAnswers(
   for (const d of definitions) {
     const had = isOwnKey(before, d.name) ? before[d.name] : undefined;
     const typed = isOwnKey(raw, d.name) && raw[d.name] != null ? String(raw[d.name]).trim() : undefined;
+    // Retired or not: an answer about a home does not describe the same place as land.
+    if (!appliesTo(d, propertyType) && current && current.propertyType !== propertyType) delete answers[d.name];
     if (d.retired) continue;
     if (!appliesTo(d, propertyType)) {
-      if (current && current.propertyType !== propertyType) delete answers[d.name];
       if (typed && !isSameAnswer(typed, had)) errors[d.name] = `${d.label} does not apply to ${propertyType}.`;
       continue;
     }

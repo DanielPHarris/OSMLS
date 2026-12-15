@@ -327,6 +327,11 @@ describe("descriptions", () => {
     // Not wider than it was: the listing that never answered is still left out.
     expect((await searchListings(criteriaToFilters(opened!.criteria, agent))).rows.map((r) => r.listing.StreetNumber)).toEqual(["50"]);
     expect((await getActivity(agent, saved.SavedSearchKey))!.retired).toEqual(["Test spare"]);
+    // Once the property is land the answer no longer describes it: it goes, the search stops finding it, and history keeps it.
+    const land = await updateListing(agent, made.ListingKey, input({ StreetNumber: "50", PropertyType: "Land" }));
+    expect(answersOf(land.listing)).toEqual({});
+    expect((await searchListings(criteriaToFilters(opened!.criteria, agent))).rows).toEqual([]);
+    expect((await historyOf(made.ListingKey)).find((h) => h.FieldName === "TestSpare")).toMatchObject({ PreviousValue: "7", NewValue: null });
     await loadFieldDefinitions(spare);
   });
 

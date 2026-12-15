@@ -13,7 +13,7 @@ type Props = {
   initial: Record<string, string>;
   statusOptions: readonly string[];
   propertyTypes: readonly string[];
-  /** Described fields in use, for every property type. The form asks those that apply to the type chosen. */
+  /** Every described field. The form asks those in use that apply to the type chosen. */
   fields: readonly FieldDefinition[];
   /** MLS staff edits are corrections and must carry a reason. */
   isStaffCorrection: boolean;
@@ -26,7 +26,7 @@ export function ListingForm({ listingKey, initial, statusOptions, propertyTypes,
   const [state, action, pending] = useActionState<FormState, FormData>(saveListing.bind(null, listingKey), {});
   const [propertyType, setPropertyType] = useState(initial.PropertyType ?? "");
   const applies = (f: FieldDefinition, type: string) => (f.propertyTypes as string[]).includes(type);
-  const asked = fields.filter((f) => applies(f, propertyType));
+  const asked = fields.filter((f) => !f.retired && applies(f, propertyType));
   // Answers the listing has that saving it as the type now chosen would remove.
   const dropped = [
     ...(initial.BedroomsTotal && hasRooms(initial.PropertyType) && !hasRooms(propertyType) ? ["Bedrooms", "Bathrooms"] : []),

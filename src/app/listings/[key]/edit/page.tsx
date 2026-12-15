@@ -55,7 +55,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
         initial={initial}
         statusOptions={isStaff ? STANDARD_STATUSES : [status, ...STATUS_TRANSITIONS[status]]}
         propertyTypes={PROPERTY_TYPES}
-        fields={(await listFieldDefinitions()).filter((f) => !f.retired)}
+        fields={await listFieldDefinitions()}
         isStaffCorrection={isStaff}
         cancelHref={`/listings/${listing.ListingKey}`}
         mapConfig={getMapConfig()}

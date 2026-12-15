@@ -297,7 +297,8 @@ anyone opens.
   saved searches depend on them. Choose the kind with care.
 - **Nothing is deleted.** A retired field is no longer asked or offered. Listings keep
   their answers and history. A saved search that asks about it finds what it found
-  before, and tells its owner the field is no longer in use.
+  before, and tells its owner the field is no longer in use. An answer goes only when the
+  listing's property type changes to one the field does not apply to, as for any field.
 - **Becoming stricter does not block old listings.** A new limit applies when an answer
   is next changed.
 - **Not every field can be added this way.** One that needs a calculation, a link to
