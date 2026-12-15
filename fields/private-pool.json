@@ -1,0 +1,6 @@
+{
+  "name": "PoolPrivateYN",
+  "label": "Private pool",
+  "kind": "boolean",
+  "propertyTypes": ["Residential"]
+}

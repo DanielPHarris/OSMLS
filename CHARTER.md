@@ -130,6 +130,11 @@ production-ready.**
   is not built. What committing listing changes one at a time costs was
   measured, on one laptop with a synthetic dataset: the figures and their
   limits are in docs/operations.md, and nothing was changed because of them.
+- Listing field definitions (roadmap item 6) are implemented and tested. Descriptive
+  fields are described as data, and one was added to a running installation by its
+  description alone. Homes can record stories, garage spaces, bathrooms by type and
+  association fees, and land is no longer asked for bedrooms and bathrooms. These
+  fields are for signed-in members only, and there is no screen for managing them.
 - Deployed: as a demonstration only. Since 2026-11-29 the maintainer runs a
   hosted demonstration on Railway with synthetic listings and photos. It has
   been checked for authenticated feed access and for keeping its data across a
@@ -695,9 +700,9 @@ The maintainer has since added one phase:
 
    | Slice | Delivers | Status |
    | --- | --- | --- |
-   | 1 | Field descriptions for all four kinds of field named below, proved with number of stories and garage spaces, and search by property type and by those two fields | Built and tested on a branch 2026-12-15; not merged |
-   | 2 | Full, three-quarter, half and quarter bathrooms; whether there is an association, and up to two fees each with its frequency, searched by the month; land listings no longer asked for bedrooms and bathrooms | Built and tested on a branch 2026-12-15; not merged |
-   | 3 | Private pool, yes or no, added to a running installation by its description alone | Not started |
+   | 1 | Field descriptions for all four kinds of field named below, proved with number of stories and garage spaces, and search by property type and by those two fields | Done 2026-12-15 (issue #64) |
+   | 2 | Full, three-quarter, half and quarter bathrooms; whether there is an association, and up to two fees each with its frequency, searched by the month; land listings no longer asked for bedrooms and bathrooms | Done 2026-12-15 (issue #64) |
+   | 3 | Private pool, yes or no, added to a running installation by its description alone | Done 2026-12-15 (issue #64) |
 
    How fields are kept:
    - **The fields OSMLS has today stay as they are,** each with its own database column:
@@ -742,6 +747,16 @@ The maintainer has since added one phase:
    structure and no redeployment, and it can be entered, checked, searched and seen in
    history. The yes or no kind is built and tested in slice 1, so that slice 3 adds a
    field and nothing else.
+
+   All three slices are done, so this phase is complete. For slice 3 the pool field was
+   loaded into a running local copy on 2026-12-15 from
+   [fields/private-pool.json](fields/private-pool.json). The same server process went on
+   running the same build, and no table or column changed. The field was then asked of
+   homes and not of land, answered yes, no and not at all, searched, saved in a search,
+   and found in change history, and was absent from a client report and an exported file.
+   It is not loaded into an installation unless its operator loads it. One limit is
+   known: each described field adds a box to the search page, which will not suit an MLS
+   with many fields.
 
    Tried first, outside OSMLS, on 2026-12-15: a throwaway database in which yes/no and
    multiple-choice fields were added by description alone and then worked in

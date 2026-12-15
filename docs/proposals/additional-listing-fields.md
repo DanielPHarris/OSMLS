@@ -1,6 +1,11 @@
 # Additional listing fields
 
-**Status: Proposed.** Not on the roadmap. Written 2026-12-13.
+**Status: Implemented in part.** Written 2026-12-13. Phase 6 of the
+[charter's roadmap](../../CHARTER.md#10-roadmap) delivered the first fields below except
+heating and cooling, and number of stories from the other candidates. How they work is in
+the [administration guide](../administration.md#listing-fields). The rest is still a
+proposal and not on the roadmap. Where this page and the charter differ, the charter is
+what was built.
 
 ## The problem
 

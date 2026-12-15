@@ -272,6 +272,9 @@ file.
 pnpm fields:load waterfront.json
 ```
 
+A ready-made one, for a private pool, is in
+[fields/private-pool.json](../fields/private-pool.json).
+
 The field is asked, checked, searched and recorded in change history from the next page
 anyone opens.
 

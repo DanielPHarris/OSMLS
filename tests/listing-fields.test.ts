@@ -1,3 +1,4 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { changedAnswers, checkAnswers, displayAnswer, readDefinition, retiredIn, type FieldDefinition } from "../src/lib/listing-fields";
 import { monthlyDues, relationErrors } from "../src/lib/rules/field-relations";
@@ -143,6 +144,11 @@ describe("reading a description", () => {
   it("accepts a complete one", () => {
     expect(readDefinition(good)).toEqual({ definition: field({ name: "PoolPrivateYN", label: "Private pool", kind: "boolean" }) });
   });
+  it.each(readdirSync("fields"))("accepts the ready-made fields/%s", (file) => {
+    const raw = JSON.parse(readFileSync(`fields/${file}`, "utf8"));
+    for (const one of Array.isArray(raw) ? raw : [raw]) expect(readDefinition(one)).toHaveProperty("definition");
+  });
+
   it("takes a number as whole unless it says otherwise", () => {
     const number = { name: "Rooms", label: "Rooms", kind: "number", propertyTypes: ["Residential"] };
     expect(readDefinition(number)).toMatchObject({ definition: { increment: 1 } });

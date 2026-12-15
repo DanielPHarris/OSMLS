@@ -59,7 +59,7 @@ afterAll(async () => {
 describe("entering and changing answers", () => {
   it("comes with its first fields, asked of the types they suit", async () => {
     // Left out: fields added by these tests, and by the browser tests if they ran on this database.
-    expect((await listFieldDefinitions()).filter((d) => !/^(Test|E2e)/.test(d.name))).toMatchObject([
+    expect((await listFieldDefinitions()).filter((d) => !/^(Test|PoolPrivateYN)/.test(d.name))).toMatchObject([
       { name: "Stories", kind: "number", increment: 1, propertyTypes: ["Residential"] },
       { name: "GarageSpaces", kind: "number", increment: 0.5, propertyTypes: ["Residential"] },
       ...["BathroomsFull", "BathroomsThreeQuarter", "BathroomsHalf", "BathroomsOneQuarter"].map((name) => ({ name, kind: "number", increment: 1, propertyTypes: ["Residential"], searchable: true })),

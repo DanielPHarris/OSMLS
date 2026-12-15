@@ -4,7 +4,7 @@
  * application is running is asked, searched and recorded without a restart.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -59,40 +59,41 @@ test("an agent answers described fields, members search them, and a new one need
   await expect(fact(page, "Number of stories")).toHaveText("Not answered");
 
   // ---- A field described while the server runs ----
-  loadField({ name: "E2eCornerLotYN", label: "Corner lot", kind: "boolean", propertyTypes: ["Residential"] });
+  const pool = JSON.parse(readFileSync("fields/private-pool.json", "utf8"));
+  loadField(pool);
   await page.goto(`${listingUrl}/edit`);
-  await expect(page.getByLabel("Corner lot")).toHaveValue("");
-  await page.getByLabel("Corner lot").selectOption("Yes");
+  await expect(page.getByLabel("Private pool")).toHaveValue("");
+  await page.getByLabel("Private pool").selectOption("Yes");
   await page.getByLabel("Garage spaces").fill("2.5");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Changes saved.");
-  await expect(fact(page, "Corner lot")).toHaveText("Yes");
+  await expect(fact(page, "Private pool")).toHaveText("Yes");
 
   // ---- Searching, saving the search, and running it again ----
   await page.goto("/search");
   await page.getByLabel("Address contains").fill(street);
   await page.getByRole("group", { name: "Property type" }).getByLabel("Residential", { exact: true }).check();
   await page.getByLabel("Garage spaces, at least").fill("2.5");
-  await page.getByLabel("Corner lot").selectOption("Yes");
+  await page.getByLabel("Private pool").selectOption("Yes");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByTestId("result-count")).toHaveText("1 listing");
   await page.getByLabel("Name", { exact: true }).fill(street);
   await page.getByRole("button", { name: "Save this search" }).click();
   await expect(page.getByText("Search saved.")).toBeVisible();
   await page.goto("/saved-searches");
-  await expect(page.getByText(/garage spaces: 2.5 or more · corner lot: yes/)).toBeVisible();
+  await expect(page.getByText(/garage spaces: 2.5 or more · private pool: yes/)).toBeVisible();
 
   // Number of stories was never answered, so asking about it leaves the listing out.
   await page.goto(`/search?s=1&address=${encodeURIComponent(street)}&Stories.max=200`);
   await expect(page.getByTestId("result-count")).toHaveText("No listings match.");
 
   // ---- Retired: the saved search still finds what it found, and says so ----
-  loadField({ name: "E2eCornerLotYN", label: "Corner lot", kind: "boolean", propertyTypes: ["Residential"], retired: true });
+  loadField({ ...pool, retired: true });
   await page.goto("/search");
-  await expect(page.getByLabel("Corner lot")).toHaveCount(0);
-  await page.goto(`/search?s=1&address=${encodeURIComponent(street)}&E2eCornerLotYN.is=yes`);
+  await expect(page.getByLabel("Private pool")).toHaveCount(0);
+  await page.goto(`/search?s=1&address=${encodeURIComponent(street)}&PoolPrivateYN.is=yes`);
   await expect(page.getByTestId("result-count")).toHaveText("1 listing");
-  await expect(page.getByTestId("retired-fields")).toContainText("Corner lot");
+  await expect(page.getByTestId("retired-fields")).toContainText("Private pool");
 
   // ---- Bathrooms by type must agree with the total, and dues are compared by the month ----
   await page.goto(`${listingUrl}/edit`);
@@ -132,6 +133,6 @@ test("an agent answers described fields, members search them, and a new one need
   await signIn(page, "morgan.ellis@osmls.example");
   await page.goto(listingUrl);
   const rows = page.getByTestId("history-table").locator("tbody tr");
-  await expect(rows.filter({ hasText: "Corner lot" })).toContainText("Not answered");
+  await expect(rows.filter({ hasText: "Private pool" })).toContainText("Not answered");
   await expect(rows.filter({ hasText: "Garage spaces" })).toHaveCount(2);
 });
