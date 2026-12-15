@@ -12,6 +12,7 @@ import {
   type SavedSearch,
 } from "../db/schema";
 import { canUseCollection, canUseSavedSearch, type Viewer } from "./access";
+import { listFieldDefinitions } from "./field-definitions";
 import { ListingError, withoutShowing } from "./listings";
 import { getMarketTime } from "./market-time";
 import {
@@ -78,9 +79,11 @@ async function lockOwner(tx: Tx, viewer: ActiveViewer) {
   await tx.select({ k: member.MemberKey }).from(member).where(eq(member.MemberKey, viewer.MemberKey)).for("update");
 }
 
-/** Only what the criteria definition knows about is ever stored. */
-function storable(criteria: SearchCriteria): SearchCriteria {
-  return criteriaFromStored(JSON.parse(JSON.stringify(criteria))).criteria;
+/** Only what the criteria definition knows about is ever stored. With it, the same criteria in words. */
+async function storable(criteria: SearchCriteria) {
+  const definitions = await listFieldDefinitions();
+  const stored = criteriaFromStored(JSON.parse(JSON.stringify(criteria)), definitions).criteria;
+  return { stored, inWords: describeCriteria(stored, definitions) };
 }
 
 // ---- Saved searches ----
@@ -115,13 +118,13 @@ export async function getSavedSearch(viewer: Viewer, key: unknown): Promise<Save
  */
 export async function openSavedSearch(viewer: Viewer, key: unknown) {
   const row = await getSavedSearch(viewer, key);
-  return row ? { savedSearch: row, ...criteriaFromStored(row.OsmlsCriteria) } : null;
+  return row ? { savedSearch: row, ...criteriaFromStored(row.OsmlsCriteria, await listFieldDefinitions()) } : null;
 }
 
 export async function createSavedSearch(viewer: Viewer, name: unknown, criteria: SearchCriteria): Promise<SavedSearch> {
   const owner = active(viewer);
   const SavedSearchName = checkedName(name);
-  const stored = storable(criteria);
+  const { stored, inWords } = await storable(criteria);
   return namedOnce(() =>
     db.transaction(async (tx) => {
       await lockOwner(tx, owner);
@@ -137,7 +140,7 @@ export async function createSavedSearch(viewer: Viewer, name: unknown, criteria:
           MemberKey: owner.MemberKey,
           SavedSearchName,
           OsmlsCriteria: stored,
-          SearchQueryHumanReadable: describeCriteria(stored),
+          SearchQueryHumanReadable: inWords,
           // A new saved search starts with no activity.
           OsmlsActivitySeenThrough: LATEST_HISTORY_SEQUENCE,
         })
@@ -165,14 +168,14 @@ export async function renameSavedSearch(viewer: Viewer, key: unknown, name: unkn
 
 export async function updateSavedSearchCriteria(viewer: Viewer, key: unknown, criteria: SearchCriteria): Promise<SavedSearch> {
   const owner = active(viewer);
-  const stored = storable(criteria);
+  const { stored, inWords } = await storable(criteria);
   return db.transaction(async (tx) => {
     await lockSavedSearch(tx, owner, key);
     const [updated] = await tx
       .update(savedSearch)
       .set({
         OsmlsCriteria: stored,
-        SearchQueryHumanReadable: describeCriteria(stored),
+        SearchQueryHumanReadable: inWords,
         ModificationTimestamp: new Date(),
         // Earlier activity was measured against other criteria, so it starts again.
         OsmlsActivitySeenThrough: LATEST_HISTORY_SEQUENCE,

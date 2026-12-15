@@ -687,13 +687,15 @@ The maintainer has since added one phase:
    [Data Dictionary catalog](docs/proposals/reso-dictionary-catalog.md)). Neither is
    part of this phase. The phase must not stand in their way.
 
+   Approved by the maintainer on 2026-12-15 (issue #64).
+
    Three slices, built in order on one branch and reviewed after each, with one pull
    request for the phase. If slice 1 shows the approach does not work, the phase stops
    there. The phase is complete only when all three slices are.
 
    | Slice | Delivers | Status |
    | --- | --- | --- |
-   | 1 | Field descriptions for all four kinds of field named below, proved with number of stories and garage spaces, and search by property type and by those two fields | Not started |
+   | 1 | Field descriptions for all four kinds of field named below, proved with number of stories and garage spaces, and search by property type and by those two fields | Built and tested on a branch 2026-12-15; not merged |
    | 2 | Full, three-quarter and half bathrooms; association fee and its frequency; land listings no longer asked for bedrooms and bathrooms | Not started |
    | 3 | Private pool, yes or no, added to a running installation by its description alone | Not started |
 

@@ -77,6 +77,11 @@ instance, within the limits described in the [data exchange guide](data-exchange
 have not been checked, and OSMLS has not been through certification. OSMLS
 offers nine of the ten 2.1 property types; "Commercial Real Estate" is not offered.
 
+Two kinds of listing field exist. The fields an MLS cannot run without are columns. Others
+are described as data (`src/lib/listing-fields.ts`) and their answers are kept together.
+The database does not check those answers one by one, so nothing may write them except
+through `checkAnswers`.
+
 Columns that are not in the Data Dictionary start with `Osmls`:
 
 | Column | Purpose |
@@ -91,7 +96,8 @@ Columns that are not in the Data Dictionary start with `Osmls`:
 | `OsmlsExport` (table) | Each file a member exported from a search: who, which kind, the search, and how many listings |
 | `OsmlsImport`, `OsmlsImportRow` (tables) | Each file of new listings staff uploaded, each row's outcome, and the listing it created |
 | `Member.OsmlsUserId` | Links a member to their sign-in account |
-| `Property.OsmlsLocalFields` | Reserved for an MLS's own fields; not used yet |
+| `OsmlsFieldDefinition` (table) | Listing fields described as data: name, label, kind, limits, and the property types asked |
+| `Property.OsmlsLocalFields` | A listing's answers to described fields, by field name. A name that is absent was not answered |
 | `Media.OsmlsStoragePath` | Generated file name of the stored photo or document |
 | `Media.OsmlsFileSize`, `Media.OsmlsFileHash` | Size and SHA-256 hash of a stored document |
 | `HistoryTransactional.OsmlsSequence` | The order history rows were committed in |

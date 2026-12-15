@@ -11,7 +11,8 @@ One workflow, end to end:
 1. **An agent creates a listing.** Required fields and formats are validated. Only
    permitted status changes are allowed. Photos can be uploaded.
 2. **Another agent finds it.** Search by listing number, address, city, ZIP code,
-   price range, bedrooms, bathrooms, and status, then open the full listing.
+   price range, bedrooms, bathrooms, property type, and status, then open the full
+   listing.
 3. **MLS staff inspect its history.** Every change records who made it, when, the
    field, and the old and new values. Staff can correct any listing, but must give a
    reason, and the correction is marked as such.
@@ -23,6 +24,17 @@ Rules behind it:
 - History is written in the same database transaction as the change it describes.
   The database refuses any attempt to edit or delete a history row.
 - Photos and listings are visible only to signed-in, active members.
+
+**More about the property.** Some questions depend on the property type. Today a
+Residential listing is asked its number of stories and garage spaces. MLS operators can
+[add more](administration.md#listing-fields).
+
+- A blank means not answered. It is shown that way, never as zero or "no".
+- A search on one of these leaves out listings that have not answered it.
+- Changing a listing's property type removes answers that do not apply to the new type.
+  The form says which before you save, and the history keeps them.
+- For now these answers are for signed-in members only. Reports, client pages, exported
+  files, imports and data feeds do not carry them.
 
 **A listing's change history, including a staff correction**
 

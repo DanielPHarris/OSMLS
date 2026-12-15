@@ -1,11 +1,23 @@
+import {
+  describeFieldCriteria,
+  fieldCriteriaFromParams,
+  fieldCriteriaFromStored,
+  fieldCriteriaToParams,
+  type FieldCriteria,
+  type FieldDefinition,
+} from "./listing-fields";
 import { SEARCH_SORTS, parseBounds, type SearchFilters, type SearchSort } from "./listings";
-import { STANDARD_STATUSES, type StandardStatus } from "./lookups";
+import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStatus } from "./lookups";
 import { isCalendarDate, isOwnKey } from "./validation";
 
 /*
  * The one definition of what a listing search can be asked for. The search page
  * reads its address through it, and saved searches store exactly this and
  * nothing else, so a saved search can only ever replay an ordinary search.
+ *
+ * What may be asked of described fields comes from their definitions, which the
+ * caller reads (listFieldDefinitions) and passes in. They are not optional: a
+ * caller that forgot them would quietly widen the search.
  */
 export type SearchCriteria = {
   listingId?: string;
@@ -18,6 +30,10 @@ export type SearchCriteria = {
   minBaths?: number;
   /** Always explicit. An empty list means every status. */
   statuses: StandardStatus[];
+  /** Absent means every type. */
+  propertyTypes?: PropertyType[];
+  /** What is asked of described fields, by field name. */
+  fields?: FieldCriteria;
   closedFrom?: string;
   closedTo?: string;
   minClosePrice?: number;
@@ -57,10 +73,12 @@ const LABELS: Record<string, string> = {
   sort: "sort order",
   bounds: "map area",
   statuses: "status",
+  propertyTypes: "property type",
   mine: "only my listings",
 };
 
 const isStatus = (v: unknown): v is StandardStatus => (STANDARD_STATUSES as readonly unknown[]).includes(v);
+const isPropertyType = (v: unknown): v is PropertyType => (PROPERTY_TYPES as readonly unknown[]).includes(v);
 const isDate = isCalendarDate;
 const isSort = (v: unknown): v is SearchSort => isOwnKey(SEARCH_SORTS, v);
 const cleanText = (v: unknown): string | undefined => {
@@ -74,13 +92,16 @@ const cleanNumber = (v: unknown): number | undefined => {
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /** Criteria from a search page address. Anything it does not recognise is left out. */
-export function criteriaFromParams(p: Params): SearchCriteria {
+export function criteriaFromParams(p: Params, definitions: readonly FieldDefinition[]): SearchCriteria {
   const out: SearchCriteria = { ...DEFAULT_CRITERIA };
   for (const f of TEXT_FIELDS) out[f] = cleanText(first(p[f]));
   for (const f of NUMBER_FIELDS) out[f] = cleanNumber(first(p[f]));
   for (const f of DATE_FIELDS) out[f] = isDate(first(p[f])) ? first(p[f]) : undefined;
   // "s" marks a submitted search, where no ticked status means every status.
   out.statuses = p.s !== undefined ? ([] as string[]).concat(p.status ?? []).filter(isStatus) : DEFAULT_STATUSES;
+  const types = ([] as string[]).concat(p.type ?? []).filter(isPropertyType);
+  out.propertyTypes = types.length ? types : undefined;
+  out.fields = fieldCriteriaFromParams(definitions, p);
   const sort = first(p.sort);
   out.sort = isSort(sort) ? sort : "changed";
   const bounds = first(p.bounds);
@@ -95,6 +116,8 @@ export function criteriaToParams(c: SearchCriteria): URLSearchParams {
   for (const f of [...TEXT_FIELDS, ...DATE_FIELDS]) if (c[f]) params.set(f, c[f]!);
   for (const f of NUMBER_FIELDS) if (c[f] != null) params.set(f, String(c[f]));
   for (const status of c.statuses) params.append("status", status);
+  for (const type of c.propertyTypes ?? []) params.append("type", type);
+  fieldCriteriaToParams(c.fields, params);
   if (c.sort !== "changed") params.set("sort", c.sort);
   if (c.bounds) params.set("bounds", c.bounds);
   if (c.mine) params.set("mine", "1");
@@ -106,11 +129,11 @@ export function criteriaToParams(c: SearchCriteria): URLSearchParams {
  * typed. Whatever the application no longer accepts is dropped and named, so the
  * member can be told their search was widened.
  */
-export function criteriaFromStored(stored: unknown): { criteria: SearchCriteria; ignored: string[] } {
+export function criteriaFromStored(stored: unknown, definitions: readonly FieldDefinition[]): { criteria: SearchCriteria; ignored: string[] } {
   const raw = (stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {}) as Record<string, unknown>;
   const criteria: SearchCriteria = { ...DEFAULT_CRITERIA, statuses: [] };
   const ignored: string[] = [];
-  const known = new Set<string>([...TEXT_FIELDS, ...NUMBER_FIELDS, ...DATE_FIELDS, "statuses", "sort", "bounds", "mine"]);
+  const known = new Set<string>([...TEXT_FIELDS, ...NUMBER_FIELDS, ...DATE_FIELDS, "statuses", "propertyTypes", "fields", "sort", "bounds", "mine"]);
 
   for (const [key, value] of Object.entries(raw)) {
     if (value === undefined || value === null) continue;
@@ -136,6 +159,14 @@ export function criteriaFromStored(stored: unknown): { criteria: SearchCriteria;
       const dropped = list.filter((s) => !isStatus(s)).length;
       if (!Array.isArray(value)) ignored.push(LABELS.statuses);
       else if (dropped > 0) ignored.push(dropped === 1 ? "one status" : `${dropped} statuses`);
+    } else if (key === "propertyTypes") {
+      const list = Array.isArray(value) ? value.filter(isPropertyType) : [];
+      if (list.length) criteria.propertyTypes = list;
+      if (!Array.isArray(value) || list.length !== value.length) ignored.push(LABELS.propertyTypes);
+    } else if (key === "fields") {
+      const read = fieldCriteriaFromStored(definitions, value);
+      if (read.criteria) criteria.fields = read.criteria;
+      ignored.push(...read.ignored);
     } else if (key === "sort") {
       if (isSort(value)) criteria.sort = value;
       else ignored.push(LABELS.sort);
@@ -162,6 +193,8 @@ export function criteriaToFilters(c: SearchCriteria, member: { MemberKey: string
     minBeds: c.minBeds,
     minBaths: c.minBaths,
     statuses: c.statuses,
+    propertyTypes: c.propertyTypes,
+    fields: c.fields,
     closedFrom: c.closedFrom,
     closedTo: c.closedTo,
     minClosePrice: c.minClosePrice,
@@ -176,10 +209,11 @@ export function criteriaToFilters(c: SearchCriteria, member: { MemberKey: string
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
 /** The criteria in words, for lists of saved searches. */
-export function describeCriteria(c: SearchCriteria): string {
+export function describeCriteria(c: SearchCriteria, definitions: readonly FieldDefinition[]): string {
   const parts: string[] = [];
   if (c.mine) parts.push("My listings");
   parts.push(c.statuses.length ? c.statuses.join(", ") : "Every status");
+  if (c.propertyTypes?.length) parts.push(c.propertyTypes.join(", "));
   if (c.listingId) parts.push(`listing ${c.listingId}`);
   if (c.address) parts.push(`address contains "${c.address}"`);
   if (c.city) parts.push(`in ${c.city}`);
@@ -188,6 +222,7 @@ export function describeCriteria(c: SearchCriteria): string {
     parts.push(`price ${c.minPrice != null ? money(c.minPrice) : "any"} to ${c.maxPrice != null ? money(c.maxPrice) : "any"}`);
   if (c.minBeds != null) parts.push(`${c.minBeds}+ beds`);
   if (c.minBaths != null) parts.push(`${c.minBaths}+ baths`);
+  parts.push(...describeFieldCriteria(definitions, c.fields));
   if (c.closedFrom || c.closedTo) parts.push(`closed ${c.closedFrom ?? "any time"} to ${c.closedTo ?? "now"}`);
   if (c.minClosePrice != null || c.maxClosePrice != null)
     parts.push(`close price ${c.minClosePrice != null ? money(c.minClosePrice) : "any"} to ${c.maxClosePrice != null ? money(c.maxClosePrice) : "any"}`);

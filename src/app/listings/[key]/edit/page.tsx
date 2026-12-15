@@ -3,7 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { ListingForm } from "@/components/listing-form";
 import { DocumentManager } from "@/components/document-manager";
 import { PhotoManager } from "@/components/photo-manager";
+import { listFieldDefinitions } from "@/lib/field-definitions";
 import { formatFileSize, formatFileType } from "@/lib/format";
+import { answerAsInput, answersOf } from "@/lib/listing-fields";
 import { canEdit, getListing } from "@/lib/listings";
 import {
   DEFAULT_DOCUMENT_PERMISSION,
@@ -35,6 +37,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
     if (Array.isArray(v)) initial[k] = v.join("|");
     else if (v != null && typeof v !== "object") initial[k] = String(v);
   }
+  for (const [name, answer] of Object.entries(answersOf(listing))) initial[name] = answerAsInput(answer);
 
   return (
     <div className="space-y-6">
@@ -52,6 +55,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
         initial={initial}
         statusOptions={isStaff ? STANDARD_STATUSES : [status, ...STATUS_TRANSITIONS[status]]}
         propertyTypes={PROPERTY_TYPES}
+        fields={(await listFieldDefinitions()).filter((f) => !f.retired)}
         isStaffCorrection={isStaff}
         cancelHref={`/listings/${listing.ListingKey}`}
         mapConfig={getMapConfig()}

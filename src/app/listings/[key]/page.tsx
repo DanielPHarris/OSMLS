@@ -12,6 +12,8 @@ import {
   formatMoney,
 } from "@/lib/format";
 import { DOCUMENT_PERMISSION_LABELS, type DocumentPermission } from "@/lib/lookups";
+import { listFieldDefinitions } from "@/lib/field-definitions";
+import { answerAsText, answersOf, displayAnswer, fieldsFor } from "@/lib/listing-fields";
 import { canEdit, canViewHistory, getHistory, getListing } from "@/lib/listings";
 import { getMarketTimeline } from "@/lib/market-research";
 import { getMarketTime } from "@/lib/market-time";
@@ -59,6 +61,19 @@ export default async function ListingPage({
   // The viewer's own collections only.
   const collections = await collectionsForListing(current, listing.ListingKey);
 
+  const definitions = await listFieldDefinitions();
+  const definitionOf = (name: string) => definitions.find((d) => d.name === name);
+  const answers = answersOf(listing);
+  const asked = fieldsFor(definitions, listing.PropertyType);
+  // What this type of property is asked, answered or not, and any other answer the listing still has.
+  const answered: [string, string][] = definitions
+    .filter((d) => asked.includes(d) || Object.hasOwn(answers, d.name))
+    .map((d) => [d.label, displayAnswer(d, answerAsText(answers[d.name])) ?? "Not answered"]);
+  const historyValue = (field: string, value: string | null) => {
+    const d = definitionOf(field);
+    return d ? (displayAnswer(d, value) ?? "Not answered") : formatHistoryValue(field, value);
+  };
+
   const facts: [string, string][] = [
     ["Property type", listing.PropertyType],
     ["Bedrooms", String(listing.BedroomsTotal)],
@@ -66,6 +81,7 @@ export default async function ListingPage({
     ["Living area", listing.LivingArea ? `${listing.LivingArea.toLocaleString("en-US")} sq ft` : "—"],
     ["Lot size", listing.LotSizeAcres != null ? `${listing.LotSizeAcres} acres` : "—"],
     ["Year built", listing.YearBuilt ? String(listing.YearBuilt) : "—"],
+    ...answered,
     [
       "Map location",
       listing.Latitude != null && listing.Longitude != null
@@ -335,9 +351,9 @@ export default async function ListingPage({
                       {entry.ChangedByMemberID} · {changedByRole === "staff" ? "MLS staff" : "Agent"}
                     </span>
                   </td>
-                  <td className="td">{fieldLabel(entry.FieldName)}</td>
-                  <td className="td">{formatHistoryValue(entry.FieldName, entry.PreviousValue)}</td>
-                  <td className="td">{formatHistoryValue(entry.FieldName, entry.NewValue)}</td>
+                  <td className="td">{definitionOf(entry.FieldName)?.label ?? fieldLabel(entry.FieldName)}</td>
+                  <td className="td">{historyValue(entry.FieldName, entry.PreviousValue)}</td>
+                  <td className="td">{historyValue(entry.FieldName, entry.NewValue)}</td>
                   <td className="td">
                     {entry.ChangeType}
                     {entry.OsmlsStaffCorrection && (

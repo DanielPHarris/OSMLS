@@ -3,14 +3,17 @@ import { Suspense } from "react";
 import { SearchMap, type MapPin } from "@/components/search-map";
 import { ReportLinks } from "@/components/report-view";
 import { StatusBadge } from "@/components/status-badge";
+import { listFieldDefinitions } from "@/lib/field-definitions";
 import { formatDate, formatMoney } from "@/lib/format";
+import { retiredIn } from "@/lib/listing-fields";
 import { SEARCH_SORTS, parseBounds, searchListings } from "@/lib/listings";
 import { getMapConfig } from "@/lib/map-config";
-import { STANDARD_STATUSES } from "@/lib/lookups";
+import { PROPERTY_TYPES, STANDARD_STATUSES } from "@/lib/lookups";
 import { MAX_SAVED_NAME_LENGTH } from "@/lib/rules/local";
 import { listCollections, openSavedSearch } from "@/lib/saved-work";
 import { criteriaFromParams, criteriaToFilters, criteriaToParams } from "@/lib/search-criteria";
 import { ActionForm } from "@/components/action-form";
+import { FieldCriterionInput, RetiredFieldsNotice } from "@/components/described-fields";
 import { addToCollectionAction, saveSearch, updateSavedSearch } from "../saved-work-actions";
 import { requireMember } from "@/lib/session";
 
@@ -22,7 +25,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const current = await requireMember();
   const p = await searchParams;
   // Everything the search is asked for comes through this one definition.
-  const criteria = criteriaFromParams(p);
+  const definitions = await listFieldDefinitions();
+  const criteria = criteriaFromParams(p, definitions);
+  // A retired field is shown only to a search that already asks about it.
+  const searchable = definitions.filter((d) => !d.retired || Object.hasOwn(criteria.fields ?? {}, d.name));
   const { statuses, sort } = criteria;
   const mine = criteria.mine && current.OsmlsRole === "agent";
   const bounds = parseBounds(criteria.bounds);
@@ -122,6 +128,28 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           </div>
           <p className="mt-1 text-xs text-muted">Leave every box clear to search all statuses.</p>
         </fieldset>
+        <fieldset>
+          <legend className="label">Property type</legend>
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+            {PROPERTY_TYPES.map((t) => (
+              <label key={t} className="flex items-center gap-1.5 text-sm">
+                <input type="checkbox" name="type" value={t} defaultChecked={criteria.propertyTypes?.includes(t) ?? false} />
+                {t}
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-muted">Leave every box clear to search all types.</p>
+        </fieldset>
+        {searchable.length > 0 && (
+          <div data-testid="field-criteria">
+            <div className="grid gap-4 sm:grid-cols-4">
+              {searchable.map((field) => (
+                <FieldCriterionInput key={field.name} field={field} value={(name) => one(p[name])} />
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted">A search on one of these leaves out listings that have not answered it.</p>
+          </div>
+        )}
         <div className="flex gap-3">
           <button className="btn">Search</button>
           <Link href={mine ? "/search?mine=1&s=1" : "/search"} className="btn-secondary">
@@ -145,6 +173,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             results below may be wider than you expect. Choose &ldquo;Update&rdquo; to save the search as it is now.
           </p>
         )}
+        <RetiredFieldsNotice retired={retiredIn(definitions, criteria.fields)} />
         <div className="flex flex-wrap items-end gap-3">
           {opened && (
             <ActionForm action={updateSavedSearch.bind(null, opened.savedSearch.SavedSearchKey)}>

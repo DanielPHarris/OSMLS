@@ -110,7 +110,10 @@ let listingCount = 0;
 
 /** Enters a listing some days ago and applies later changes, each on its own day. */
 async function story(agent: Actor, fields: ListingInput, enteredDaysAgo: number, changes: Change[] = []) {
-  const current: ListingInput = { ...fields, ListingContractDate: dateAgo(enteredDaysAgo) };
+  // Two described fields, for homes. Every third home leaves one unanswered, as real listings do.
+  const n = listingCount;
+  const answers = fields.PropertyType === "Residential" ? { Stories: n % 3 === 0 ? "" : String(1 + (n % 2)), GarageSpaces: n % 3 === 1 ? "" : String(n % 4) } : {};
+  const current: ListingInput = { ...fields, ...answers, ListingContractDate: dateAgo(enteredDaysAgo) };
   const created = await createListing(agent, current, { at: ago(enteredDaysAgo) });
   for (const change of changes) {
     Object.assign(current, change.set);

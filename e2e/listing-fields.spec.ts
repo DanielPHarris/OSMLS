@@ -1,0 +1,109 @@
+/*
+ * Described listing fields in the browser: what an agent is asked depends on
+ * the property type, the answers can be searched, and a field loaded while the
+ * application is running is asked, searched and recorded without a restart.
+ */
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+
+const password = process.env.DEMO_PASSWORD!;
+
+async function signIn(page: Page, email: string) {
+  await page.goto("/sign-in");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/search/);
+}
+
+/** What an operator does, against the database the running server uses. */
+function loadField(description: object) {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "osmls-fields-e2e-")), "field.json");
+  writeFileSync(file, JSON.stringify(description));
+  execFileSync("pnpm", ["exec", "tsx", "scripts/load-fields.ts", file], { env: { ...process.env, DATABASE_URL: process.env.TEST_DATABASE_URL }, stdio: "pipe" });
+}
+
+const fact = (page: Page, label: string) => page.locator("dt", { hasText: new RegExp(`^${label}$`) }).locator("xpath=following-sibling::dd[1]");
+
+test("an agent answers described fields, members search them, and a new one needs no restart", async ({ page }) => {
+  const street = `Described Field Ln ${Date.now()}`;
+  await signIn(page, "alex.rivera@osmls.example");
+  await page.getByRole("link", { name: "New listing" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "New listing" })).toBeVisible();
+
+  // ---- The questions follow the property type ----
+  await expect(page.getByLabel("Garage spaces")).toBeVisible();
+  await page.getByLabel("Property type").selectOption("Land");
+  await expect(page.getByLabel("Garage spaces")).toHaveCount(0);
+  await page.getByLabel("Property type").selectOption("Residential");
+
+  for (const [label, value] of [["List price", "525000"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
+    await page.getByLabel(label).fill(value);
+
+  // ---- A wrong answer is refused by the server, next to the question, and nothing typed is lost ----
+  await page.getByLabel("Garage spaces").fill("two");
+  await page.getByRole("button", { name: "Create listing" }).click();
+  await expect(page.getByText("Garage spaces must be a whole number.")).toBeVisible();
+  await expect(page.getByLabel("Street name")).toHaveValue(street);
+  await page.getByLabel("Garage spaces").fill("0");
+  await page.getByRole("button", { name: "Create listing" }).click();
+  await expect(page.getByRole("status")).toContainText("Listing created.");
+  const listingUrl = page.url().split("?")[0];
+  // Zero is an answer. A blank is not.
+  await expect(fact(page, "Garage spaces")).toHaveText("0");
+  await expect(fact(page, "Number of stories")).toHaveText("Not answered");
+
+  // ---- A field described while the server runs ----
+  loadField({ name: "E2eCornerLotYN", label: "Corner lot", kind: "boolean", propertyTypes: ["Residential"] });
+  await page.goto(`${listingUrl}/edit`);
+  await expect(page.getByLabel("Corner lot")).toHaveValue("");
+  await page.getByLabel("Corner lot").selectOption("Yes");
+  await page.getByLabel("Garage spaces").fill("3");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status")).toContainText("Changes saved.");
+  await expect(fact(page, "Corner lot")).toHaveText("Yes");
+
+  // ---- Searching, saving the search, and running it again ----
+  await page.goto("/search");
+  await page.getByLabel("Address contains").fill(street);
+  await page.getByRole("group", { name: "Property type" }).getByLabel("Residential", { exact: true }).check();
+  await page.getByLabel("Garage spaces, at least").fill("2");
+  await page.getByLabel("Corner lot").selectOption("Yes");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByTestId("result-count")).toHaveText("1 listing");
+  await page.getByLabel("Name", { exact: true }).fill(street);
+  await page.getByRole("button", { name: "Save this search" }).click();
+  await expect(page.getByText("Search saved.")).toBeVisible();
+  await page.goto("/saved-searches");
+  await expect(page.getByText(/garage spaces: 2 or more · corner lot: yes/)).toBeVisible();
+
+  // Number of stories was never answered, so asking about it leaves the listing out.
+  await page.goto(`/search?s=1&address=${encodeURIComponent(street)}&Stories.max=200`);
+  await expect(page.getByTestId("result-count")).toHaveText("No listings match.");
+
+  // ---- Retired: the saved search still finds what it found, and says so ----
+  loadField({ name: "E2eCornerLotYN", label: "Corner lot", kind: "boolean", propertyTypes: ["Residential"], retired: true });
+  await page.goto("/search");
+  await expect(page.getByLabel("Corner lot")).toHaveCount(0);
+  await page.goto(`/search?s=1&address=${encodeURIComponent(street)}&E2eCornerLotYN.is=yes`);
+  await expect(page.getByTestId("result-count")).toHaveText("1 listing");
+  await expect(page.getByTestId("retired-fields")).toContainText("Corner lot");
+
+  // ---- Changing the type warns first, then removes what no longer applies ----
+  await page.goto(`${listingUrl}/edit`);
+  await page.getByLabel("Property type").selectOption("Land");
+  await expect(page.getByTestId("dropped-answers")).toContainText("Garage spaces");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(fact(page, "Garage spaces")).toHaveCount(0);
+
+  // ---- Staff see it all in the history ----
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await signIn(page, "morgan.ellis@osmls.example");
+  await page.goto(listingUrl);
+  const rows = page.getByTestId("history-table").locator("tbody tr");
+  await expect(rows.filter({ hasText: "Corner lot" })).toContainText("Not answered");
+  await expect(rows.filter({ hasText: "Garage spaces" })).toHaveCount(2);
+});

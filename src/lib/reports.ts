@@ -13,6 +13,7 @@ import {
 } from "./rules/client-copy";
 import { MAX_LISTINGS_PER_REPORT, MAX_PHOTOS_PER_REPORT, MAX_SEARCH_RESULTS } from "./rules/local";
 import { getCollection } from "./saved-work";
+import { listFieldDefinitions } from "./field-definitions";
 import { criteriaToFilters, describeCriteria, type SearchCriteria } from "./search-criteria";
 import { isOwnKey } from "./validation";
 
@@ -209,7 +210,7 @@ export async function collectionReport(viewer: Member | null, key: unknown, copy
 export async function searchReport(viewer: Member | null, criteria: SearchCriteria, copy: ReportCopy): Promise<Report | null> {
   if (!isActive(viewer)) return null;
   const { rows, truncated } = await searchListings(criteriaToFilters(criteria, viewer));
-  return listReport(viewer, copy, "search", withFirstPhoto(rows), describeCriteria(criteria), !truncated);
+  return listReport(viewer, copy, "search", withFirstPhoto(rows), describeCriteria(criteria, await listFieldDefinitions()), !truncated);
 }
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

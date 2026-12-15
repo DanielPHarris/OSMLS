@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { canUseCollection, canUseSavedSearch, type Viewer } from "../src/lib/access";
 import {
   DEFAULT_CRITERIA,
-  criteriaFromParams,
-  criteriaFromStored,
+  criteriaFromParams as criteriaFromParamsWith,
+  criteriaFromStored as criteriaFromStoredWith,
   criteriaToFilters,
   criteriaToParams,
-  describeCriteria,
+  describeCriteria as describeCriteriaWith,
 } from "../src/lib/search-criteria";
 
 const member = (changes: Partial<NonNullable<Viewer>>): NonNullable<Viewer> => ({
@@ -16,6 +16,11 @@ const member = (changes: Partial<NonNullable<Viewer>>): NonNullable<Viewer> => (
   MemberStatus: "Active",
   ...changes,
 });
+
+// These tests are about the built-in criteria, so there are no described fields. See listing-fields.test.ts for those.
+const criteriaFromParams = (p: Parameters<typeof criteriaFromParamsWith>[0]) => criteriaFromParamsWith(p, []);
+const criteriaFromStored = (stored: unknown) => criteriaFromStoredWith(stored, []);
+const describeCriteria = (c: Parameters<typeof describeCriteriaWith>[0]) => describeCriteriaWith(c, []);
 
 describe("who may use saved work", () => {
   const mine = { MemberKey: "owner" };

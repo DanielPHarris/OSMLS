@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { exportDisclosure, parseExportKind, searchExport } from "@/lib/exports";
+import { listFieldDefinitions } from "@/lib/field-definitions";
 import { MAX_SEARCH_RESULTS } from "@/lib/rules/local";
 import { criteriaFromParams, criteriaToParams, describeCriteria } from "@/lib/search-criteria";
 import { requireMember } from "@/lib/session";
@@ -14,7 +15,8 @@ export default async function SearchExportPage({ searchParams }: { searchParams:
   const kind = parseExportKind(p.kind);
   if (!kind) notFound();
   // The same reading of the address as the search page, run again now.
-  const criteria = criteriaFromParams(p);
+  const definitions = await listFieldDefinitions();
+  const criteria = criteriaFromParams(p, definitions);
   const file = await searchExport(current, criteria, kind);
   if (!file) notFound();
   const query = criteriaToParams(criteria).toString();
@@ -28,7 +30,7 @@ export default async function SearchExportPage({ searchParams }: { searchParams:
         <h1 className="mt-1 text-2xl font-semibold" data-testid="export-kind">
           {kind === "client" ? "Client export" : "Agent export"}
         </h1>
-        <p className="text-sm text-muted">{describeCriteria(criteria)}</p>
+        <p className="text-sm text-muted">{describeCriteria(criteria, definitions)}</p>
       </div>
       <section className="card space-y-3" data-testid="export-summary">
         <ul className="list-disc space-y-1 pl-5 text-sm" data-testid="export-disclosure">

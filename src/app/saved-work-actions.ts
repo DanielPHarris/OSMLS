@@ -17,6 +17,7 @@ import {
 } from "@/lib/saved-work";
 import { markActivitySeen } from "@/lib/activity";
 import { resumeAlert, setAlertFrequency } from "@/lib/alerts";
+import { listFieldDefinitions } from "@/lib/field-definitions";
 import { criteriaFromParams, criteriaToParams } from "@/lib/search-criteria";
 import { getCurrentMember } from "@/lib/session";
 
@@ -37,14 +38,14 @@ function failure(err: unknown): FormState {
 }
 
 /** The search criteria a form carried, read the same way the search page reads its address. */
-function criteriaIn(formData: FormData) {
+async function criteriaIn(formData: FormData) {
   const params: Record<string, string[]> = {};
   for (const [key, value] of formData) if (typeof value === "string") (params[key] ??= []).push(value);
-  return criteriaFromParams(params);
+  return criteriaFromParams(params, await listFieldDefinitions());
 }
 
-const searchAddress = (formData: FormData, savedKey: string, notice: string) => {
-  const params = criteriaToParams(criteriaIn(formData));
+const searchAddress = async (formData: FormData, savedKey: string, notice: string) => {
+  const params = criteriaToParams(await criteriaIn(formData));
   params.set("saved", savedKey);
   params.set("notice", notice);
   return `/search?${params}`;
@@ -54,8 +55,8 @@ export async function saveSearch(_previous: FormState, formData: FormData): Prom
   const current = await viewer();
   let address: string;
   try {
-    const created = await createSavedSearch(current, formData.get("name"), criteriaIn(formData));
-    address = searchAddress(formData, created.SavedSearchKey, "search-saved");
+    const created = await createSavedSearch(current, formData.get("name"), await criteriaIn(formData));
+    address = await searchAddress(formData, created.SavedSearchKey, "search-saved");
   } catch (err) {
     return failure(err);
   }
@@ -67,8 +68,8 @@ export async function updateSavedSearch(key: string, _previous: FormState, formD
   const current = await viewer();
   let address: string;
   try {
-    const updated = await updateSavedSearchCriteria(current, key, criteriaIn(formData));
-    address = searchAddress(formData, updated.SavedSearchKey, "search-updated");
+    const updated = await updateSavedSearchCriteria(current, key, await criteriaIn(formData));
+    address = await searchAddress(formData, updated.SavedSearchKey, "search-updated");
   } catch (err) {
     return failure(err);
   }

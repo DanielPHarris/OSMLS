@@ -249,3 +249,55 @@ Not included: finding problems automatically, fair-housing checks on remarks,
 redacting free text, fines, deadlines, appeals, email about flags, flags on
 members or offices, bulk actions, and rules that two listings are never the same
 property.
+
+## Listing fields
+
+Some listing fields are described as data, so that a new one needs no programming, no
+change to the database's structure and no restart. Number of stories and garage spaces
+come with OSMLS. There is no screen for this yet: an operator loads a description from a
+file.
+
+```json
+[
+  {
+    "name": "WaterfrontYN",
+    "label": "Waterfront",
+    "kind": "boolean",
+    "propertyTypes": ["Residential", "Land"]
+  }
+]
+```
+
+```bash
+pnpm fields:load waterfront.json
+```
+
+The field is asked, checked, searched and recorded in change history from the next page
+anyone opens.
+
+| Part | What it says |
+| --- | --- |
+| `name` | The field's RESO Data Dictionary name, where it has one |
+| `label` | What people see |
+| `kind` | `integer` (a whole number), `amount` (money, to the cent), `boolean` (yes or no), or `choice` (one from a list) |
+| `choices` | For a `choice`, the list |
+| `minimum`, `maximum` | For a number or an amount, if there are limits |
+| `propertyTypes` | Which property types are asked |
+| `retired` | `true` to stop asking |
+
+- **All or nothing.** If anything in the file is wrong, nothing in it is loaded and the
+  command says why.
+- **Loading a field again changes it.** Give the whole description. Its name and kind
+  cannot change, and its choices can be added to but not removed, because listings and
+  saved searches depend on them. Choose the kind with care.
+- **Nothing is deleted.** A retired field is no longer asked or offered. Listings keep
+  their answers and history. A saved search that asks about it finds what it found
+  before, and tells its owner the field is no longer in use.
+- **Becoming stricter does not block old listings.** A new limit applies when an answer
+  is next changed.
+- **Not every field can be added this way.** One that needs a calculation, a link to
+  other records, or a rule tying it to another field needs programming.
+- **Nothing is published.** A described field is not in any data feed, client copy,
+  report, export or import.
+- **Who may.** Whoever can run commands against the database. The command does not record
+  who ran it.

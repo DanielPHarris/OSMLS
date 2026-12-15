@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveListing, type FormState } from "@/app/actions";
+import type { FieldDefinition } from "@/lib/listing-fields";
 import type { MapConfig } from "@/lib/map-config";
 import { LocationPicker } from "./location-picker";
 
@@ -11,6 +12,8 @@ type Props = {
   initial: Record<string, string>;
   statusOptions: readonly string[];
   propertyTypes: readonly string[];
+  /** Described fields in use, for every property type. The form asks those that apply to the type chosen. */
+  fields: readonly FieldDefinition[];
   /** MLS staff edits are corrections and must carry a reason. */
   isStaffCorrection: boolean;
   cancelHref: string;
@@ -18,8 +21,13 @@ type Props = {
   showingChoices: { requirements: readonly string[]; contactTypes: readonly string[]; lockBoxTypes: readonly string[] };
 };
 
-export function ListingForm({ listingKey, initial, statusOptions, propertyTypes, isStaffCorrection, cancelHref, mapConfig, showingChoices }: Props) {
+export function ListingForm({ listingKey, initial, statusOptions, propertyTypes, fields, isStaffCorrection, cancelHref, mapConfig, showingChoices }: Props) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveListing.bind(null, listingKey), {});
+  const [propertyType, setPropertyType] = useState(initial.PropertyType ?? "");
+  const applies = (f: FieldDefinition, type: string) => (f.propertyTypes as string[]).includes(type);
+  const asked = fields.filter((f) => applies(f, propertyType));
+  // Answers the listing has that saving it as the type now chosen would remove.
+  const dropped = fields.filter((f) => initial[f.name] && applies(f, initial.PropertyType) && !applies(f, propertyType));
   const value = (name: string) => state.values?.[name] ?? initial[name] ?? "";
   const error = (name: string) =>
     state.errors?.[name] ? (
@@ -45,11 +53,11 @@ export function ListingForm({ listingKey, initial, statusOptions, propertyTypes,
     </label>
   );
 
-  const select = (name: string, label: string, options: readonly string[]) => (
+  const select = (name: string, label: string, options: readonly string[], onChange?: (value: string) => void) => (
     <label className="label">
       {label}
       <span className="text-red-700"> *</span>
-      <select name={name} defaultValue={value(name)} className="field" required>
+      <select name={name} defaultValue={value(name)} className="field" required onChange={onChange && ((e) => onChange(e.target.value))}>
         {options.map((o) => (
           <option key={o}>{o}</option>
         ))}
@@ -76,6 +84,32 @@ export function ListingForm({ listingKey, initial, statusOptions, propertyTypes,
     );
   };
 
+  const described = (f: FieldDefinition) => {
+    if (f.kind === "integer" || f.kind === "amount")
+      return <div key={f.name}>{input(f.name, f.label, { inputMode: f.kind === "integer" ? "numeric" : "decimal" })}</div>;
+    const options = f.kind === "boolean" ? [["yes", "Yes"], ["no", "No"]] : f.choices.map((c) => [c, c]);
+    return (
+      <label key={f.name} className="label">
+        {f.label}
+        <select
+          name={f.name}
+          defaultValue={value(f.name)}
+          className="field"
+          aria-invalid={!!state.errors?.[f.name]}
+          aria-describedby={state.errors?.[f.name] ? `${f.name}-error` : undefined}
+        >
+          <option value="">Not answered</option>
+          {options.map(([v, label]) => (
+            <option key={v} value={v}>
+              {label}
+            </option>
+          ))}
+        </select>
+        {error(f.name)}
+      </label>
+    );
+  };
+
   return (
     // The key remounts the form after a failed save so fields show what was typed.
     <form action={action} key={JSON.stringify(state.values ?? {})} className="space-y-6" noValidate>
@@ -88,7 +122,7 @@ export function ListingForm({ listingKey, initial, statusOptions, propertyTypes,
       <fieldset className="card grid gap-4 sm:grid-cols-3">
         <legend className="px-1 text-sm font-semibold">Listing</legend>
         {select("StandardStatus", "Status", statusOptions)}
-        {select("PropertyType", "Property type", propertyTypes)}
+        {select("PropertyType", "Property type", propertyTypes, setPropertyType)}
         {input("ListPrice", "List price", { required: true, inputMode: "decimal" })}
         {input("ListingContractDate", "Listing contract date", { required: true, type: "date" })}
         {input("ClosePrice", "Close price", { inputMode: "decimal" }, "Only for closed listings.")}
@@ -127,6 +161,25 @@ export function ListingForm({ listingKey, initial, statusOptions, propertyTypes,
           {error("PublicRemarks")}
         </label>
       </fieldset>
+
+      {(asked.length > 0 || dropped.length > 0) && (
+        <fieldset className="card space-y-4" data-testid="described-fields">
+          <legend className="px-1 text-sm font-semibold">More about the property</legend>
+          {asked.length > 0 && (
+            <>
+              <p className="text-sm text-muted">
+                Leave a question blank if you do not know. Blank is recorded as not answered, never as zero or no.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-4">{asked.map(described)}</div>
+            </>
+          )}
+          {dropped.length > 0 && (
+            <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900" data-testid="dropped-answers">
+              These do not apply to {propertyType} and will be removed when you save: {dropped.map((f) => f.label).join(", ")}.
+            </p>
+          )}
+        </fieldset>
+      )}
 
       <fieldset className="card grid gap-4 sm:grid-cols-6">
         <legend className="px-1 text-sm font-semibold">Showing instructions</legend>
