@@ -86,3 +86,10 @@ it is not held up by the licensing question in the catalog proposal.
 When an MLS operator asks for it, or when adding fields by hand is shown to cost more
 than this would. With around thirty fields and no operator, it is a platform
 investment without a user.
+
+Added 2026-12-15: published material from MLSs and a vendor shows that changing fields,
+choices and required answers without a vendor is ordinary MLS work, and that requirements
+change over time and differ by property type. That supports the need. It does not change
+the order: describe each field once first, as
+[additional listing fields](additional-listing-fields.md) asks, and consider a screen for
+staff after that.

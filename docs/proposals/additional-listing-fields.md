@@ -32,6 +32,30 @@ Follow the existing practice in [CONTRIBUTING.md](../../CONTRIBUTING.md): name f
 and choices after the dictionary, typed into OSMLS's own code. Do not copy RESO's
 files, and write OSMLS's own short descriptions or link to RESO's pages.
 
+## Other candidates
+
+Added 2026-12-15, after reading three MLSs' published residential entry forms and field
+lists: one small, one large and one very large. All three had these, and OSMLS has none.
+They are not yet designed, and the comparison has not been rechecked.
+
+- Expiration date (see [concepts](concepts.md) for automatic expiry)
+- Remarks for members only, never shown to clients or served in a public feed
+- Co-listing agent
+- Where the living area figure came from
+- Number of stories
+- Choices to keep a listing, or only its address, off public sites
+
+The small MLS's form was as detailed as the others. A small MLS does not necessarily need
+few fields.
+
+## Different property types
+
+The entry form and its rules are the same for all nine property types. Bedrooms and
+bathrooms are required whole numbers, even for land, and there is no way to record "does
+not apply" or "not known". Each field should say which property
+types it applies to and where it is required, and an unanswered question should stay
+different from "no".
+
 ## Rules
 
 - **Do not derive a breakdown from an old total.** Existing listings keep their total
