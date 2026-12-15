@@ -89,6 +89,10 @@ function readAnswer(d: FieldDefinition, typed: string): { answer: Answer } | { e
   }
 }
 
+/** Whether what was typed is the answer already there. A number is the same however it is written: 2.5 and 2.50. */
+const isSameAnswer = (typed: string, had: Answer | undefined): boolean =>
+  typed === answerAsInput(had) || (typeof had === "number" && /^-?\d+(\.\d+)?$/.test(typed) && Number(typed) === had);
+
 /**
  * The answers a listing will have after a save, and what is wrong with any.
  *
@@ -114,10 +118,10 @@ export function checkAnswers(
     if (d.retired) continue;
     if (!appliesTo(d, propertyType)) {
       if (current && current.propertyType !== propertyType) delete answers[d.name];
-      if (typed && typed !== answerAsInput(had)) errors[d.name] = `${d.label} does not apply to ${propertyType}.`;
+      if (typed && !isSameAnswer(typed, had)) errors[d.name] = `${d.label} does not apply to ${propertyType}.`;
       continue;
     }
-    if (typed === undefined || typed === answerAsInput(had)) continue;
+    if (typed === undefined || isSameAnswer(typed, had)) continue;
     if (typed === "") {
       delete answers[d.name];
       continue;

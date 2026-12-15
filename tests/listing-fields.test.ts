@@ -70,6 +70,13 @@ describe("answers to described fields", () => {
     expect(checkAnswers(stricter, "Residential", { GarageSpaces: "3" }, had).errors.GarageSpaces).toMatch(/1 or less/);
   });
 
+  it("knows an unchanged answer however it is written, after the steps have become coarser", () => {
+    const whole = [{ ...garage, increment: 1 }, { ...fee, maximum: 10 }];
+    const before = { propertyType: "Residential", answers: { GarageSpaces: 2.5, Fee: 85.5 } };
+    expect(checkAnswers(whole, "Residential", { GarageSpaces: "2.50", Fee: "85.50" }, before)).toEqual({ answers: before.answers, errors: {} });
+    expect(checkAnswers(whole, "Residential", { GarageSpaces: "3.5" }, before).errors.GarageSpaces).toMatch(/whole number/);
+  });
+
   it("shows an amount as money", () => {
     expect(displayAnswer(fee, "85.5")).toBe("$85.50");
     expect(displayAnswer(garage, "0")).toBe("0");
