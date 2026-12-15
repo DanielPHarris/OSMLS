@@ -78,7 +78,8 @@ they do not.
 - **Attach photos and documents**, with showing instructions, and choose who may see
   each document.
 - **Search** by listing number, address, city, ZIP code, price, bedrooms, bathrooms,
-  status and closing details, in a table or on a map.
+  property type, garage spaces, association dues, status and closing details, in a
+  table or on a map.
 - **Research the market.** Find comparable sales for a listing, and see days on
   market counted by rules your MLS sets.
 - **Keep saved searches and collections**, see what has changed since you last
@@ -96,6 +97,8 @@ Details: [agent workflows](docs/agent-workflows.md).
 - **Manage members.** Add a member, change their details and role, and suspend or
   reinstate their access, each with a record of who did it and why.
 - **Manage offices and brokerages**, including moving an agent between them.
+- **Add listing fields without programming.** An operator can describe a new field in a
+  small file and load it while OSMLS runs. There is no screen for this yet.
 - **Divide administration between staff.** Seven separate permissions decide what
   each staff account may do.
 - **Set how market time is counted** for your MLS. Each change is kept as a version.

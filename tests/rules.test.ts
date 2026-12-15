@@ -63,6 +63,17 @@ describe("listing validation", () => {
     expect(Object.keys(result.errors).sort()).toEqual(["City", "ListPrice", "StreetName"]);
   });
 
+  it("never takes a blank bedroom or bathroom count as 0, and asks land for neither", () => {
+    for (const blank of ["", " ", null, undefined]) {
+      const rooms = { BedroomsTotal: blank, BathroomsTotalInteger: blank };
+      const home = parseListingInput({ ...valid, ...rooms });
+      expect(home.ok ? [] : Object.keys(home.errors).sort(), String(blank)).toEqual(["BathroomsTotalInteger", "BedroomsTotal"]);
+      expect(parseListingInput({ ...valid, ...rooms, PropertyType: "Land" })).toMatchObject({ ok: true, data: { BedroomsTotal: null, BathroomsTotalInteger: null } });
+    }
+    const none = { BedroomsTotal: "0", BathroomsTotalInteger: "0" };
+    for (const PropertyType of ["Residential", "Land"]) expect(parseListingInput({ ...valid, ...none, PropertyType })).toMatchObject({ ok: true, data: { BedroomsTotal: 0, BathroomsTotalInteger: 0 } });
+  });
+
   it.each([
     ["ListPrice", "0"],
     ["ListPrice", "abc"],

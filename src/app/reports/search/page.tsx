@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ReportView } from "@/components/report-view";
+import { listFieldDefinitions } from "@/lib/field-definitions";
 import { parseCopy, searchReport } from "@/lib/reports";
 import { criteriaFromParams, criteriaToParams } from "@/lib/search-criteria";
 import { requireMember } from "@/lib/session";
@@ -12,7 +13,7 @@ export default async function SearchReportPage({ searchParams }: { searchParams:
   const copy = parseCopy(p.copy);
   if (!copy) notFound();
   // The same reading of the address as the search page, run again now.
-  const criteria = criteriaFromParams(p);
+  const criteria = criteriaFromParams(p, await listFieldDefinitions());
   const report = await searchReport(current, criteria, copy);
   if (!report) notFound();
   const query = criteriaToParams(criteria).toString();

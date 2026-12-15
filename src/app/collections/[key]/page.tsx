@@ -77,7 +77,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ key
                     )}
                   </td>
                   <td className="td whitespace-nowrap">
-                    {listing.BedroomsTotal} / {listing.BathroomsTotalInteger}
+                    {listing.BedroomsTotal ?? "—"} / {listing.BathroomsTotalInteger ?? "—"}
                   </td>
                   <td className="td whitespace-nowrap">
                     {marketTime.daysOnMarket} / {marketTime.cumulativeDaysOnMarket}

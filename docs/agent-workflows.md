@@ -11,7 +11,8 @@ One workflow, end to end:
 1. **An agent creates a listing.** Required fields and formats are validated. Only
    permitted status changes are allowed. Photos can be uploaded.
 2. **Another agent finds it.** Search by listing number, address, city, ZIP code,
-   price range, bedrooms, bathrooms, and status, then open the full listing.
+   price range, bedrooms, bathrooms, property type, and status, then open the full
+   listing.
 3. **MLS staff inspect its history.** Every change records who made it, when, the
    field, and the old and new values. Staff can correct any listing, but must give a
    reason, and the correction is marked as such.
@@ -23,6 +24,30 @@ Rules behind it:
 - History is written in the same database transaction as the change it describes.
   The database refuses any attempt to edit or delete a history row.
 - Photos and listings are visible only to signed-in, active members.
+
+**More about the property.** Some questions depend on the property type. A Residential
+listing is asked its number of stories, garage spaces, bathrooms by type, and association
+fees. Land is asked about association fees, and is not asked for bedrooms or bathrooms.
+MLS operators can [add more](administration.md#listing-fields).
+
+- A blank means not answered. It is shown that way, never as zero or "no".
+- A search on one of these leaves out listings that have not answered it.
+- **Bathrooms by type.** The total counts every bathroom, of any size. Full,
+  three-quarter, half and quarter baths can be given too. Together they cannot come to
+  more than the total, and if all four are answered they must come to exactly the total.
+- **Association fees.** Say whether there is an association, and give up to two fees, each
+  with how often it is paid. "No" means no association; a fee of $0 means an association
+  without dues.
+- **Searching dues** compares them by the month, however each is paid: $300 a quarter
+  counts as $100. No association counts as $0. A listing that does not say is left out.
+  The monthly figure is the total of the fees reported, so a second fee nobody entered is
+  not in it.
+- **Land entered before this** keeps the bedroom and bathroom counts it was given, zeros
+  included. OSMLS cannot tell whether a 0 was meant.
+- Changing a listing's property type removes answers that do not apply to the new type.
+  The form says which before you save, and the history keeps them.
+- For now these answers are for signed-in members only. Reports, client pages, exported
+  files, imports and data feeds do not carry them.
 
 **A listing's change history, including a staff correction**
 
@@ -189,7 +214,8 @@ showing instructions; full change history remains for MLS staff.
 
 **Comparables.** From a listing, "Find comparables" lists other listings that are,
 by default, closed within 180 days, of the same property type, within 1 mile,
-within 20% of its living area, and within 1 bedroom. Each criterion can be changed.
+within 20% of its living area, and within 1 bedroom (not for land). Each criterion can be
+changed.
 A listing with no map location is compared within its ZIP code instead. The page
 shows the median close price, price per square foot, and days on market when there
 are at least three sales. **These describe those sales. They are not a valuation,**

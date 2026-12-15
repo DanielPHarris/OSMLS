@@ -2,6 +2,8 @@ import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { db, type Tx } from "../db";
 import { historyTransactional, member, office, property, savedSearch, type HistoryRow, type Member, type SavedSearch } from "../db/schema";
 import { canUseSavedSearch } from "./access";
+import { listFieldDefinitions } from "./field-definitions";
+import { retiredIn } from "./listing-fields";
 import { ListingError, areaCondition, fieldConditions } from "./listings";
 import { MAX_ACTIVITY_EVENTS_PER_LISTING, MAX_ACTIVITY_LISTINGS } from "./rules/local";
 import { criteriaFromStored, criteriaToFilters } from "./search-criteria";
@@ -66,6 +68,8 @@ export type Activity = {
   savedSearch: SavedSearch;
   /** Stored criteria the application no longer accepts, by label. */
   ignored: string[];
+  /** Fields it asks about that are no longer in use, by label. It still asks. */
+  retired: string[];
   /** Mark-as-seen carries this: the reading goes up to here and no further. */
   through: number;
   /** Match the search as the member would run it now. */
@@ -99,7 +103,8 @@ export const latestSequence = async (tx: Tx): Promise<number> => {
  * scheduled alerts (src/lib/alerts.ts).
  */
 export async function listingsWithActivity(tx: Tx, viewer: Member, row: SavedSearch, since: number, through: number, limit: number) {
-  const { criteria, ignored } = criteriaFromStored(row.OsmlsCriteria);
+  const definitions = await listFieldDefinitions(tx);
+  const { criteria, ignored } = criteriaFromStored(row.OsmlsCriteria, definitions);
   const filters = criteriaToFilters(criteria, viewer);
   const h = historyTransactional;
   const firstPrevious = (field: string) =>
@@ -162,7 +167,7 @@ export async function listingsWithActivity(tx: Tx, viewer: Member, row: SavedSea
     .where(sql`${matchesNow} or (not ${changed.isNew} and ${matchedThen})`)
     .orderBy(desc(changed.lastSequence), asc(property.ListingId))
     .limit(limit + 1);
-  return { rows: rows.slice(0, limit), more: rows.length > limit, ignored };
+  return { rows: rows.slice(0, limit), more: rows.length > limit, ignored, retired: retiredIn(definitions, criteria.fields) };
 }
 
 /** Null for someone else's saved search and for one that does not exist alike. */
@@ -172,7 +177,7 @@ export async function getActivity(viewer: Member | null, key: unknown): Promise<
     const [row] = await tx.select().from(savedSearch).where(eq(savedSearch.SavedSearchKey, key));
     if (!row || !canUseSavedSearch(viewer, row)) return null;
     const through = await latestSequence(tx);
-    const { rows, more, ignored } = await listingsWithActivity(tx, viewer, row, row.OsmlsActivitySeenThrough, through, MAX_ACTIVITY_LISTINGS);
+    const { rows, more, ignored, retired } = await listingsWithActivity(tx, viewer, row, row.OsmlsActivitySeenThrough, through, MAX_ACTIVITY_LISTINGS);
 
     const h = historyTransactional;
     const history = rows.length
@@ -203,6 +208,7 @@ export async function getActivity(viewer: Member | null, key: unknown): Promise<
     return {
       savedSearch: row,
       ignored,
+      retired,
       through,
       matching: listings.filter((l) => l.matchesNow).map((l) => l.listing),
       mayNoLongerMatch: listings.filter((l) => !l.matchesNow).map((l) => l.listing),

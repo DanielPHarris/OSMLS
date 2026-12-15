@@ -13,6 +13,7 @@ import {
   numeric,
   pgSequence,
   pgTable,
+  serial,
   text,
   timestamp,
   uuid,
@@ -115,6 +116,41 @@ export const marketTimeSettings = pgTable(
   () => [check("OsmlsMarketTimeSettings_GapEndpoint_valid", sql.raw(`"GapEndpoint" IN ('entered', 'onMarket')`))],
 );
 
+/*
+ * Listing fields that are described as data (src/lib/listing-fields.ts). A row
+ * is never deleted: a field no longer wanted is retired, because listings, their
+ * history and saved searches may still refer to it. Answers are kept in
+ * Property.OsmlsLocalFields under FieldName.
+ */
+export const fieldDefinition = pgTable(
+  "OsmlsFieldDefinition",
+  {
+    FieldName: text().primaryKey(),
+    DisplayName: text().notNull(),
+    Kind: text().notNull(),
+    Choices: text().array().notNull().default(sql`'{}'::text[]`),
+    // For a number, what it goes up in: 1 for whole numbers, 0.5 for halves.
+    Increment: numeric({ mode: "number" }),
+    Minimum: numeric({ mode: "number" }),
+    Maximum: numeric({ mode: "number" }),
+    PropertyTypes: text().array().notNull(),
+    // Whether the search page offers it by itself. Not for a fee, which means nothing without how often it is paid.
+    Searchable: boolean().notNull().default(true),
+    Retired: boolean().notNull().default(false),
+    // The order fields are asked in: the order they were added.
+    Position: serial().notNull(),
+    ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [
+    check("OsmlsFieldDefinition_FieldName_valid", sql.raw(`"FieldName" ~ '^[A-Z][A-Za-z0-9]{1,63}$'`)),
+    check("OsmlsFieldDefinition_Kind_valid", sql.raw(`"Kind" IN ('number', 'amount', 'boolean', 'choice')`)),
+    check("OsmlsFieldDefinition_choices_for_a_choice", sql`(${t.Kind} = 'choice') = (cardinality(${t.Choices}) > 0)`),
+    check("OsmlsFieldDefinition_increment_for_a_number", sql`(${t.Kind} = 'number') = (${t.Increment} IS NOT NULL)`),
+    check("OsmlsFieldDefinition_Increment_positive", sql`${t.Increment} > 0`),
+    check("OsmlsFieldDefinition_applies_somewhere", sql`cardinality(${t.PropertyTypes}) > 0`),
+  ],
+);
+
 export const listingIdSeq = pgSequence("listing_id_seq", { startWith: 1000001 });
 
 export const property = pgTable(
@@ -151,8 +187,9 @@ export const property = pgTable(
     Latitude: numeric({ precision: 9, scale: 6, mode: "number" }),
     Longitude: numeric({ precision: 9, scale: 6, mode: "number" }),
 
-    BedroomsTotal: integer().notNull(),
-    BathroomsTotalInteger: integer().notNull(),
+    // Null only where they are not asked: see TYPES_WITHOUT_ROOMS in src/lib/rules/local.ts.
+    BedroomsTotal: integer(),
+    BathroomsTotalInteger: integer(),
     LivingArea: integer(),
     LotSizeAcres: numeric({ precision: 10, scale: 3, mode: "number" }),
     YearBuilt: integer(),
@@ -174,7 +211,7 @@ export const property = pgTable(
       .notNull()
       .references(() => office.OfficeKey),
 
-    // Fields a local MLS adds beyond the core set. Not used by 0.1 screens.
+    // Answers to described fields (OsmlsFieldDefinition), by field name. Written only through checkAnswers.
     OsmlsLocalFields: jsonb().notNull().default({}),
 
     OriginalEntryTimestamp: timestamptz().notNull().defaultNow(),
@@ -189,6 +226,8 @@ export const property = pgTable(
     ),
     check("Property_PropertyType_valid", sql.raw(`"PropertyType" IN (${sqlList(PROPERTY_TYPES)})`)),
     check("Property_ListPrice_positive", sql`${t.ListPrice} > 0`),
+    check("Property_OsmlsLocalFields_is_an_object", sql`jsonb_typeof(${t.OsmlsLocalFields}) = 'object'`),
+    check("Property_rooms_unless_land", sql`${t.PropertyType} = 'Land' OR (${t.BedroomsTotal} IS NOT NULL AND ${t.BathroomsTotalInteger} IS NOT NULL)`),
     check("Property_BedroomsTotal_nonnegative", sql`${t.BedroomsTotal} >= 0`),
     check("Property_BathroomsTotalInteger_nonnegative", sql`${t.BathroomsTotalInteger} >= 0`),
     check(

@@ -82,8 +82,10 @@ justifies a general permission editor.
 
 ## Search
 
-- **Search by any field.** Today the search page has a fixed list of criteria, and each
-  new one is written by hand. If every field is described once, as
+- **Search by any field.** Property type and described fields can be searched since phase 6
+  of the roadmap; the fields OSMLS began with still have criteria written by hand. Each
+  described field adds a box to the page, so an MLS with many needs a way to choose which to
+  search. If every field is described once, as
   [additional listing fields](additional-listing-fields.md) proposes, search could offer
   each suitable field according to its type, and only to people allowed to see it. That
   covers property type, living area, lot size, year built, agent, office and features

@@ -14,9 +14,12 @@ import {
   type Property,
 } from "../db/schema";
 import { canViewDocument, canViewShowing, type Viewer } from "./access";
+import { listFieldDefinitions } from "./field-definitions";
+import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
+import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
 import { parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
-import { STANDARD_STATUSES, type StandardStatus } from "./lookups";
-import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS } from "./rules/local";
+import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStatus } from "./lookups";
+import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
 import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from "./market-time";
 import { isCalendarDate, isOwnKey } from "./validation";
 import { INITIAL_STATUSES, canTransition, changeTypeForStatus, isTerminal } from "./rules/status";
@@ -179,16 +182,13 @@ export async function lockListing(tx: Tx, listingKey: string): Promise<Property>
   return row;
 }
 
-function validated(raw: Record<string, unknown>): ListingInput {
+/**
+ * A new listing's fields, checked as the entry form checks them: the one validation, and the rule on how a listing may start.
+ * `alsoWrong` is what was found wrong with its described fields, reported together with the rest.
+ */
+export function validatedNewListing(raw: Record<string, unknown>, alsoWrong: FieldErrors = {}): ListingInput {
   const parsed = parseListingInput(raw);
-  if (!parsed.ok) throw new ListingError("Some fields need attention.", parsed.errors);
-  return parsed.data;
-}
-
-/** A new listing's fields, checked as the entry form checks them: the one validation, and the rule on how a listing may start. */
-export function validatedNewListing(raw: Record<string, unknown>): ListingInput {
-  const parsed = parseListingInput(raw);
-  const errors: FieldErrors = parsed.ok ? {} : { ...parsed.errors };
+  const errors: FieldErrors = parsed.ok ? { ...alsoWrong } : { ...alsoWrong, ...parsed.errors };
   // Said alongside whatever else is wrong with the fields, so that everything is reported at once.
   const status = parsed.ok ? parsed.data.StandardStatus : raw.StandardStatus;
   if ((STANDARD_STATUSES as readonly unknown[]).includes(status) && !INITIAL_STATUSES.includes(status as StandardStatus)) {
@@ -196,6 +196,16 @@ export function validatedNewListing(raw: Record<string, unknown>): ListingInput 
   }
   if (!parsed.ok || Object.keys(errors).length > 0) throw new ListingError("Some fields need attention.", errors);
   return parsed.data;
+}
+
+/** Answers to described fields, checked one by one and then against each other. */
+function checkedAnswers(definitions: readonly FieldDefinition[], propertyType: string, raw: Record<string, unknown>, current?: { propertyType: string; answers: Answers }) {
+  const { answers, errors } = checkAnswers(definitions, propertyType, raw, current);
+  const typed = raw.BathroomsTotalInteger;
+  const total = typed == null || String(typed).trim() === "" || !Number.isFinite(Number(typed)) ? null : Number(typed);
+  const asked = new Set(fieldsFor(definitions, propertyType).map((d) => d.name));
+  // Only once each answer makes sense by itself.
+  return { answers, errors: Object.keys(errors).length ? errors : relationErrors(answers, total, (name) => asked.has(name)) };
 }
 
 const squashed = (v: string | null | undefined) => (v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -243,6 +253,8 @@ export async function createListingIn(
   tx: Tx,
   made: {
     input: ListingInput;
+    /** Answers to described fields, from checkAnswers. An import has none. */
+    answers?: Answers;
     listingAgent: Pick<Member, "MemberKey" | "OfficeKey">;
     actor: Pick<Member, "MemberKey" | "MemberMlsId">;
     now: Date;
@@ -251,12 +263,13 @@ export async function createListingIn(
     origin?: ListingOrigin;
   },
 ): Promise<Property> {
-  const { input, listingAgent, actor, now, today, origin } = made;
+  const { input, answers = {}, listingAgent, actor, now, today, origin } = made;
   if (!listingAgent.OfficeKey) throw new ListingError("Only agents can enter listings.");
   const [created] = await tx
     .insert(property)
     .values({
       ...input,
+      OsmlsLocalFields: answers,
       OriginalListPrice: input.ListPrice,
       UnparsedAddress: unparsedAddress(input),
       OnMarketDate: input.StandardStatus === "Active" ? today : null,
@@ -292,7 +305,8 @@ export async function createListing(
   const now = when.at ?? new Date();
   if (actor.OsmlsRole !== "agent" || !actor.OfficeKey)
     throw new ListingError("Only agents can enter listings.");
-  const input = validatedNewListing(raw);
+  const { answers, errors } = checkedAnswers(await listFieldDefinitions(), String(raw.PropertyType), raw);
+  const input = validatedNewListing(raw, errors);
   // Read before the transaction, so the transaction never waits for a second connection.
   const today = await mlsDate(now);
 
@@ -302,7 +316,7 @@ export async function createListing(
     // Their role or office may have changed since the request began, too.
     if (actor.OsmlsRole !== "agent" || !actor.OfficeKey) throw new ListingError("Only agents can enter listings.");
     await takePropertyTurns(tx, propertyTurnKeys(input));
-    return createListingIn(tx, { input, listingAgent: actor, actor, now, today });
+    return createListingIn(tx, { input, answers, listingAgent: actor, actor, now, today });
   });
 }
 
@@ -317,14 +331,25 @@ export async function updateListing(
   correctionReason?: string | null,
   when: ChangeTime = {},
 ): Promise<{ listing: Property; changedFields: string[] }> {
-  const input = validated(raw);
+  const parsed = parseListingInput(raw);
   const settings = await currentSettings();
+  const definitions = await listFieldDefinitions();
 
   return db.transaction(async (tx) => {
 
     actor = await actingNow(tx, actor);
     const current = await lockListing(tx, listingKey);
     const correction = authorizeChange(actor, current, correctionReason);
+    // Checked against the listing as it is now, under its lock: an answer that has not changed is not checked again.
+    const answersBefore = answersOf(current);
+    const propertyType = (PROPERTY_TYPES as readonly unknown[]).includes(raw.PropertyType) ? (raw.PropertyType as PropertyType) : current.PropertyType;
+    const { answers, errors } = checkedAnswers(definitions, propertyType, raw, { propertyType: current.PropertyType, answers: answersBefore });
+    if (!parsed.ok || Object.keys(errors).length > 0)
+      throw new ListingError("Some fields need attention.", { ...errors, ...(parsed.ok ? {} : parsed.errors) });
+    const input = { ...parsed.data };
+    // Land is not asked for these, so its form does not send them. What such a listing already recorded stays, zeros included.
+    if (!hasRooms(input.PropertyType) && input.PropertyType === current.PropertyType)
+      for (const f of ["BedroomsTotal", "BathroomsTotalInteger"] as const) if (raw[f] === undefined) input[f] = current[f];
     const from = current.StandardStatus as StandardStatus;
     const to = input.StandardStatus;
 
@@ -333,7 +358,10 @@ export async function updateListing(
         StandardStatus: `A listing cannot go from ${from} to ${to}.`,
       });
 
-    const changed = TRACKED_FIELDS.filter((f) => asText(current[f]) !== asText(input[f]));
+    const changed = [
+      ...TRACKED_FIELDS.filter((f) => asText(current[f]) !== asText(input[f])).map((f) => ({ field: f as string, previous: asText(current[f]), next: asText(input[f]) })),
+      ...changedAnswers(answersBefore, answers).map((f) => ({ field: f, previous: answerAsText(answersBefore[f]), next: answerAsText(answers[f]) })),
+    ];
     if (changed.length === 0) return { listing: current, changedFields: [] };
 
     const now = when.at ?? new Date();
@@ -344,6 +372,7 @@ export async function updateListing(
       .update(property)
       .set({
         ...input,
+        OsmlsLocalFields: answers,
         UnparsedAddress: unparsedAddress(input),
         OnMarketDate: current.OnMarketDate ?? (to === "Active" ? localDate(now, settings.timeZone) : null),
         ModificationTimestamp: now,
@@ -354,13 +383,13 @@ export async function updateListing(
       .returning();
 
     await tx.insert(historyTransactional).values(
-      changed.map((field) => ({
+      changed.map(({ field, previous, next }) => ({
         ResourceRecordKey: updated.ListingKey,
         ResourceRecordID: updated.ListingId,
         ClassName: updated.PropertyType,
         FieldName: field,
-        PreviousValue: asText(current[field]),
-        NewValue: asText(input[field]),
+        PreviousValue: previous,
+        NewValue: next,
         ChangeType:
           field === "StandardStatus"
             ? changeTypeForStatus(from, to)
@@ -373,7 +402,7 @@ export async function updateListing(
         ...correction,
       })),
     );
-    return { listing: updated, changedFields: [...changed] };
+    return { listing: updated, changedFields: changed.map((c) => c.field) };
   });
 }
 
@@ -489,6 +518,12 @@ export type SearchFilters = {
   minBeds?: number;
   minBaths?: number;
   statuses?: StandardStatus[];
+  propertyTypes?: PropertyType[];
+  /** What is asked of described fields. A listing that never answered one does not match. */
+  fields?: FieldCriteria;
+  /** Reported association fees by the month, however often each is paid. Unknown is not a match. */
+  minMonthlyDues?: number;
+  maxMonthlyDues?: number;
   listAgentKey?: string;
   /** Limit results to listings whose pin is inside this map area. */
   bounds?: MapBounds;
@@ -527,6 +562,18 @@ export function parseBounds(value: string | undefined): MapBounds | undefined {
   return { west, south, east, north };
 }
 
+/** Each named field is asked of the answers kept with the listing; which fields exist is not known here. */
+function answerConditions(criteria: FieldCriteria | undefined): SQL[] {
+  return Object.entries(criteria ?? {}).flatMap(([name, c]) => {
+    const number = sql`(${property.OsmlsLocalFields} ->> ${name}::text)::numeric`;
+    return [
+      ...(c.min !== undefined ? [sql`${number} >= ${c.min}::numeric`] : []),
+      ...(c.max !== undefined ? [sql`${number} <= ${c.max}::numeric`] : []),
+      ...(c.is !== undefined ? [sql`${property.OsmlsLocalFields} @> ${JSON.stringify({ [name]: c.is })}::jsonb`] : []),
+    ];
+  });
+}
+
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 /**
@@ -547,6 +594,10 @@ export function fieldConditions(f: SearchFilters, as: { status?: SQL; listPrice?
     f.minBeds != null ? gte(property.BedroomsTotal, f.minBeds) : undefined,
     f.minBaths != null ? gte(property.BathroomsTotalInteger, f.minBaths) : undefined,
     f.statuses?.length ? inArray(status, f.statuses) : undefined,
+    f.propertyTypes?.length ? inArray(property.PropertyType, f.propertyTypes) : undefined,
+    ...answerConditions(f.fields),
+    f.minMonthlyDues != null ? sql`${monthlyDuesSql()} >= ${f.minMonthlyDues}::numeric` : undefined,
+    f.maxMonthlyDues != null ? sql`${monthlyDuesSql()} <= ${f.maxMonthlyDues}::numeric` : undefined,
     f.listAgentKey ? eq(property.ListAgentKey, f.listAgentKey) : undefined,
     isIsoDate(f.closedFrom) ? gte(property.CloseDate, f.closedFrom) : undefined,
     isIsoDate(f.closedTo) ? lte(property.CloseDate, f.closedTo) : undefined,

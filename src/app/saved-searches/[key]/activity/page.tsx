@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { RetiredFieldsNotice } from "@/components/described-fields";
 import { getActivity, type ActivityEvent, type ActivityListing } from "@/lib/activity";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import { MAX_ACTIVITY_LISTINGS } from "@/lib/rules/local";
@@ -60,7 +61,7 @@ export default async function ActivityPage({ params }: { params: Promise<{ key: 
   // Reading activity never marks it as seen: only the button below does.
   const activity = await getActivity(current, key);
   if (!activity) notFound();
-  const { savedSearch, matching, mayNoLongerMatch, moreListings, ignored } = activity;
+  const { savedSearch, matching, mayNoLongerMatch, moreListings, ignored, retired } = activity;
   const shown = [...matching, ...mayNoLongerMatch];
   const omittedEvents = shown.reduce((sum, l) => sum + l.omittedEvents, 0);
   // Everything marking as seen would clear that this page does not show.
@@ -87,6 +88,7 @@ export default async function ActivityPage({ params }: { params: Promise<{ key: 
             Some of what this search was saved with is no longer available and was ignored: {ignored.join(", ")}.
           </p>
         )}
+        <RetiredFieldsNotice retired={retired} />
       </div>
 
       {shown.length === 0 ? (

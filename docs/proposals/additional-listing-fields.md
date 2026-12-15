@@ -1,6 +1,11 @@
 # Additional listing fields
 
-**Status: Proposed.** Not on the roadmap. Written 2026-12-13.
+**Status: Implemented in part.** Written 2026-12-13. Phase 6 of the
+[charter's roadmap](../../CHARTER.md#10-roadmap) delivered the first fields below except
+heating and cooling, and number of stories from the other candidates. How they work is in
+the [administration guide](../administration.md#listing-fields). The rest is still a
+proposal and not on the roadmap. Where this page and the charter differ, the charter is
+what was built.
 
 ## The problem
 
@@ -73,6 +78,12 @@ different from "no".
   an unsupported fact until both change.
 
 ## How a field is added
+
+**Replaced on 2026-12-15 by the approach in phase 6 of the
+[charter's roadmap](../../CHARTER.md#10-roadmap):** new descriptive fields are described
+as data and kept together, because a column and a migration for each field would stand in
+the way of [configurable listing fields](configurable-listing-fields.md). The first
+version of this section is kept below for its reasoning.
 
 The same way every existing field is: a typed database column added by a migration,
 with its constraints; a validation rule; an entry in the list of fields whose changes

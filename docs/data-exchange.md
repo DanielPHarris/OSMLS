@@ -268,6 +268,11 @@ deferred; it would need rules written against that MLS's own data.
   that is not on the list, a column given twice, or a required column missing
   refuses the whole file, so nothing is silently ignored. Photos, documents and
   listing numbers are not imported.
+- **Bedrooms and bathrooms.** Both columns must be in the file. A blank is refused, with
+  the reason, for every type except Land; write 0 where there are none. Earlier versions
+  quietly took a blank as 0.
+- **Not carried.** Described fields, such as garage spaces and association fees, are not
+  columns of an import.
 - **The listing agent.** Staff import on behalf of agents. Each row names its
   agent, who must be an active agent in an active office. The listing is that
   agent's, and its history records the staff member who imported it, the import,

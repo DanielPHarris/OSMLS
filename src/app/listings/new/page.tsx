@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { ListingForm } from "@/components/listing-form";
+import { listFieldDefinitions } from "@/lib/field-definitions";
 import { LOCK_BOX_TYPES, PROPERTY_TYPES, SHOWING_CONTACT_TYPES, SHOWING_REQUIREMENTS } from "@/lib/lookups";
 import { getMapConfig } from "@/lib/map-config";
 import { INITIAL_STATUSES } from "@/lib/rules/status";
@@ -16,6 +17,7 @@ export default async function NewListingPage() {
         initial={{ StandardStatus: "Active", PropertyType: "Residential", ListingContractDate: new Date().toISOString().slice(0, 10) }}
         statusOptions={INITIAL_STATUSES}
         propertyTypes={PROPERTY_TYPES}
+        fields={await listFieldDefinitions()}
         isStaffCorrection={false}
         cancelHref="/search"
         mapConfig={getMapConfig()}

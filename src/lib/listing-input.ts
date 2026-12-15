@@ -11,6 +11,7 @@ import {
   EARLIEST_YEAR_BUILT,
   POSTAL_CODE_PATTERN,
   STATE_OR_PROVINCE_PATTERN,
+  hasRooms,
 } from "./rules/local";
 
 const blankToNull = (v: unknown) => (v == null || (typeof v === "string" && v.trim() === "") ? null : v);
@@ -50,6 +51,18 @@ const coordinate = (label: string, limit: number) =>
       .nullable(),
   );
 
+// Blank is blank, never 0. Whether blank will do depends on the property type, below.
+const roomCount = (label: string) =>
+  z.preprocess(
+    blankToNull,
+    z.coerce
+      .number({ error: `${label} must be a number.` })
+      .int(`${label} must be a whole number.`)
+      .min(0, `${label} cannot be negative.`)
+      .max(99)
+      .nullable(),
+  );
+
 export const listingInputSchema = z
   .object({
     StandardStatus: z.enum(STANDARD_STATUSES, { error: "Choose a status." }),
@@ -76,16 +89,8 @@ export const listingInputSchema = z
       trimmed,
       z.string().regex(POSTAL_CODE_PATTERN, "Use a five-digit ZIP code, or ZIP+4."),
     ),
-    BedroomsTotal: z.coerce
-      .number({ error: "Bedrooms must be a number." })
-      .int("Bedrooms must be a whole number.")
-      .min(0, "Bedrooms cannot be negative.")
-      .max(99),
-    BathroomsTotalInteger: z.coerce
-      .number({ error: "Bathrooms must be a number." })
-      .int("Bathrooms must be a whole number.")
-      .min(0, "Bathrooms cannot be negative.")
-      .max(99),
+    BedroomsTotal: roomCount("Bedrooms"),
+    BathroomsTotalInteger: roomCount("Bathrooms"),
     LivingArea: z.preprocess(
       blankToNull,
       z.coerce.number().int("Living area must be a whole number.").positive("Living area must be greater than zero.").nullable(),
@@ -135,6 +140,10 @@ export const listingInputSchema = z
         ctx.addIssue({ code: "custom", path: ["ClosePrice"], message: "Close price applies only to closed listings." });
       if (v.CloseDate != null)
         ctx.addIssue({ code: "custom", path: ["CloseDate"], message: "Close date applies only to closed listings." });
+    }
+    if (hasRooms(v.PropertyType)) {
+      if (v.BedroomsTotal == null) ctx.addIssue({ code: "custom", path: ["BedroomsTotal"], message: "Bedrooms is required. Enter 0 if there are none." });
+      if (v.BathroomsTotalInteger == null) ctx.addIssue({ code: "custom", path: ["BathroomsTotalInteger"], message: "Bathrooms is required. Enter 0 if there are none." });
     }
     if ((v.Latitude == null) !== (v.Longitude == null)) {
       const missing = v.Latitude == null ? "Latitude" : "Longitude";

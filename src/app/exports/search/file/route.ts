@@ -1,4 +1,5 @@
 import { parseExportKind, recordExport, searchExport, toCsv } from "@/lib/exports";
+import { listFieldDefinitions } from "@/lib/field-definitions";
 import { criteriaFromParams } from "@/lib/search-criteria";
 import { getCurrentMember } from "@/lib/session";
 
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
     const values = url.searchParams.getAll(name);
     params[name] = values.length > 1 ? values : values[0];
   }
-  const criteria = criteriaFromParams(params);
+  const criteria = criteriaFromParams(params, await listFieldDefinitions());
   const file = await searchExport(current, criteria, kind);
   if (!file) return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   await recordExport(current, criteria, file);

@@ -72,7 +72,8 @@ export default async function ComparablesPage({
         </Link>
         <h1 className="mt-1 text-2xl font-semibold">Comparables for {subject.ListingId}</h1>
         <p className="text-sm text-muted">
-          {subject.UnparsedAddress} · {subject.PropertyType} · {subject.BedroomsTotal} bed ·{" "}
+          {subject.UnparsedAddress} · {subject.PropertyType} ·{" "}
+          {subject.BedroomsTotal != null && `${subject.BedroomsTotal} bed · `}
           {subject.LivingArea ? `${subject.LivingArea.toLocaleString("en-US")} sq ft` : "living area not given"}
         </p>
       </div>
@@ -204,7 +205,7 @@ export default async function ComparablesPage({
                     </td>
                     <td className="td whitespace-nowrap">{pricePerSquareFoot == null ? "—" : formatMoney(pricePerSquareFoot)}</td>
                     <td className="td whitespace-nowrap">
-                      {listing.BedroomsTotal} / {listing.BathroomsTotalInteger} /{" "}
+                      {listing.BedroomsTotal ?? "—"} / {listing.BathroomsTotalInteger ?? "—"} /{" "}
                       {listing.LivingArea ? listing.LivingArea.toLocaleString("en-US") : "—"}
                     </td>
                     <td className="td whitespace-nowrap">

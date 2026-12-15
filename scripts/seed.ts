@@ -110,7 +110,23 @@ let listingCount = 0;
 
 /** Enters a listing some days ago and applies later changes, each on its own day. */
 async function story(agent: Actor, fields: ListingInput, enteredDaysAgo: number, changes: Change[] = []) {
-  const current: ListingInput = { ...fields, ListingContractDate: dateAgo(enteredDaysAgo) };
+  // Answers to described fields. Some listings leave some unanswered, as real ones do.
+  const n = listingCount;
+  const baths = fields.BathroomsTotalInteger ?? 0;
+  const home = {
+    Stories: n % 3 === 0 ? "" : String(1 + (n % 2)),
+    GarageSpaces: n % 3 === 1 ? "" : String([0, 1, 2, 2.5, 3][n % 5]),
+    ...(n % 4 !== 0 && baths > 0 ? { BathroomsFull: String(Math.ceil(baths / 2)), BathroomsThreeQuarter: "0", BathroomsHalf: String(Math.floor(baths / 2)), BathroomsOneQuarter: "0" } : {}),
+  };
+  const dues = [
+    {},
+    { AssociationYN: "no" },
+    { AssociationYN: "yes", AssociationFee: "85", AssociationFeeFrequency: "Monthly" },
+    { AssociationYN: "yes", AssociationFee: "65", AssociationFeeFrequency: "Monthly", AssociationFee2: "300", AssociationFee2Frequency: "Quarterly" },
+    { AssociationYN: "yes" },
+  ][n % 5];
+  const answers = { ...(fields.PropertyType === "Residential" ? home : {}), ...(["Residential", "Land"].includes(fields.PropertyType) ? dues : {}) };
+  const current: ListingInput = { ...fields, ...answers, ListingContractDate: dateAgo(enteredDaysAgo) };
   const created = await createListing(agent, current, { at: ago(enteredDaysAgo) });
   for (const change of changes) {
     Object.assign(current, change.set);
@@ -168,8 +184,8 @@ for (let i = 0; i < 40; i++) {
     // A few listings have no pin, as some will in a real MLS.
     Latitude: i % 8 === 6 ? null : near(town.at[0]),
     Longitude: i % 8 === 6 ? null : near(town.at[1]),
-    BedroomsTotal: land ? 0 : beds,
-    BathroomsTotalInteger: land ? 0 : Math.max(1, beds - between(0, 2)),
+    BedroomsTotal: land ? null : beds,
+    BathroomsTotalInteger: land ? null : Math.max(1, beds - between(0, 2)),
     LivingArea: land ? null : between(700, 4200),
     LotSizeAcres: Number((between(5, 300) / 100).toFixed(2)),
     YearBuilt: land ? null : between(1925, 2025),

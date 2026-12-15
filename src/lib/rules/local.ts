@@ -52,3 +52,7 @@ export const MAX_FLAG_TEXT_LENGTH = 1000;
  */
 export const SIGN_IN_FAILURES_ALLOWED = 5;
 export const SIGN_IN_WINDOW_MINUTES = 15;
+// Property types that are not asked for bedrooms and bathrooms. Every other type must give both.
+// The database holds to the same rule (Property_rooms_unless_land in src/db/schema.ts).
+export const TYPES_WITHOUT_ROOMS: readonly string[] = ["Land"];
+export const hasRooms = (propertyType: string) => !TYPES_WITHOUT_ROOMS.includes(propertyType);

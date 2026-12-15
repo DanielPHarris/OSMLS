@@ -1,3 +1,13 @@
+## Before designing or building something
+
+Read [docs/proposals](docs/proposals/README.md) and the charter's philosophy and roadmap (`CHARTER.md`, sections 2.1 and 10). Ask:
+
+1. Has a better answer to this problem already been worked out?
+2. Does anything there depend on this work or overlap with it?
+3. Would this have to be torn out to get there later?
+
+If it would, say so and settle it before writing code. Choose the simplest version that leaves the way open. Do not build the future feature early. A few minutes is enough.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
