@@ -30,11 +30,13 @@ only when the maintainer adds it to that roadmap.
 | [Data Dictionary catalog](reso-dictionary-catalog.md) | Administration, standards | Proposed | Configurable listing fields; a licensing question |
 | Help preparing standards proposals (below) | Standards | Concept | Nothing |
 | Optional property-data enrichment (below) | Integration | Concept | Assisted listing entry |
+| [Concepts](concepts.md): about fifty shorter ideas, grouped | All areas | Concept | Varies |
 
-One of these touches the charter's deferred list. Assisted listing entry involves an AI
+Some of these touch the charter's deferred list. Assisted listing entry involves an AI
 assistant, and section 4 of the charter defers "AI assistants and automated
-valuations". Until the maintainer changes that, a pull request building it is
-unlikely to be accepted. Automated valuations are not proposed anywhere in this folder.
+valuations". Several entries in [concepts](concepts.md) are deferred too, and are marked
+there. Until the maintainer changes that, a pull request building one is unlikely to be
+accepted. Automated valuations are not proposed anywhere in this folder.
 
 ## Ideas without their own document
 
