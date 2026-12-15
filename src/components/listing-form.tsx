@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { saveListing, type FormState } from "@/app/actions";
 import type { FieldDefinition } from "@/lib/listing-fields";
+import { hasRooms } from "@/lib/rules/local";
 import type { MapConfig } from "@/lib/map-config";
 import { LocationPicker } from "./location-picker";
 
@@ -27,7 +28,10 @@ export function ListingForm({ listingKey, initial, statusOptions, propertyTypes,
   const applies = (f: FieldDefinition, type: string) => (f.propertyTypes as string[]).includes(type);
   const asked = fields.filter((f) => applies(f, propertyType));
   // Answers the listing has that saving it as the type now chosen would remove.
-  const dropped = fields.filter((f) => initial[f.name] && applies(f, initial.PropertyType) && !applies(f, propertyType));
+  const dropped = [
+    ...(initial.BedroomsTotal && hasRooms(initial.PropertyType) && !hasRooms(propertyType) ? ["Bedrooms", "Bathrooms"] : []),
+    ...fields.filter((f) => initial[f.name] && applies(f, initial.PropertyType) && !applies(f, propertyType)).map((f) => f.label),
+  ];
   const value = (name: string) => state.values?.[name] ?? initial[name] ?? "";
   const error = (name: string) =>
     state.errors?.[name] ? (
@@ -150,8 +154,12 @@ export function ListingForm({ listingKey, initial, statusOptions, propertyTypes,
 
       <fieldset className="card grid gap-4 sm:grid-cols-5">
         <legend className="px-1 text-sm font-semibold">Property</legend>
-        {input("BedroomsTotal", "Bedrooms", { required: true, inputMode: "numeric" })}
-        {input("BathroomsTotalInteger", "Bathrooms", { required: true, inputMode: "numeric" })}
+        {hasRooms(propertyType) && (
+          <>
+            {input("BedroomsTotal", "Bedrooms", { required: true, inputMode: "numeric" })}
+            {input("BathroomsTotalInteger", "Bathrooms", { required: true, inputMode: "numeric" }, "All of them, of every size.")}
+          </>
+        )}
         {input("LivingArea", "Living area (sq ft)", { inputMode: "numeric" })}
         {input("LotSizeAcres", "Lot size (acres)", { inputMode: "decimal" })}
         {input("YearBuilt", "Year built", { inputMode: "numeric" })}
@@ -175,7 +183,7 @@ export function ListingForm({ listingKey, initial, statusOptions, propertyTypes,
           )}
           {dropped.length > 0 && (
             <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900" data-testid="dropped-answers">
-              These do not apply to {propertyType} and will be removed when you save: {dropped.map((f) => f.label).join(", ")}.
+              These do not apply to {propertyType} and will be removed when you save: {dropped.join(", ")}.
             </p>
           )}
         </fieldset>

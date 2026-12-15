@@ -15,8 +15,8 @@ const list = (values: string[]) => (values.length ? values.join(", ") : null);
 function clientFacts(l: ClientListing): Fact[] {
   return [
     ["Property type", l.PropertyType],
-    ["Bedrooms", String(l.BedroomsTotal)],
-    ["Bathrooms", String(l.BathroomsTotalInteger)],
+    ["Bedrooms", String(l.BedroomsTotal ?? "—")],
+    ["Bathrooms", String(l.BathroomsTotalInteger ?? "—")],
     ["Living area", l.LivingArea ? `${l.LivingArea.toLocaleString("en-US")} sq ft` : "—"],
     ["Lot size", l.LotSizeAcres != null ? `${l.LotSizeAcres} acres` : "—"],
     ["Year built", l.YearBuilt ? String(l.YearBuilt) : "—"],

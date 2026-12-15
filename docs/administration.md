@@ -253,8 +253,8 @@ property.
 ## Listing fields
 
 Some listing fields are described as data, so that a new one needs no programming, no
-change to the database's structure and no restart. Number of stories and garage spaces
-come with OSMLS. There is no screen for this yet: an operator loads a description from a
+change to the database's structure and no restart. Number of stories, garage
+spaces, bathrooms by type and association fees come with OSMLS. There is no screen for this yet: an operator loads a description from a
 file.
 
 ```json
@@ -284,6 +284,7 @@ anyone opens.
 | `increment` | For a `number`, what it goes up in. Left out, it is 1: whole numbers. Garage spaces use 0.5, so 2.5 is accepted |
 | `minimum`, `maximum` | For a number or an amount, if there are limits |
 | `propertyTypes` | Which property types are asked |
+| `searchable` | `false` to keep it off the search page, for a field that means nothing by itself. One that can be searched stays so |
 | `retired` | `true` to stop asking |
 
 - **All or nothing.** If anything in the file is wrong, nothing in it is loaded and the
@@ -297,7 +298,10 @@ anyone opens.
 - **Becoming stricter does not block old listings.** A new limit applies when an answer
   is next changed.
 - **Not every field can be added this way.** One that needs a calculation, a link to
-  other records, or a rule tying it to another field needs programming.
+  other records, or a rule tying it to another field needs programming. The rules for
+  bathrooms by type and association dues are in `src/lib/rules/field-relations.ts`. A
+  payment frequency added to the list there is accepted on listings, but dues paid that
+  way are left out of searches until that file says how many payments make a year.
 - **Nothing is published.** A described field is not in any data feed, client copy,
   report, export or import.
 - **Who may.** Whoever can run commands against the database. The command does not record

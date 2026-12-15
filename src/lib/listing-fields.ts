@@ -33,6 +33,8 @@ export type FieldDefinition = {
   minimum: number | null;
   maximum: number | null;
   propertyTypes: PropertyType[];
+  /** Whether it can be searched by itself. One that can always can be: saved searches may ask about it. */
+  searchable: boolean;
   /** No longer asked or offered. Answers already given are kept. */
   retired: boolean;
 };
@@ -168,7 +170,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 /** What an address asks of described fields: GarageSpaces.min=2, for example. Retired fields still count, for searches saved before. */
 export function fieldCriteriaFromParams(definitions: readonly FieldDefinition[], p: Params): FieldCriteria | undefined {
   const out: FieldCriteria = {};
-  for (const d of definitions) {
+  for (const d of definitions.filter((x) => x.searchable)) {
     const criterion = readCriterion(d, { min: first(p[`${d.name}.min`]), max: first(p[`${d.name}.max`]), is: first(p[`${d.name}.is`]) });
     if (criterion) out[d.name] = criterion;
   }
@@ -189,7 +191,7 @@ export function fieldCriteriaFromStored(definitions: readonly FieldDefinition[],
   const out: FieldCriteria = {};
   const ignored: string[] = [];
   for (const [name, asked] of Object.entries(stored)) {
-    const d = definitions.find((x) => x.name === name);
+    const d = definitions.find((x) => x.name === name && x.searchable);
     const given = (asked && typeof asked === "object" ? asked : {}) as FieldCriterion;
     const criterion = d ? readCriterion(d, given) : null;
     // A range with one end unreadable would be wider than was saved, so it is said.
@@ -223,7 +225,7 @@ export const retiredIn = (definitions: readonly FieldDefinition[], criteria: Fie
 export function readDefinition(raw: unknown): { definition: FieldDefinition } | { error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: "A description must be an object." };
   const r = raw as Record<string, unknown>;
-  const known = ["name", "label", "kind", "choices", "increment", "minimum", "maximum", "propertyTypes", "retired"];
+  const known = ["name", "label", "kind", "choices", "increment", "minimum", "maximum", "propertyTypes", "searchable", "retired"];
   const name = r.name;
   // A capital first, like the Data Dictionary. It also keeps a field apart from every other name a form or address carries.
   if (typeof name !== "string" || !/^[A-Z][A-Za-z0-9]{1,63}$/.test(name)) return { error: `"${String(name)}" is not a field name. Use the Data Dictionary's, such as GarageSpaces.` };
@@ -250,8 +252,9 @@ export function readDefinition(raw: unknown): { definition: FieldDefinition } | 
   if (minimum !== null && maximum !== null && minimum > maximum) return bad("minimum is above maximum.");
   const types = r.propertyTypes;
   if (!Array.isArray(types) || types.length === 0 || !types.every((t) => (PROPERTY_TYPES as readonly unknown[]).includes(t))) return bad(`propertyTypes must list at least one of: ${PROPERTY_TYPES.join(", ")}.`);
+  if (r.searchable !== undefined && typeof r.searchable !== "boolean") return bad("searchable must be true or false.");
   if (r.retired !== undefined && typeof r.retired !== "boolean") return bad("retired must be true or false.");
   return {
-    definition: { name, label: r.label.trim(), kind, choices: choices as string[], increment, minimum, maximum, propertyTypes: [...new Set(types as PropertyType[])], retired: r.retired === true },
+    definition: { name, label: r.label.trim(), kind, choices: choices as string[], increment, minimum, maximum, propertyTypes: [...new Set(types as PropertyType[])], searchable: r.searchable !== false, retired: r.retired === true },
   };
 }

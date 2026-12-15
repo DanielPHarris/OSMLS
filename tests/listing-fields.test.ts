@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { changedAnswers, checkAnswers, displayAnswer, readDefinition, retiredIn, type FieldDefinition } from "../src/lib/listing-fields";
+import { monthlyDues, relationErrors } from "../src/lib/rules/field-relations";
 import { DEFAULT_CRITERIA, criteriaFromParams, criteriaFromStored, criteriaToParams, describeCriteria } from "../src/lib/search-criteria";
 
 const field = (d: Partial<FieldDefinition> & Pick<FieldDefinition, "name" | "kind">): FieldDefinition => ({
-  label: d.name, choices: [], increment: d.kind === "number" ? 1 : null, minimum: null, maximum: null, propertyTypes: ["Residential"], retired: false, ...d,
+  label: d.name, choices: [], increment: d.kind === "number" ? 1 : null, minimum: null, maximum: null, propertyTypes: ["Residential"], searchable: true, retired: false, ...d,
 });
 const stories = field({ name: "Stories", label: "Stories", kind: "number", minimum: 1 });
 const garage = field({ name: "GarageSpaces", label: "Garage spaces", kind: "number", increment: 0.5, minimum: 0, maximum: 99 });
@@ -101,6 +102,20 @@ describe("searching described fields", () => {
     expect(stored.criteria).toEqual(criteria);
   });
 
+  it("never searches a field by itself that its description says cannot be", () => {
+    const hidden = [{ ...fee, searchable: false }];
+    expect(criteriaFromParams(asked, hidden).fields).toBeUndefined();
+    expect(criteriaFromStored({ statuses: [], fields: { Fee: { max: 5 } } }, hidden).ignored).toEqual(["a listing field this installation does not have"]);
+  });
+
+  it("keeps association dues through an address, storage and words", () => {
+    const dues = criteriaFromParams({ s: "1", minMonthlyDues: "0", maxMonthlyDues: "$150" }, []);
+    expect(dues).toMatchObject({ minMonthlyDues: 0, maxMonthlyDues: 150 });
+    expect(criteriaFromParams(Object.fromEntries(criteriaToParams(dues)), [])).toEqual(dues);
+    expect(criteriaFromStored(JSON.parse(JSON.stringify(dues)), [])).toEqual({ criteria: dues, ignored: [] });
+    expect(describeCriteria(dues, [])).toBe("Every status · association dues $0 to $150 a month");
+  });
+
   it("says them in words", () => {
     expect(describeCriteria({ ...DEFAULT_CRITERIA, statuses: [], propertyTypes: ["Residential"], fields: { GarageSpaces: { min: 2 }, Fee: { min: 10, max: 20 }, PoolYN: { is: false } } }, ALL)).toBe(
       "Every status · Residential · garage spaces: 2 or more · fee: $10.00 to $20.00 · pool: no",
@@ -144,4 +159,52 @@ describe("reading a description", () => {
   ];
   for (const [what, change, why] of bad)
     it(`refuses ${what}`, () => expect(readDefinition({ ...good, ...change })).toMatchObject({ error: expect.stringMatching(why) }));
+});
+
+describe("rules between fields", () => {
+  const all = () => true;
+  const baths = (full?: number, threeQuarter?: number, half?: number, quarter?: number) =>
+    Object.fromEntries(Object.entries({ BathroomsFull: full, BathroomsThreeQuarter: threeQuarter, BathroomsHalf: half, BathroomsOneQuarter: quarter }).filter(([, v]) => v !== undefined)) as Record<string, number>;
+
+  it.each([
+    ["adds up", 3, baths(2, 1, 0, 0), null],
+    ["adds up with a quarter bath", 3, baths(2, 0, 0, 1), null],
+    ["has types not answered", 3, baths(2), null],
+    ["has types not answered that already come to the total", 3, baths(2, 1), null],
+    ["is not answered at all", 3, {}, null],
+    ["is all zero", 0, baths(0, 0, 0, 0), null],
+    ["comes to more", 3, baths(3, 1, 0, 0), /come to 4, which is more than the total of 3/],
+    ["comes to more before it is finished", 3, baths(3, 1), /more than/],
+    ["is complete and comes up short", 3, baths(2, 0, 0, 0), /come to 2, but the total is 3/],
+  ] as const)("a bathroom breakdown that %s", (_what, total, answers, why) => {
+    const { BathroomsTotalInteger: error } = relationErrors(answers, total, all);
+    if (why) expect(error).toMatch(why);
+    else expect(error).toBeUndefined();
+  });
+
+  // The cases agreed before this was built.
+  it.each([
+    ["no association", { AssociationYN: false }, 0],
+    ["an association without dues", { AssociationYN: true, AssociationFee: 0 }, 0],
+    ["$100 a month", { AssociationYN: true, AssociationFee: 100, AssociationFeeFrequency: "Monthly" }, 100],
+    ["$100 a month and $300 a quarter", { AssociationYN: true, AssociationFee: 100, AssociationFeeFrequency: "Monthly", AssociationFee2: 300, AssociationFee2Frequency: "Quarterly" }, 200],
+    ["an association and no fee reported", { AssociationYN: true }, null],
+    ["nothing answered", {}, null],
+    ["twice a year", { AssociationFee: 600, AssociationFeeFrequency: "Semi-Annually" }, 100],
+    ["once a year", { AssociationFee: 1000, AssociationFeeFrequency: "Annually" }, 83.33],
+    ["a frequency it cannot compare", { AssociationFee: 100, AssociationFeeFrequency: "Weekly" }, null],
+    ["a second fee it cannot compare", { AssociationFee: 100, AssociationFeeFrequency: "Monthly", AssociationFee2: 5, AssociationFee2Frequency: "Weekly" }, null],
+  ] as const)("%s by the month", (_what, answers, expected) => {
+    expect(monthlyDues({ OsmlsLocalFields: answers })).toBe(expected);
+  });
+
+  it("asks for what is missing between association answers, and for nothing the form does not ask", () => {
+    const wrong = (answers: Parameters<typeof relationErrors>[0], asked = all) => Object.keys(relationErrors(answers, 2, asked)).sort();
+    expect(wrong({ AssociationFee: 100 })).toEqual(["AssociationFeeFrequency"]);
+    expect(wrong({ AssociationFee: 0 })).toEqual([]);
+    expect(wrong({ AssociationFeeFrequency: "Monthly" })).toEqual(["AssociationFee"]);
+    expect(wrong({ AssociationYN: false, AssociationFee: 0 })).toEqual(["AssociationYN"]);
+    expect(wrong({ AssociationFee2: 50, AssociationFee2Frequency: "Monthly" })).toEqual(["AssociationFee"]);
+    expect(wrong({ AssociationFee: 100 }, () => false)).toEqual([]);
+  });
 });

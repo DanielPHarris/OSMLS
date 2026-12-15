@@ -27,8 +27,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   // Everything the search is asked for comes through this one definition.
   const definitions = await listFieldDefinitions();
   const criteria = criteriaFromParams(p, definitions);
+  // Fees are searched together, by the month, and not one by one.
+  const asksDues = definitions.some((d) => d.name === "AssociationFee" && !d.retired) || criteria.minMonthlyDues != null || criteria.maxMonthlyDues != null;
   // A retired field is shown only to a search that already asks about it.
-  const searchable = definitions.filter((d) => !d.retired || Object.hasOwn(criteria.fields ?? {}, d.name));
+  const searchable = definitions.filter((d) => (d.searchable && !d.retired) || Object.hasOwn(criteria.fields ?? {}, d.name));
   const { statuses, sort } = criteria;
   const mine = criteria.mine && current.OsmlsRole === "agent";
   const bounds = parseBounds(criteria.bounds);
@@ -140,6 +142,18 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           </div>
           <p className="mt-1 text-xs text-muted">Leave every box clear to search all types.</p>
         </fieldset>
+        {asksDues && (
+          <div>
+            <div className="grid gap-4 sm:grid-cols-4">
+              {text("minMonthlyDues", "Association dues a month, at least", { inputMode: "decimal" })}
+              {text("maxMonthlyDues", "Association dues a month, at most", { inputMode: "decimal" })}
+            </div>
+            <p className="mt-1 text-xs text-muted">
+              The total of the fees reported, worked out by the month. No association counts as $0. A listing that does not
+              say is left out.
+            </p>
+          </div>
+        )}
         {searchable.length > 0 && (
           <div data-testid="field-criteria">
             <div className="grid gap-4 sm:grid-cols-4">
@@ -311,7 +325,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                       )}
                     </td>
                     <td className="td whitespace-nowrap">
-                      {listing.BedroomsTotal} / {listing.BathroomsTotalInteger}
+                      {listing.BedroomsTotal ?? "—"} / {listing.BathroomsTotalInteger ?? "—"}
                     </td>
                     <td className="td whitespace-nowrap" data-testid="market-time">
                       {marketTime.daysOnMarket} / {marketTime.cumulativeDaysOnMarket}

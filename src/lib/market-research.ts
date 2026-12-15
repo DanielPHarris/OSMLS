@@ -4,6 +4,7 @@ import { historyTransactional, member, office, property, type Property } from ".
 import { localDate, mlsDate, withoutShowing } from "./listings";
 import type { StandardStatus } from "./lookups";
 import { currentSettings, getMarketTime, type MarketTime } from "./market-time";
+import { hasRooms } from "./rules/local";
 import { COMPARABLE_DEFAULTS } from "./rules/market-time";
 
 /*
@@ -166,7 +167,8 @@ export async function findComparables(
     criteria.livingAreaPercent != null && subject.LivingArea != null
       ? sql`(${property.LivingArea} is null or ${property.LivingArea} between ${Math.floor(subject.LivingArea * (1 - criteria.livingAreaPercent / 100))} and ${Math.ceil(subject.LivingArea * (1 + criteria.livingAreaPercent / 100))})`
       : undefined,
-    criteria.bedroomRange != null
+    // Land has no bedrooms to compare, whether an old listing says 0 or a newer one was not asked.
+    criteria.bedroomRange != null && subject.BedroomsTotal != null && hasRooms(subject.PropertyType)
       ? sql`${property.BedroomsTotal} between ${subject.BedroomsTotal - criteria.bedroomRange} and ${subject.BedroomsTotal + criteria.bedroomRange}`
       : undefined,
   ];

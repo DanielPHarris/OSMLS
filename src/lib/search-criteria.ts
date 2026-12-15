@@ -34,6 +34,9 @@ export type SearchCriteria = {
   propertyTypes?: PropertyType[];
   /** What is asked of described fields, by field name. */
   fields?: FieldCriteria;
+  /** Association dues by the month, the total of the fees reported. */
+  minMonthlyDues?: number;
+  maxMonthlyDues?: number;
   closedFrom?: string;
   closedTo?: string;
   minClosePrice?: number;
@@ -54,7 +57,7 @@ export const DEFAULT_CRITERIA: SearchCriteria = { statuses: DEFAULT_STATUSES, so
 type Params = Record<string, string | string[] | undefined>;
 
 const TEXT_FIELDS = ["listingId", "address", "city", "postalCode"] as const;
-const NUMBER_FIELDS = ["minPrice", "maxPrice", "minBeds", "minBaths", "minClosePrice", "maxClosePrice"] as const;
+const NUMBER_FIELDS = ["minPrice", "maxPrice", "minBeds", "minBaths", "minClosePrice", "maxClosePrice", "minMonthlyDues", "maxMonthlyDues"] as const;
 const DATE_FIELDS = ["closedFrom", "closedTo"] as const;
 
 const LABELS: Record<string, string> = {
@@ -70,6 +73,8 @@ const LABELS: Record<string, string> = {
   closedTo: "closed on or before",
   minClosePrice: "minimum close price",
   maxClosePrice: "maximum close price",
+  minMonthlyDues: "minimum association dues",
+  maxMonthlyDues: "maximum association dues",
   sort: "sort order",
   bounds: "map area",
   statuses: "status",
@@ -195,6 +200,8 @@ export function criteriaToFilters(c: SearchCriteria, member: { MemberKey: string
     statuses: c.statuses,
     propertyTypes: c.propertyTypes,
     fields: c.fields,
+    minMonthlyDues: c.minMonthlyDues,
+    maxMonthlyDues: c.maxMonthlyDues,
     closedFrom: c.closedFrom,
     closedTo: c.closedTo,
     minClosePrice: c.minClosePrice,
@@ -223,6 +230,8 @@ export function describeCriteria(c: SearchCriteria, definitions: readonly FieldD
   if (c.minBeds != null) parts.push(`${c.minBeds}+ beds`);
   if (c.minBaths != null) parts.push(`${c.minBaths}+ baths`);
   parts.push(...describeFieldCriteria(definitions, c.fields));
+  if (c.minMonthlyDues != null || c.maxMonthlyDues != null)
+    parts.push(`association dues ${c.minMonthlyDues != null ? money(c.minMonthlyDues) : "any"} to ${c.maxMonthlyDues != null ? money(c.maxMonthlyDues) : "any"} a month`);
   if (c.closedFrom || c.closedTo) parts.push(`closed ${c.closedFrom ?? "any time"} to ${c.closedTo ?? "now"}`);
   if (c.minClosePrice != null || c.maxClosePrice != null)
     parts.push(`close price ${c.minClosePrice != null ? money(c.minClosePrice) : "any"} to ${c.maxClosePrice != null ? money(c.maxClosePrice) : "any"}`);

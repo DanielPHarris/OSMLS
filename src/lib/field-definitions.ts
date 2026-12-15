@@ -22,6 +22,7 @@ export async function listFieldDefinitions(read: Tx | typeof db = db): Promise<F
     minimum: r.Minimum,
     maximum: r.Maximum,
     propertyTypes: r.PropertyTypes as FieldDefinition["propertyTypes"],
+    searchable: r.Searchable,
     retired: r.Retired,
   }));
 }
@@ -61,6 +62,7 @@ export async function loadFieldDefinitions(raw: unknown): Promise<{ name: string
         Minimum: d.minimum,
         Maximum: d.maximum,
         PropertyTypes: d.propertyTypes,
+        Searchable: d.searchable,
         Retired: d.retired,
       };
       if (!was) {
@@ -71,6 +73,7 @@ export async function loadFieldDefinitions(raw: unknown): Promise<{ name: string
       if (was.kind !== d.kind) throw new FieldDefinitionError(`${d.name}: its kind is ${was.kind} and cannot change. Answers and saved searches depend on it.`);
       const lost = was.choices.find((c) => !d.choices.includes(c));
       if (lost !== undefined) throw new FieldDefinitionError(`${d.name}: the choice "${lost}" cannot be removed. Listings and saved searches may use it.`);
+      if (was.searchable && !d.searchable) throw new FieldDefinitionError(`${d.name}: it can be searched, and saved searches may ask about it, so that cannot be taken away. Retire it instead.`);
       if (JSON.stringify(was) === JSON.stringify(d)) {
         done.push({ name: d.name, outcome: "unchanged" });
         continue;

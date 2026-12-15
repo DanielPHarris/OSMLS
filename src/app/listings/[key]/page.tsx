@@ -14,6 +14,7 @@ import {
 import { DOCUMENT_PERMISSION_LABELS, type DocumentPermission } from "@/lib/lookups";
 import { listFieldDefinitions } from "@/lib/field-definitions";
 import { answerAsText, answersOf, displayAnswer, fieldsFor } from "@/lib/listing-fields";
+import { monthlyDues } from "@/lib/rules/field-relations";
 import { canEdit, canViewHistory, getHistory, getListing } from "@/lib/listings";
 import { getMarketTimeline } from "@/lib/market-research";
 import { getMarketTime } from "@/lib/market-time";
@@ -69,6 +70,8 @@ export default async function ListingPage({
   const answered: [string, string][] = definitions
     .filter((d) => asked.includes(d) || Object.hasOwn(answers, d.name))
     .map((d) => [d.label, displayAnswer(d, answerAsText(answers[d.name])) ?? "Not answered"]);
+  // The fees reported, by the month. Not a promise that there are no others.
+  const dues = monthlyDues(listing);
   const historyValue = (field: string, value: string | null) => {
     const d = definitionOf(field);
     return d ? (displayAnswer(d, value) ?? "Not answered") : formatHistoryValue(field, value);
@@ -76,12 +79,14 @@ export default async function ListingPage({
 
   const facts: [string, string][] = [
     ["Property type", listing.PropertyType],
-    ["Bedrooms", String(listing.BedroomsTotal)],
-    ["Bathrooms", String(listing.BathroomsTotalInteger)],
+    // Land is not asked; an older land listing may still say.
+    ...(listing.BedroomsTotal != null ? ([["Bedrooms", String(listing.BedroomsTotal)]] as [string, string][]) : []),
+    ...(listing.BathroomsTotalInteger != null ? ([["Bathrooms", String(listing.BathroomsTotalInteger)]] as [string, string][]) : []),
     ["Living area", listing.LivingArea ? `${listing.LivingArea.toLocaleString("en-US")} sq ft` : "—"],
     ["Lot size", listing.LotSizeAcres != null ? `${listing.LotSizeAcres} acres` : "—"],
     ["Year built", listing.YearBuilt ? String(listing.YearBuilt) : "—"],
     ...answered,
+    ...(dues != null ? ([["Reported dues a month", displayAnswer({ kind: "amount" }, String(dues))!]] as [string, string][]) : []),
     [
       "Map location",
       listing.Latitude != null && listing.Longitude != null

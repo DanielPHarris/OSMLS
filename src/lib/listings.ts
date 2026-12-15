@@ -15,10 +15,11 @@ import {
 } from "../db/schema";
 import { canViewDocument, canViewShowing, type Viewer } from "./access";
 import { listFieldDefinitions } from "./field-definitions";
-import { answerAsText, answersOf, changedAnswers, checkAnswers, type Answers, type FieldCriteria } from "./listing-fields";
+import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
+import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
 import { parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
 import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStatus } from "./lookups";
-import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS } from "./rules/local";
+import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
 import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from "./market-time";
 import { isCalendarDate, isOwnKey } from "./validation";
 import { INITIAL_STATUSES, canTransition, changeTypeForStatus, isTerminal } from "./rules/status";
@@ -197,6 +198,16 @@ export function validatedNewListing(raw: Record<string, unknown>, alsoWrong: Fie
   return parsed.data;
 }
 
+/** Answers to described fields, checked one by one and then against each other. */
+function checkedAnswers(definitions: readonly FieldDefinition[], propertyType: string, raw: Record<string, unknown>, current?: { propertyType: string; answers: Answers }) {
+  const { answers, errors } = checkAnswers(definitions, propertyType, raw, current);
+  const typed = raw.BathroomsTotalInteger;
+  const total = typed == null || String(typed).trim() === "" || !Number.isFinite(Number(typed)) ? null : Number(typed);
+  const asked = new Set(fieldsFor(definitions, propertyType).map((d) => d.name));
+  // Only once each answer makes sense by itself.
+  return { answers, errors: Object.keys(errors).length ? errors : relationErrors(answers, total, (name) => asked.has(name)) };
+}
+
 const squashed = (v: string | null | undefined) => (v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
@@ -294,7 +305,7 @@ export async function createListing(
   const now = when.at ?? new Date();
   if (actor.OsmlsRole !== "agent" || !actor.OfficeKey)
     throw new ListingError("Only agents can enter listings.");
-  const { answers, errors } = checkAnswers(await listFieldDefinitions(), String(raw.PropertyType), raw);
+  const { answers, errors } = checkedAnswers(await listFieldDefinitions(), String(raw.PropertyType), raw);
   const input = validatedNewListing(raw, errors);
   // Read before the transaction, so the transaction never waits for a second connection.
   const today = await mlsDate(now);
@@ -332,10 +343,13 @@ export async function updateListing(
     // Checked against the listing as it is now, under its lock: an answer that has not changed is not checked again.
     const answersBefore = answersOf(current);
     const propertyType = (PROPERTY_TYPES as readonly unknown[]).includes(raw.PropertyType) ? (raw.PropertyType as PropertyType) : current.PropertyType;
-    const { answers, errors } = checkAnswers(definitions, propertyType, raw, { propertyType: current.PropertyType, answers: answersBefore });
+    const { answers, errors } = checkedAnswers(definitions, propertyType, raw, { propertyType: current.PropertyType, answers: answersBefore });
     if (!parsed.ok || Object.keys(errors).length > 0)
       throw new ListingError("Some fields need attention.", { ...errors, ...(parsed.ok ? {} : parsed.errors) });
-    const input = parsed.data;
+    const input = { ...parsed.data };
+    // Land is not asked for these, so its form does not send them. What such a listing already recorded stays, zeros included.
+    if (!hasRooms(input.PropertyType) && input.PropertyType === current.PropertyType)
+      for (const f of ["BedroomsTotal", "BathroomsTotalInteger"] as const) if (raw[f] === undefined) input[f] = current[f];
     const from = current.StandardStatus as StandardStatus;
     const to = input.StandardStatus;
 
@@ -507,6 +521,9 @@ export type SearchFilters = {
   propertyTypes?: PropertyType[];
   /** What is asked of described fields. A listing that never answered one does not match. */
   fields?: FieldCriteria;
+  /** Reported association fees by the month, however often each is paid. Unknown is not a match. */
+  minMonthlyDues?: number;
+  maxMonthlyDues?: number;
   listAgentKey?: string;
   /** Limit results to listings whose pin is inside this map area. */
   bounds?: MapBounds;
@@ -579,6 +596,8 @@ export function fieldConditions(f: SearchFilters, as: { status?: SQL; listPrice?
     f.statuses?.length ? inArray(status, f.statuses) : undefined,
     f.propertyTypes?.length ? inArray(property.PropertyType, f.propertyTypes) : undefined,
     ...answerConditions(f.fields),
+    f.minMonthlyDues != null ? sql`${monthlyDuesSql()} >= ${f.minMonthlyDues}::numeric` : undefined,
+    f.maxMonthlyDues != null ? sql`${monthlyDuesSql()} <= ${f.maxMonthlyDues}::numeric` : undefined,
     f.listAgentKey ? eq(property.ListAgentKey, f.listAgentKey) : undefined,
     isIsoDate(f.closedFrom) ? gte(property.CloseDate, f.closedFrom) : undefined,
     isIsoDate(f.closedTo) ? lte(property.CloseDate, f.closedTo) : undefined,

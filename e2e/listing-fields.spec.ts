@@ -38,6 +38,8 @@ test("an agent answers described fields, members search them, and a new one need
   await expect(page.getByLabel("Garage spaces")).toBeVisible();
   await page.getByLabel("Property type").selectOption("Land");
   await expect(page.getByLabel("Garage spaces")).toHaveCount(0);
+  await expect(page.getByLabel("Bedrooms")).toHaveCount(0);
+  await expect(page.getByLabel("First association fee")).toBeVisible();
   await page.getByLabel("Property type").selectOption("Residential");
 
   for (const [label, value] of [["List price", "525000"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
@@ -92,12 +94,38 @@ test("an agent answers described fields, members search them, and a new one need
   await expect(page.getByTestId("result-count")).toHaveText("1 listing");
   await expect(page.getByTestId("retired-fields")).toContainText("Corner lot");
 
+  // ---- Bathrooms by type must agree with the total, and dues are compared by the month ----
+  await page.goto(`${listingUrl}/edit`);
+  await page.getByLabel("Full baths").fill("3");
+  await page.getByLabel("First association fee").fill("100");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("The bathrooms listed by type come to 3, which is more than the total of 2.")).toBeVisible();
+  await expect(page.getByText("Say how often this fee is paid.")).toBeVisible();
+  await page.getByLabel("Full baths").fill("1");
+  await page.getByLabel("Half baths").fill("1");
+  await page.getByLabel("First fee is paid").selectOption("Monthly");
+  await page.getByLabel("Second association fee").fill("300");
+  await page.getByLabel("Second fee is paid").selectOption("Quarterly");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status")).toContainText("Changes saved.");
+  await expect(fact(page, "Reported dues a month")).toHaveText("$200.00");
+  for (const [most, count] of [["199", "No listings match."], ["200", "1 listing"]]) {
+    await page.goto("/search");
+    await page.getByLabel("Address contains").fill(street);
+    await page.getByLabel("Association dues a month, at most").fill(most);
+    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page.getByTestId("result-count")).toHaveText(count);
+  }
+
   // ---- Changing the type warns first, then removes what no longer applies ----
   await page.goto(`${listingUrl}/edit`);
   await page.getByLabel("Property type").selectOption("Land");
-  await expect(page.getByTestId("dropped-answers")).toContainText("Garage spaces");
+  await expect(page.getByTestId("dropped-answers")).toContainText("Bedrooms, Bathrooms, Garage spaces");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(fact(page, "Garage spaces")).toHaveCount(0);
+  await expect(fact(page, "Bedrooms")).toHaveCount(0);
+  // Land can have an association, so that stays.
+  await expect(fact(page, "Reported dues a month")).toHaveText("$200.00");
 
   // ---- Staff see it all in the history ----
   await page.getByRole("button", { name: "Sign out" }).click();

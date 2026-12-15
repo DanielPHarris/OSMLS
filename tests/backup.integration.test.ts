@@ -359,12 +359,19 @@ describe("a backup made by an earlier version", () => {
     const restored = `osmls_drill_older_restored_${run}`;
     for (const name of [older, restored]) await admin.query(`create database ${name}`);
     try {
-      // An installation one migration behind this one: migrated from a copy of the migrations without the newest.
+      // An older installation: migrated from a copy of the migrations that stops before the last one to add a table,
+      // so that the difference between the two schemas is plain to see.
       const folder = path.join(work, "older-drizzle");
       cpSync("drizzle", folder, { recursive: true });
       const journalFile = path.join(folder, "meta", "_journal.json");
       const journal = JSON.parse(readFileSync(journalFile, "utf8"));
-      const newest = journal.entries.pop();
+      const tableIn = (tag: string) => /CREATE TABLE "([^"]+)"/.exec(readFileSync(path.join("drizzle", `${tag}.sql`), "utf8"))?.[1];
+      let added: string | undefined;
+      let behind = 0;
+      while (!added) {
+        added = tableIn(journal.entries.pop().tag);
+        behind++;
+      }
       writeFileSync(journalFile, JSON.stringify(journal));
       const client = new Client({ connectionString: urlFor(older) });
       await client.connect();
@@ -374,13 +381,12 @@ describe("a backup made by an earlier version", () => {
       const known = await knownMigrations();
       const backups = path.join(work, "older-backups");
       const made = await takeBackup({ databaseUrl: urlFor(older), mediaDir: path.join(work, "older-media"), backupDir: backups }, { applicationVersion: "older" });
-      expect(made.manifest.schema.migrations).toEqual(known.slice(0, -1));
+      expect(made.manifest.schema.migrations).toEqual(known.slice(0, -behind));
 
       const media = path.join(work, "older-restored-media");
       await restoreBackup(made.dir, { databaseUrl: urlFor(restored), mediaDir: media }, { knownMigrations: known });
-      // Restored as it was: the older schema, without what the newest migration adds.
+      // Restored as it was: the older schema, without what later migrations add.
       const tables = async () => (await query(restored, `select table_name from information_schema.tables where table_schema = 'public'`)).map((r) => r.table_name);
-      const added = /CREATE TABLE "([^"]+)"/.exec(readFileSync(path.join("drizzle", `${newest.tag}.sql`), "utf8"))![1];
       expect(await tables()).not.toContain(added);
       expect(await query(restored, `select "OfficeName" from "Office"`)).toEqual([{ OfficeName: "From the older version" }]);
       // The application's own migration step brings it to the current schema, and the data is still there.

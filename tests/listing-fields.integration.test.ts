@@ -10,11 +10,15 @@ import path from "node:path";
 import { asc, eq, like, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
-import { fieldDefinition, historyTransactional, member, property, savedSearch, type Member } from "../src/db/schema";
+import { dataConsumer, dataRequest, fieldDefinition, historyTransactional, member, property, savedSearch, type Member } from "../src/db/schema";
+import { GET as feed } from "../src/app/api/reso/[[...path]]/route";
+import { createDataConsumer } from "../src/lib/data-exchange";
 import { getActivity } from "../src/lib/activity";
 import { searchExport, toCsv } from "../src/lib/exports";
 import { listFieldDefinitions, loadFieldDefinitions } from "../src/lib/field-definitions";
 import { answersOf } from "../src/lib/listing-fields";
+import { defaultComparableCriteria, findComparables } from "../src/lib/market-research";
+import { monthlyDues, monthlyDuesSql } from "../src/lib/rules/field-relations";
 import { ListingError, createListing, searchListings, updateListing } from "../src/lib/listings";
 import { listingReport } from "../src/lib/reports";
 import { createSavedSearch, openSavedSearch } from "../src/lib/saved-work";
@@ -44,16 +48,23 @@ beforeEach(() => db.update(property).set({ City: "Elsewhere" }).where(eq(propert
 afterAll(async () => {
   await db.update(property).set({ OsmlsLocalFields: {} }).where(eq(property.StreetName, "Described Way"));
   await db.delete(savedSearch).where(like(savedSearch.SavedSearchName, "Described %"));
+  for (const { ConsumerKey } of await db.select().from(dataConsumer).where(like(dataConsumer.ConsumerName, "Described %"))) {
+    await db.delete(dataRequest).where(eq(dataRequest.ConsumerKey, ConsumerKey));
+    await db.delete(dataConsumer).where(eq(dataConsumer.ConsumerKey, ConsumerKey));
+  }
   await db.delete(fieldDefinition).where(like(fieldDefinition.FieldName, "Test%"));
   await pool.end();
 });
 
 describe("entering and changing answers", () => {
-  it("comes with stories and garage spaces, for homes only", async () => {
+  it("comes with its first fields, asked of the types they suit", async () => {
     // Left out: fields added by these tests, and by the browser tests if they ran on this database.
     expect((await listFieldDefinitions()).filter((d) => !/^(Test|E2e)/.test(d.name))).toMatchObject([
       { name: "Stories", kind: "number", increment: 1, propertyTypes: ["Residential"] },
       { name: "GarageSpaces", kind: "number", increment: 0.5, propertyTypes: ["Residential"] },
+      ...["BathroomsFull", "BathroomsThreeQuarter", "BathroomsHalf", "BathroomsOneQuarter"].map((name) => ({ name, kind: "number", increment: 1, propertyTypes: ["Residential"], searchable: true })),
+      { name: "AssociationYN", kind: "boolean", propertyTypes: ["Residential", "Land"], searchable: true },
+      ...["AssociationFee", "AssociationFeeFrequency", "AssociationFee2", "AssociationFee2Frequency"].map((name) => ({ name, propertyTypes: ["Residential", "Land"], searchable: false })),
     ]);
   });
 
@@ -154,6 +165,106 @@ describe("searching", () => {
   });
 });
 
+describe("bathrooms by type and association dues", () => {
+  it("refuses a breakdown that cannot be right, on entry and when only the total changes", async () => {
+    expect((await failure(createListing(agent, input({ BathroomsFull: "3" })))).fieldErrors.BathroomsTotalInteger).toMatch(/more than the total of 2/);
+    const made = await createListing(agent, input({ BathroomsFull: "2" }));
+    expect((await failure(updateListing(agent, made.ListingKey, input({ BathroomsTotalInteger: "1" })))).fieldErrors.BathroomsTotalInteger).toMatch(/more than the total of 1/);
+  });
+
+  it("searches dues by the month, however they are paid, and leaves out what is not known", async () => {
+    const listed: [string, Record<string, string>][] = [
+      ["1", { AssociationYN: "no" }],
+      ["2", { AssociationYN: "yes", AssociationFee: "0" }],
+      ["3", { AssociationYN: "yes", AssociationFee: "100", AssociationFeeFrequency: "Monthly" }],
+      ["4", { AssociationYN: "yes", AssociationFee: "100", AssociationFeeFrequency: "Monthly", AssociationFee2: "300", AssociationFee2Frequency: "Quarterly" }],
+      ["5", { AssociationYN: "yes" }],
+      ["6", {}],
+      ["7", { AssociationFee: "1000", AssociationFeeFrequency: "Annually" }],
+    ];
+    for (const [StreetNumber, answers] of listed) await createListing(agent, input({ StreetNumber, ...answers }));
+    await createListing(agent, input({ StreetNumber: "8", PropertyType: "Land", BedroomsTotal: "", BathroomsTotalInteger: "", AssociationFee: "600", AssociationFeeFrequency: "Semi-Annually" }));
+    expect(await found({ maxMonthlyDues: 0 })).toEqual(["1", "2"]);
+    expect(await found({ maxMonthlyDues: 150 })).toEqual(["1", "2", "3", "7", "8"]);
+    expect(await found({ minMonthlyDues: 200, maxMonthlyDues: 200 })).toEqual(["4"]);
+    // To the cent, as shown on the listing.
+    expect(await found({ minMonthlyDues: 83.33, maxMonthlyDues: 83.33 })).toEqual(["7"]);
+    expect(await found({ minMonthlyDues: 0 })).toEqual(["1", "2", "3", "4", "7", "8"]);
+  });
+
+  it("works out the same figure in the database as on the page", async () => {
+    const amounts = [0, 0.01, 0.05, 1, 33.33, 99.99, 100, 250.5, 1000];
+    const often = ["Monthly", "Quarterly", "Semi-Annually", "Annually", "Weekly"];
+    const cases = amounts.flatMap((a, i) => often.map((f, j) => ({ AssociationFee: a, AssociationFeeFrequency: f, ...(i % 2 ? { AssociationFee2: amounts[(i + j) % amounts.length], AssociationFee2Frequency: often[(i + j) % often.length] } : {}) })));
+    const made = await createListing(agent, input({ StreetNumber: "9" }));
+    for (const answers of cases) {
+      await db.update(property).set({ OsmlsLocalFields: answers }).where(eq(property.ListingKey, made.ListingKey));
+      const [{ dues }] = await db.select({ dues: monthlyDuesSql() }).from(property).where(eq(property.ListingKey, made.ListingKey));
+      expect(dues === null ? null : Number(dues), JSON.stringify(answers)).toBe(monthlyDues({ OsmlsLocalFields: answers }));
+    }
+  });
+});
+
+describe("land without bedrooms and bathrooms", () => {
+  const land = (changes: Record<string, unknown> = {}) => ({ ...input({ PropertyType: "Land", ...changes }) });
+  // What the form sends for land: nothing at all for these two.
+  const unasked = (changes: Record<string, unknown> = {}) => {
+    const { BedroomsTotal, BathroomsTotalInteger, ...rest } = land(changes);
+    void BedroomsTotal; void BathroomsTotalInteger;
+    return rest;
+  };
+
+  it("keeps the three cases apart: land with old zeros, land not asked, and a home with none", async () => {
+    const old = await createListing(agent, land({ StreetNumber: "70", BedroomsTotal: "0", BathroomsTotalInteger: "0" }));
+    const fresh = await createListing(agent, unasked({ StreetNumber: "71" }));
+    const studio = await createListing(agent, input({ StreetNumber: "72", BedroomsTotal: "0" }));
+    expect([old, fresh, studio].map((l) => l.BedroomsTotal)).toEqual([0, null, 0]);
+    // Saving the old one from today's form keeps its zeros and records no change to them.
+    const saved = await updateListing(agent, old.ListingKey, unasked({ StreetNumber: "70", ListPrice: "450000" }));
+    expect([saved.listing.BedroomsTotal, saved.listing.BathroomsTotalInteger, saved.changedFields]).toEqual([0, 0, ["ListPrice"]]);
+    expect(await found({ minBeds: 0 })).toEqual(["70", "72"]);
+    expect(await found({})).toEqual(["70", "71", "72"]);
+  });
+
+  it("removes and asks again for them as the type changes, with history", async () => {
+    const home = await createListing(agent, input({ StreetNumber: "73" }));
+    const asLand = await updateListing(agent, home.ListingKey, unasked({ StreetNumber: "73" }));
+    expect([asLand.listing.BedroomsTotal, asLand.listing.BathroomsTotalInteger]).toEqual([null, null]);
+    expect((await historyOf(home.ListingKey)).find((h) => h.FieldName === "BedroomsTotal")).toMatchObject({ PreviousValue: "3", NewValue: null });
+    const back = await failure(updateListing(agent, home.ListingKey, unasked({ StreetNumber: "73", PropertyType: "Residential" })));
+    expect(Object.keys(back.fieldErrors).sort()).toEqual(["BathroomsTotalInteger", "BedroomsTotal"]);
+  });
+
+  it("is refused by the database for any other type", async () => {
+    const home = await createListing(agent, input({ StreetNumber: "74" }));
+    await expect(db.update(property).set({ BedroomsTotal: null }).where(eq(property.ListingKey, home.ListingKey))).rejects.toBeTruthy();
+  });
+
+  it("is blank in reports, files and the feed, and finds comparable land", async () => {
+    const sold = { StandardStatus: "Closed", ClosePrice: "90000", CloseDate: new Date().toISOString().slice(0, 10) };
+    const fresh = await createListing(agent, unasked({ StreetNumber: "75" }));
+    const old = await createListing(agent, land({ StreetNumber: "76", BedroomsTotal: "0", BathroomsTotalInteger: "0" }));
+    await updateListing(agent, fresh.ListingKey, unasked({ StreetNumber: "75", StandardStatus: "Pending" }));
+    await updateListing(agent, fresh.ListingKey, unasked({ StreetNumber: "75", ...sold }));
+    const comparables = await findComparables(old, defaultComparableCriteria(old));
+    expect(comparables.map((c) => c.listing.ListingKey)).toContain(fresh.ListingKey);
+    const report = await listingReport(agent, fresh.ListingKey, "client");
+    expect(report && "listings" in report ? report.listings[0] : report).toMatchObject({ BedroomsTotal: null, BathroomsTotalInteger: null });
+    const file = (await searchExport(agent, criteria({ listingId: fresh.ListingId }), "client"))!;
+    expect(file.rows[0][file.columns.indexOf("BedroomsTotal")]).toBeNull();
+    // The feed gives null, which is not 0: to a consumer's filter as well.
+    const { token } = await createDataConsumer(staff, { name: `Described land ${Date.now()}`, feed: "full" });
+    const ask = async (filter: string) => {
+      const query = `$select=ListingKey,BedroomsTotal&$filter=${encodeURIComponent(`City eq '${CITY}' and ${filter}`)}`;
+      const response = await feed(new Request(`http://localhost:3000/api/reso/Property?${query}`, { headers: { Authorization: `Bearer ${token}` } }), { params: Promise.resolve({ path: ["Property"] }) });
+      expect(response.status).toBe(200);
+      return ((await response.json()).value as { ListingKey: string; BedroomsTotal: number | null }[]).map((v) => [v.ListingKey, v.BedroomsTotal]);
+    };
+    expect(await ask("BedroomsTotal eq null")).toEqual([[fresh.ListingKey, null]]);
+    expect(await ask("BedroomsTotal eq 0")).toEqual([[old.ListingKey, 0]]);
+  });
+});
+
 describe("descriptions", () => {
   const spare = { name: "TestSpare", label: "Test spare", kind: "number", propertyTypes: ["Residential"] };
 
@@ -180,6 +291,7 @@ describe("descriptions", () => {
     await refuse([], /nothing to load/);
     await refuse([{ ...spare, name: "TestNew" }, { ...spare, kind: "amount" }], /cannot change/);
     expect((await listFieldDefinitions()).map((d) => d.name)).not.toContain("TestNew");
+    await refuse({ ...spare, searchable: false }, /cannot be taken away/);
     expect(await loadFieldDefinitions({ name: "TestPick", label: "Test pick", kind: "choice", choices: ["A", "B", "C"], propertyTypes: ["Residential"] })).toEqual([{ name: "TestPick", outcome: "changed" }]);
   });
 

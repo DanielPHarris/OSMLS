@@ -696,7 +696,7 @@ The maintainer has since added one phase:
    | Slice | Delivers | Status |
    | --- | --- | --- |
    | 1 | Field descriptions for all four kinds of field named below, proved with number of stories and garage spaces, and search by property type and by those two fields | Built and tested on a branch 2026-12-15; not merged |
-   | 2 | Full, three-quarter and half bathrooms; association fee and its frequency; land listings no longer asked for bedrooms and bathrooms | Not started |
+   | 2 | Full, three-quarter, half and quarter bathrooms; whether there is an association, and up to two fees each with its frequency, searched by the month; land listings no longer asked for bedrooms and bathrooms | Built and tested on a branch 2026-12-15; not merged |
    | 3 | Private pool, yes or no, added to a running installation by its description alone | Not started |
 
    How fields are kept:
@@ -714,17 +714,21 @@ The maintainer has since added one phase:
    - **Not every field can be added this way.** Being of a known kind is not enough. A
      field that needs its own calculation, a link to other records, or a rule tying it
      to another field still needs programming. In this phase that covers a bathroom
-     breakdown adding up to the total, where one is given, and a fee having a
-     frequency.
+     breakdown agreeing with the total, a fee having a frequency, and comparing dues by
+     the month.
 
    Rules across the phase:
    - **Which questions apply depends on the property type.** Stories, garage spaces,
-     the bathroom breakdown and the pool are for Residential. The association fee is
-     for Residential and Land. The other seven types keep today's form.
+     the bathroom breakdown and the pool are for Residential. The association questions
+     are for Residential and Land. The other seven types keep today's form.
    - **Unanswered is not zero, and not "no".** It is stored and shown as unanswered. A
      search on a field leaves out listings that do not answer it.
    - **Nothing is invented.** Existing listings gain no values, and a land listing
      already recorded with 0 bedrooms keeps it. All stay readable and editable.
+   - **What an association fee means.** No association is different from an association
+     without dues, and both from not saying. Fees are searched by the month. A second fee
+     that was not given adds nothing, so the monthly figure is called the total of the fees
+     reported. One-time charges and a third fee are not recorded.
    - **Adding a field does not publish it.** At first the new fields are shown to
      signed-in members only. They are not in either data feed, client copies, file
      export or file import. Adding one to any of those is a separate decision.

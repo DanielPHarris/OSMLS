@@ -134,6 +134,8 @@ export const fieldDefinition = pgTable(
     Minimum: numeric({ mode: "number" }),
     Maximum: numeric({ mode: "number" }),
     PropertyTypes: text().array().notNull(),
+    // Whether the search page offers it by itself. Not for a fee, which means nothing without how often it is paid.
+    Searchable: boolean().notNull().default(true),
     Retired: boolean().notNull().default(false),
     // The order fields are asked in: the order they were added.
     Position: serial().notNull(),
@@ -185,8 +187,9 @@ export const property = pgTable(
     Latitude: numeric({ precision: 9, scale: 6, mode: "number" }),
     Longitude: numeric({ precision: 9, scale: 6, mode: "number" }),
 
-    BedroomsTotal: integer().notNull(),
-    BathroomsTotalInteger: integer().notNull(),
+    // Null only where they are not asked: see TYPES_WITHOUT_ROOMS in src/lib/rules/local.ts.
+    BedroomsTotal: integer(),
+    BathroomsTotalInteger: integer(),
     LivingArea: integer(),
     LotSizeAcres: numeric({ precision: 10, scale: 3, mode: "number" }),
     YearBuilt: integer(),
@@ -224,6 +227,7 @@ export const property = pgTable(
     check("Property_PropertyType_valid", sql.raw(`"PropertyType" IN (${sqlList(PROPERTY_TYPES)})`)),
     check("Property_ListPrice_positive", sql`${t.ListPrice} > 0`),
     check("Property_OsmlsLocalFields_is_an_object", sql`jsonb_typeof(${t.OsmlsLocalFields}) = 'object'`),
+    check("Property_rooms_unless_land", sql`${t.PropertyType} = 'Land' OR (${t.BedroomsTotal} IS NOT NULL AND ${t.BathroomsTotalInteger} IS NOT NULL)`),
     check("Property_BedroomsTotal_nonnegative", sql`${t.BedroomsTotal} >= 0`),
     check("Property_BathroomsTotalInteger_nonnegative", sql`${t.BathroomsTotalInteger} >= 0`),
     check(
