@@ -138,6 +138,40 @@ production-ready.**
 
 ## 1. Purpose
 
+Guiding principle, mission and purpose added 2026-12-15. They say what OSMLS is for and
+where it is meant to go. [Status](#status) says what exists today.
+
+### 1.1 Guiding principle
+
+> An MLS should be able to replace its technology provider without having to replace its technology.
+
+### 1.2 Mission
+
+OSMLS exists to give MLS organizations the ability to own, operate and control the
+technology that manages their most valuable asset — their data.
+
+Through open-source software, open standards and independent deployment, OSMLS aims to
+enable organizations to establish their own operating rules, choose their technology
+partners and determine how their information is collected, managed and distributed.
+
+Its long-term objective is to provide a modern, reliable and superior alternative to
+proprietary MLS platforms while preserving the independence of every organization that
+uses it.
+
+### 1.3 Why this project exists
+
+- Give MLS organizations greater independence from proprietary technology vendors.
+- Return control of MLS technology and data management to the organizations
+  responsible for them.
+- Reduce financial and technical barriers to establishing and operating an MLS.
+- Provide a transparent, openly licensed platform that organizations and developers can
+  inspect, operate, modify and improve.
+- Encourage collaboration and shared development throughout the real estate industry.
+- Support association-owned, independent and broker-owned MLS organizations equally.
+- Make adopting, operating and leaving OSMLS as straightforward as possible.
+
+The project's original commitments still apply:
+
 - Provide a focused, openly licensed core MLS that organizations and developers can
   inspect, run, adapt, and learn from.
 - Show in working code how the essentials of an MLS fit together: listing data,
@@ -152,10 +186,43 @@ production-ready.**
 ## 2. Product direction
 
 - A focused core MLS covering what people need for everyday work.
-- No pursuit of feature parity with Matrix or Flexmls.
+- The first iteration did not pursue feature parity with Matrix or Flexmls. That was a
+  boundary for the first version, not a limit on what OSMLS may become. Established
+  platforms show what an MLS needs to accomplish; their feature lists are not OSMLS's
+  roadmap.
 - Working, integrated workflows over a broad set of unfinished features.
 - Local fields and operating rules configurable where practical.
 - Responsive web application. No native mobile apps initially.
+
+### 2.1 Development philosophy
+
+Added 2026-12-15.
+
+> Keep the core small, the interfaces open, and the possibilities extensive. Build only
+> what has earned its place, while preserving the ability to grow without unnecessary
+> complexity.
+
+1. **Core functionality first.** Prioritize the essential daily work of an MLS.
+2. **Reliability before novelty.** Protect security, stability, data integrity and
+   interoperability.
+3. **Build with the advantage of hindsight.** Learn from existing platforms, question
+   inherited assumptions and pursue better solutions using modern technology and
+   methods.
+4. **Keep it lean.** Every feature must justify its complexity and ongoing maintenance
+   cost.
+5. **Design for independence.** Avoid unnecessary dependencies on individual vendors,
+   services and infrastructure providers.
+6. **Embrace open standards.** Make information accessible, portable and interoperable
+   through appropriate, documented interfaces and permissions.
+7. **Enable an ecosystem.** Consider whether external applications can deliver a
+   capability before incorporating it into the core.
+8. **Design for the future without overbuilding.** Address foundational decisions early
+   when reversing them later would be expensive.
+9. **Preserve ideas without creating obligations.** Maintain a catalog of worthwhile
+   possibilities while keeping the active roadmap focused. The catalog is
+   [docs/proposals](docs/proposals/README.md); the roadmap is [section 10](#10-roadmap).
+10. **Demonstrate before claiming.** Measure results, test assumptions and communicate
+    capabilities and limitations honestly.
 
 ## 3. Core categories
 
