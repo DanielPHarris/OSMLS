@@ -12,7 +12,9 @@ that needs a programmer for every local variation gains little from adopting OSM
 
 ## What staff would be able to do
 
-For fields OSMLS already supports in code:
+For fields OSMLS already supports in code (with the field descriptions in phase 6 of the
+[charter's roadmap](../../CHARTER.md#10-roadmap), this can become any standard field of a
+kind OSMLS understands):
 
 - Search in ordinary words, for example "HOA dues", and see the matching supported
   fields with their meaning, type, choices and related fields.

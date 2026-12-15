@@ -97,6 +97,10 @@ migrations, reading old records and query speed before choosing. The reserved
 `OsmlsLocalFields` column is a candidate to be judged on its merits, not chosen
 because it exists.
 
+Tried on 2026-12-15 in a throwaway database; the result and its limits are in phase 6 of
+the [charter's roadmap](../../CHARTER.md#10-roadmap). It supports both: ordinary columns
+for the fields an MLS cannot run without, and described values for the rest.
+
 ## Considered and turned down
 
 - Shipping a snapshot of the dictionary with OSMLS, or committing one to the

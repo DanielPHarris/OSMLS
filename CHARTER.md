@@ -217,7 +217,10 @@ Added 2026-12-15.
 7. **Enable an ecosystem.** Consider whether external applications can deliver a
    capability before incorporating it into the core.
 8. **Design for the future without overbuilding.** Address foundational decisions early
-   when reversing them later would be expensive.
+   when reversing them later would be expensive. Before building something, check the
+   proposals for a better answer already worked out. Build the simplest thing that
+   works now and does not have to be torn out to get there, and settle any conflict
+   before starting.
 9. **Preserve ideas without creating obligations.** Maintain a catalog of worthwhile
    possibilities while keeping the active roadmap focused. The catalog is
    [docs/proposals](docs/proposals/README.md); the roadmap is [section 10](#10-roadmap).
@@ -669,8 +672,84 @@ roadmap is not production readiness: the maintainer's hosted instance is a
 demonstration with synthetic data (since 2026-11-29), and wider
 browser and device testing, a security review, and the fair-housing design
 requirements below would still be needed before that could be said. Items 4
-and 5 are complete, and so is this roadmap, as of 2026-11-21. Nothing further
-is planned here until the maintainer sets a new scope.
+and 5 are complete, and so is that roadmap, as of 2026-11-21.
+
+The maintainer has since added one phase:
+
+6. Listing field definitions. Describe a listing field as data, and have entry,
+   validation, search and change history work from the description. A new field of a
+   kind OSMLS understands then needs no programming and no database change. Proved
+   with a few fields for homes and land, not by rewriting the fields OSMLS has.
+
+   Where this leads: MLS staff browse the standard fields of the RESO Data
+   Dictionary and turn on the ones their market needs, without a developer
+   ([configurable listing fields](docs/proposals/configurable-listing-fields.md),
+   [Data Dictionary catalog](docs/proposals/reso-dictionary-catalog.md)). Neither is
+   part of this phase. The phase must not stand in their way.
+
+   Three slices, built in order on one branch and reviewed after each, with one pull
+   request for the phase. If slice 1 shows the approach does not work, the phase stops
+   there. The phase is complete only when all three slices are.
+
+   | Slice | Delivers | Status |
+   | --- | --- | --- |
+   | 1 | Field descriptions for all four kinds of field named below, proved with number of stories and garage spaces, and search by property type and by those two fields | Not started |
+   | 2 | Full, three-quarter and half bathrooms; association fee and its frequency; land listings no longer asked for bedrooms and bathrooms | Not started |
+   | 3 | Private pool, yes or no, added to a running installation by its description alone | Not started |
+
+   How fields are kept:
+   - **The fields OSMLS has today stay as they are,** each with its own database column:
+     status, price, parties, dates, location and the rest.
+   - **New descriptive fields are kept together** in one structured column, checked
+     against their descriptions. Four kinds in this phase: whole number, amount, yes or
+     no, and one choice from a list.
+   - **Descriptions live in the installation's database,** named after the Data
+     Dictionary and written for OSMLS, not copied from RESO's files. In this phase an
+     operator loads them with a command. There is no screen for staff.
+   - **A field's meaning does not change.** Its kind cannot be changed once it is in
+     use. Retiring a field keeps its values and history.
+   - **Not every field can be added this way.** Being of a known kind is not enough. A
+     field that needs its own calculation, a link to other records, or a rule tying it
+     to another field still needs programming. In this phase that covers a bathroom
+     breakdown adding up to the total, where one is given, and a fee having a
+     frequency.
+
+   Rules across the phase:
+   - **Which questions apply depends on the property type.** Stories, garage spaces,
+     the bathroom breakdown and the pool are for Residential. The association fee is
+     for Residential and Land. The other seven types keep today's form.
+   - **Unanswered is not zero, and not "no".** It is stored and shown as unanswered. A
+     search on a field leaves out listings that do not answer it.
+   - **Nothing is invented.** Existing listings gain no values, and a land listing
+     already recorded with 0 bedrooms keeps it. All stay readable and editable.
+   - **Adding a field does not publish it.** At first the new fields are shown to
+     signed-in members only. They are not in either data feed, client copies, file
+     export or file import. Adding one to any of those is a separate decision.
+   - **What exists keeps working:** imports, exports, reports and both feeds. A land
+     listing with no bedroom count appears in them as blank.
+   - **Saved searches keep their meaning** when a description changes. If a field they
+     use is retired, the owner is told, and the search never quietly returns more.
+
+   The phase is done when tests cover all of that, and slice 3 adds the pool field to a
+   running installation with no change to application code, no change to the database's
+   structure and no redeployment, and it can be entered, checked, searched and seen in
+   history. The yes or no kind is built and tested in slice 1, so that slice 3 adds a
+   field and nothing else.
+
+   Tried first, outside OSMLS, on 2026-12-15: a throwaway database in which yes/no and
+   multiple-choice fields were added by description alone and then worked in
+   validation, search and history. With 100,000 made-up listings of 122 such fields on
+   one laptop, searches took about 45 to 60 ms, against about 20 ms for ordinary
+   columns. It did not try the entry form, feeds, reports, or many people at once. One
+   cost is known: the database checks an ordinary column by itself, and will not check
+   these values field by field, so the application has to on every way in.
+
+   Not included: a screen for staff to manage fields, RESO's dictionary files, moving
+   existing fields, private drafts, broker access, drawing on a map, client emails,
+   migration, and anything with AI.
+
+Nothing else is planned here until the maintainer sets a new scope. Other ideas are
+kept in [docs/proposals](docs/proposals/README.md) and are not commitments.
 
 Fair-housing considerations (section 8) are a design requirement and are not yet
 implemented in any feature.
