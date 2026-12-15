@@ -46,7 +46,7 @@ test("an agent answers described fields, members search them, and a new one need
   // ---- A wrong answer is refused by the server, next to the question, and nothing typed is lost ----
   await page.getByLabel("Garage spaces").fill("two");
   await page.getByRole("button", { name: "Create listing" }).click();
-  await expect(page.getByText("Garage spaces must be a whole number.")).toBeVisible();
+  await expect(page.getByText("Garage spaces must be a number in steps of 0.5.")).toBeVisible();
   await expect(page.getByLabel("Street name")).toHaveValue(street);
   await page.getByLabel("Garage spaces").fill("0");
   await page.getByRole("button", { name: "Create listing" }).click();
@@ -61,7 +61,7 @@ test("an agent answers described fields, members search them, and a new one need
   await page.goto(`${listingUrl}/edit`);
   await expect(page.getByLabel("Corner lot")).toHaveValue("");
   await page.getByLabel("Corner lot").selectOption("Yes");
-  await page.getByLabel("Garage spaces").fill("3");
+  await page.getByLabel("Garage spaces").fill("2.5");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Changes saved.");
   await expect(fact(page, "Corner lot")).toHaveText("Yes");
@@ -70,7 +70,7 @@ test("an agent answers described fields, members search them, and a new one need
   await page.goto("/search");
   await page.getByLabel("Address contains").fill(street);
   await page.getByRole("group", { name: "Property type" }).getByLabel("Residential", { exact: true }).check();
-  await page.getByLabel("Garage spaces, at least").fill("2");
+  await page.getByLabel("Garage spaces, at least").fill("2.5");
   await page.getByLabel("Corner lot").selectOption("Yes");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByTestId("result-count")).toHaveText("1 listing");
@@ -78,7 +78,7 @@ test("an agent answers described fields, members search them, and a new one need
   await page.getByRole("button", { name: "Save this search" }).click();
   await expect(page.getByText("Search saved.")).toBeVisible();
   await page.goto("/saved-searches");
-  await expect(page.getByText(/garage spaces: 2 or more · corner lot: yes/)).toBeVisible();
+  await expect(page.getByText(/garage spaces: 2.5 or more · corner lot: yes/)).toBeVisible();
 
   // Number of stories was never answered, so asking about it leaves the listing out.
   await page.goto(`/search?s=1&address=${encodeURIComponent(street)}&Stories.max=200`);

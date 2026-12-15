@@ -1,5 +1,5 @@
 {
-  "id": "fbf0ea61-6f0a-4198-add6-c80bc024deb6",
+  "id": "f25722d4-1c11-4469-97af-e498ad622290",
   "prevId": "2e57f746-c2e8-4ee7-9113-333ecb7d7502",
   "version": "7",
   "dialect": "postgresql",
@@ -620,6 +620,12 @@
           "notNull": true,
           "default": "'{}'::text[]"
         },
+        "Increment": {
+          "name": "Increment",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
         "Minimum": {
           "name": "Minimum",
           "type": "numeric",
@@ -671,11 +677,19 @@
         },
         "OsmlsFieldDefinition_Kind_valid": {
           "name": "OsmlsFieldDefinition_Kind_valid",
-          "value": "\"Kind\" IN ('integer', 'amount', 'boolean', 'choice')"
+          "value": "\"Kind\" IN ('number', 'amount', 'boolean', 'choice')"
         },
         "OsmlsFieldDefinition_choices_for_a_choice": {
           "name": "OsmlsFieldDefinition_choices_for_a_choice",
           "value": "(\"OsmlsFieldDefinition\".\"Kind\" = 'choice') = (cardinality(\"OsmlsFieldDefinition\".\"Choices\") > 0)"
+        },
+        "OsmlsFieldDefinition_increment_for_a_number": {
+          "name": "OsmlsFieldDefinition_increment_for_a_number",
+          "value": "(\"OsmlsFieldDefinition\".\"Kind\" = 'number') = (\"OsmlsFieldDefinition\".\"Increment\" IS NOT NULL)"
+        },
+        "OsmlsFieldDefinition_Increment_positive": {
+          "name": "OsmlsFieldDefinition_Increment_positive",
+          "value": "\"OsmlsFieldDefinition\".\"Increment\" > 0"
         },
         "OsmlsFieldDefinition_applies_somewhere": {
           "name": "OsmlsFieldDefinition_applies_somewhere",

@@ -17,7 +17,7 @@ import { isOwnKey } from "./validation";
  * Nothing may write them except through checkAnswers.
  */
 
-export const FIELD_KINDS = ["integer", "amount", "boolean", "choice"] as const;
+export const FIELD_KINDS = ["number", "amount", "boolean", "choice"] as const;
 export type FieldKind = (typeof FIELD_KINDS)[number];
 
 export type FieldDefinition = {
@@ -28,6 +28,8 @@ export type FieldDefinition = {
   kind: FieldKind;
   /** For a choice. Choices are added, never removed. */
   choices: string[];
+  /** For a number: what it goes up in. 1 is whole numbers, 0.5 allows halves. Null for every other kind. */
+  increment: number | null;
   minimum: number | null;
   maximum: number | null;
   propertyTypes: PropertyType[];
@@ -62,11 +64,22 @@ export function displayAnswer(d: Pick<FieldDefinition, "kind">, text: string | n
   return d.kind === "amount" ? money.format(Number(text)) : text;
 }
 
+/** A plain decimal in ten-thousandths, exactly. Null if it is not one or is finer than that. */
+function tenThousandths(typed: string): number | null {
+  const m = /^(-?)(\d{1,9})(?:\.(\d{1,4})0*)?$/.exec(typed);
+  // At most 13 digits, so a whole number JavaScript holds exactly.
+  return m ? Number(`${m[1]}${m[2]}${(m[3] ?? "").padEnd(4, "0")}`) : null;
+}
+
 /** One typed value read as this kind of answer, or why it cannot be. */
 function readAnswer(d: FieldDefinition, typed: string): { answer: Answer } | { error: string } {
   switch (d.kind) {
-    case "integer":
-      return /^-?\d{1,9}$/.test(typed) ? { answer: Number(typed) } : { error: `${d.label} must be a whole number.` };
+    case "number": {
+      const increment = d.increment ?? 1;
+      const n = tenThousandths(typed);
+      if (n !== null && n % tenThousandths(String(increment))! === 0) return { answer: Number(typed) };
+      return { error: increment === 1 ? `${d.label} must be a whole number.` : `${d.label} must be a number in steps of ${increment}.` };
+    }
     case "amount":
       return /^-?\d{1,11}(\.\d{1,2})?$/.test(typed) ? { answer: Number(typed) } : { error: `${d.label} must be an amount, such as 125 or 125.50.` };
     case "boolean":
@@ -128,7 +141,7 @@ export const changedAnswers = (before: Answers, after: Answers): string[] =>
 export type FieldCriterion = { min?: number; max?: number; is?: boolean | string };
 export type FieldCriteria = Record<string, FieldCriterion>;
 
-const isNumeric = (d: FieldDefinition) => d.kind === "integer" || d.kind === "amount";
+const isNumeric = (d: FieldDefinition) => d.kind === "number" || d.kind === "amount";
 
 /** A field's criterion from loose values, or null where they ask for nothing it understands. */
 function readCriterion(d: FieldDefinition, asked: { min?: unknown; max?: unknown; is?: unknown }): FieldCriterion | null {
@@ -206,7 +219,7 @@ export const retiredIn = (definitions: readonly FieldDefinition[], criteria: Fie
 export function readDefinition(raw: unknown): { definition: FieldDefinition } | { error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: "A description must be an object." };
   const r = raw as Record<string, unknown>;
-  const known = ["name", "label", "kind", "choices", "minimum", "maximum", "propertyTypes", "retired"];
+  const known = ["name", "label", "kind", "choices", "increment", "minimum", "maximum", "propertyTypes", "retired"];
   const name = r.name;
   // A capital first, like the Data Dictionary. It also keeps a field apart from every other name a form or address carries.
   if (typeof name !== "string" || !/^[A-Z][A-Za-z0-9]{1,63}$/.test(name)) return { error: `"${String(name)}" is not a field name. Use the Data Dictionary's, such as GarageSpaces.` };
@@ -220,16 +233,21 @@ export function readDefinition(raw: unknown): { definition: FieldDefinition } | 
   if (!Array.isArray(choices) || !choices.every((c) => typeof c === "string" && c.trim() === c && c !== "" && c.length <= 100)) return bad("choices must be a list of words.");
   if ((kind === "choice") !== choices.length > 0) return bad(kind === "choice" ? "a choice needs its choices." : "only a choice has choices.");
   if (new Set(choices).size !== choices.length) return bad("a choice is listed twice.");
+  if (r.increment !== undefined && r.increment !== null) {
+    if (kind !== "number") return bad("only a number has an increment.");
+    if (typeof r.increment !== "number" || !(r.increment > 0) || tenThousandths(String(r.increment)) === null) return bad("increment must be above zero, with at most four decimal places.");
+  }
+  const increment = kind === "number" ? ((r.increment as number | null | undefined) ?? 1) : null;
   const limit = (v: unknown) => v === undefined || v === null || (typeof v === "number" && Number.isFinite(v));
   if (!limit(r.minimum) || !limit(r.maximum)) return bad("minimum and maximum must be numbers.");
   const minimum = (r.minimum as number | undefined) ?? null;
   const maximum = (r.maximum as number | undefined) ?? null;
-  if ((minimum !== null || maximum !== null) && kind !== "integer" && kind !== "amount") return bad("only a number has a minimum or maximum.");
+  if ((minimum !== null || maximum !== null) && kind !== "number" && kind !== "amount") return bad("only a number or an amount has a minimum or maximum.");
   if (minimum !== null && maximum !== null && minimum > maximum) return bad("minimum is above maximum.");
   const types = r.propertyTypes;
   if (!Array.isArray(types) || types.length === 0 || !types.every((t) => (PROPERTY_TYPES as readonly unknown[]).includes(t))) return bad(`propertyTypes must list at least one of: ${PROPERTY_TYPES.join(", ")}.`);
   if (r.retired !== undefined && typeof r.retired !== "boolean") return bad("retired must be true or false.");
   return {
-    definition: { name, label: r.label.trim(), kind, choices: choices as string[], minimum, maximum, propertyTypes: [...new Set(types as PropertyType[])], retired: r.retired === true },
+    definition: { name, label: r.label.trim(), kind, choices: choices as string[], increment, minimum, maximum, propertyTypes: [...new Set(types as PropertyType[])], retired: r.retired === true },
   };
 }

@@ -112,7 +112,7 @@ let listingCount = 0;
 async function story(agent: Actor, fields: ListingInput, enteredDaysAgo: number, changes: Change[] = []) {
   // Two described fields, for homes. Every third home leaves one unanswered, as real listings do.
   const n = listingCount;
-  const answers = fields.PropertyType === "Residential" ? { Stories: n % 3 === 0 ? "" : String(1 + (n % 2)), GarageSpaces: n % 3 === 1 ? "" : String(n % 4) } : {};
+  const answers = fields.PropertyType === "Residential" ? { Stories: n % 3 === 0 ? "" : String(1 + (n % 2)), GarageSpaces: n % 3 === 1 ? "" : String([0, 1, 2, 2.5, 3][n % 5]) } : {};
   const current: ListingInput = { ...fields, ...answers, ListingContractDate: dateAgo(enteredDaysAgo) };
   const created = await createListing(agent, current, { at: ago(enteredDaysAgo) });
   for (const change of changes) {

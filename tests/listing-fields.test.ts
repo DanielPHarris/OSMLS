@@ -3,13 +3,14 @@ import { changedAnswers, checkAnswers, displayAnswer, readDefinition, retiredIn,
 import { DEFAULT_CRITERIA, criteriaFromParams, criteriaFromStored, criteriaToParams, describeCriteria } from "../src/lib/search-criteria";
 
 const field = (d: Partial<FieldDefinition> & Pick<FieldDefinition, "name" | "kind">): FieldDefinition => ({
-  label: d.name, choices: [], minimum: null, maximum: null, propertyTypes: ["Residential"], retired: false, ...d,
+  label: d.name, choices: [], increment: d.kind === "number" ? 1 : null, minimum: null, maximum: null, propertyTypes: ["Residential"], retired: false, ...d,
 });
-const garage = field({ name: "GarageSpaces", label: "Garage spaces", kind: "integer", minimum: 0, maximum: 99 });
+const stories = field({ name: "Stories", label: "Stories", kind: "number", minimum: 1 });
+const garage = field({ name: "GarageSpaces", label: "Garage spaces", kind: "number", increment: 0.5, minimum: 0, maximum: 99 });
 const fee = field({ name: "Fee", label: "Fee", kind: "amount", minimum: 0, propertyTypes: ["Residential", "Land"] });
 const pool = field({ name: "PoolYN", label: "Pool", kind: "boolean" });
 const view = field({ name: "View", label: "View", kind: "choice", choices: ["Lake", "City"] });
-const ALL = [garage, fee, pool, view];
+const ALL = [stories, garage, fee, pool, view];
 
 describe("answers to described fields", () => {
   it("reads each kind of answer", () => {
@@ -24,7 +25,8 @@ describe("answers to described fields", () => {
   });
 
   const refused: [string, unknown, RegExp][] = [
-    ["GarageSpaces", "2.5", /whole number/], ["GarageSpaces", "two", /whole number/], ["GarageSpaces", "0x10", /whole number/], ["GarageSpaces", "1e1", /whole number/],
+    ["Stories", "2.5", /whole number/], ["Stories", "two", /whole number/], ["Stories", "0x10", /whole number/], ["Stories", "1e1", /whole number/],
+    ["GarageSpaces", "2.25", /steps of 0.5/], ["GarageSpaces", "2.50001", /steps of 0.5/], ["GarageSpaces", ".5", /steps of 0.5/], ["GarageSpaces", "two", /steps of 0.5/],
     ["GarageSpaces", "-1", /0 or more/], ["GarageSpaces", "100", /99 or less/],
     ["Fee", "1.234", /amount/], ["Fee", "NaN", /amount/], ["Fee", "Infinity", /amount/],
     ["PoolYN", "maybe", /yes or no/], ["View", "Ocean", /listed options/], ["View", "constructor", /listed options/],
@@ -35,6 +37,14 @@ describe("answers to described fields", () => {
       expect(errors[name]).toMatch(why);
       expect(answers).toEqual({});
     });
+
+  it("takes a number in the steps its description says, exactly", () => {
+    const typed = (increment: number, value: string) => checkAnswers([{ ...garage, increment, maximum: null }], "Residential", { GarageSpaces: value });
+    for (const [increment, value, stored] of [[0.5, "2.5", 2.5], [0.5, "2.50", 2.5], [0.5, "3", 3], [1, "3.0", 3], [0.1, "0.3", 0.3], [0.001, "123456789.123", 123456789.123], [0.25, "1.75", 1.75], [5, "10", 10]] as const)
+      expect(typed(increment, value), `${value} by ${increment}`).toEqual({ answers: { GarageSpaces: stored }, errors: {} });
+    for (const [increment, value] of [[0.1, "0.35"], [0.001, "123456789.1234"], [0.25, "1.8"], [5, "12"]] as const)
+      expect(typed(increment, value).errors.GarageSpaces, `${value} by ${increment}`).toMatch(/steps of/);
+  });
 
   it("refuses an answer to a question this property type is not asked, and ignores what is not a field", () => {
     expect(checkAnswers(ALL, "Land", { GarageSpaces: "2", Fee: "10", ListPrice: "5", Unknown: "x" })).toEqual({
@@ -68,12 +78,12 @@ describe("answers to described fields", () => {
 });
 
 describe("searching described fields", () => {
-  const asked = { s: "1", type: ["Land", "Castle"], "GarageSpaces.min": "2", "Fee.max": "$1,200.50", "PoolYN.is": "no", "View.is": "Lake", "Nothing.min": "1", "GarageSpaces.is": "2" };
+  const asked = { s: "1", type: ["Land", "Castle"], "GarageSpaces.min": "2.5", "Fee.max": "$1,200.50", "PoolYN.is": "no", "View.is": "Lake", "Nothing.min": "1", "GarageSpaces.is": "2" };
   const criteria = criteriaFromParams(asked, ALL);
 
   it("reads them from an address and ignores what is not a field or a type", () => {
     expect(criteria.propertyTypes).toEqual(["Land"]);
-    expect(criteria.fields).toEqual({ GarageSpaces: { min: 2 }, Fee: { max: 1200.5 }, PoolYN: { is: false }, View: { is: "Lake" } });
+    expect(criteria.fields).toEqual({ GarageSpaces: { min: 2.5 }, Fee: { max: 1200.5 }, PoolYN: { is: false }, View: { is: "Lake" } });
   });
 
   it("goes to an address and back, and to storage and back, unchanged", () => {
@@ -111,12 +121,18 @@ describe("reading a description", () => {
   it("accepts a complete one", () => {
     expect(readDefinition(good)).toEqual({ definition: field({ name: "PoolPrivateYN", label: "Private pool", kind: "boolean" }) });
   });
+  it("takes a number as whole unless it says otherwise", () => {
+    const number = { name: "Rooms", label: "Rooms", kind: "number", propertyTypes: ["Residential"] };
+    expect(readDefinition(number)).toMatchObject({ definition: { increment: 1 } });
+    expect(readDefinition({ ...number, increment: 0.5 })).toMatchObject({ definition: { increment: 0.5 } });
+  });
   const bad: [string, object, RegExp][] = [
     ["a name that is not one", { name: "pool yn" }, /not a field name/], ["an inherited name", { name: "__proto__" }, /not a field name/],
     ["no label", { label: " " }, /label/], ["a kind it does not know", { kind: "colour" }, /kind must be/],
     ["choices on a yes or no", { choices: ["a"] }, /only a choice/], ["a choice with none", { kind: "choice" }, /needs its choices/],
     ["a repeated choice", { kind: "choice", choices: ["a", "a"] }, /twice/], ["a limit on a yes or no", { minimum: 1 }, /only a number/],
-    ["limits the wrong way round", { kind: "integer", minimum: 5, maximum: 1 }, /above/], ["no property type", { propertyTypes: [] }, /at least one/],
+    ["limits the wrong way round", { kind: "number", minimum: 5, maximum: 1 }, /above/], ["no property type", { propertyTypes: [] }, /at least one/],
+    ["an increment on a yes or no", { increment: 1 }, /only a number has an increment/], ["no increment at all", { kind: "number", increment: 0 }, /above zero/], ["an increment too fine", { kind: "number", increment: 0.00001 }, /four decimal/],
     ["an unknown property type", { propertyTypes: ["Castle"] }, /at least one/], ["a part it does not know", { colour: "red" }, /not part of a description/],
   ];
   for (const [what, change, why] of bad)

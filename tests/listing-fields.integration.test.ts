@@ -51,8 +51,8 @@ afterAll(async () => {
 describe("entering and changing answers", () => {
   it("comes with stories and garage spaces, for homes only", async () => {
     expect((await listFieldDefinitions()).filter((d) => !d.name.startsWith("Test"))).toMatchObject([
-      { name: "Stories", kind: "integer", propertyTypes: ["Residential"] },
-      { name: "GarageSpaces", kind: "integer", propertyTypes: ["Residential"] },
+      { name: "Stories", kind: "number", increment: 1, propertyTypes: ["Residential"] },
+      { name: "GarageSpaces", kind: "number", increment: 0.5, propertyTypes: ["Residential"] },
     ]);
   });
 
@@ -119,6 +119,9 @@ describe("searching", () => {
     expect(await found({ propertyTypes: ["Land", "Residential"] })).toEqual(["10", "11", "12", "13"]);
     expect(await found({ fields: { GarageSpaces: { min: 0 } } })).toEqual(["10", "11"]);
     expect(await found({ fields: { GarageSpaces: { max: 2 } } })).toEqual(["10"]);
+    await createListing(agent, input({ StreetNumber: "14", GarageSpaces: "2.5" }));
+    expect(await found({ fields: { GarageSpaces: { min: 2.5 } } })).toEqual(["11", "14"]);
+    expect(await found({ fields: { GarageSpaces: { min: 2, max: 2.5 } } })).toEqual(["14"]);
     expect(await found({ fields: { GarageSpaces: { min: 2 }, Stories: { max: 1 } } })).toEqual(["11"]);
     expect(await found({ fields: { GarageSpaces: { min: 2 } }, propertyTypes: ["Land"] })).toEqual([]);
   });
@@ -151,7 +154,7 @@ describe("searching", () => {
 });
 
 describe("descriptions", () => {
-  const spare = { name: "TestSpare", label: "Test spare", kind: "integer", propertyTypes: ["Residential"] };
+  const spare = { name: "TestSpare", label: "Test spare", kind: "number", propertyTypes: ["Residential"] };
 
   it("adds a field to a running installation, with no change to the database's structure", async () => {
     const columns = async () => (await db.execute(sql`select count(*)::int as n from information_schema.columns where table_schema = 'public'`)).rows[0].n;
@@ -169,7 +172,7 @@ describe("descriptions", () => {
   it("refuses what would break answers already given, and loads all of a file or none of it", async () => {
     await loadFieldDefinitions([spare, { name: "TestPick", label: "Test pick", kind: "choice", choices: ["A", "B"], propertyTypes: ["Residential"] }]);
     const refuse = (raw: unknown, why: RegExp) => expect(loadFieldDefinitions(raw)).rejects.toThrow(why);
-    await refuse({ ...spare, kind: "amount" }, /kind is integer and cannot change/);
+    await refuse({ ...spare, kind: "amount" }, /kind is number and cannot change/);
     await refuse({ name: "TestPick", label: "Test pick", kind: "choice", choices: ["A"], propertyTypes: ["Residential"] }, /"B" cannot be removed/);
     await refuse({ ...spare, name: "YearBuilt" }, /already has this field/);
     await refuse([spare, spare], /described twice/);

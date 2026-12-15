@@ -279,8 +279,9 @@ anyone opens.
 | --- | --- |
 | `name` | The field's RESO Data Dictionary name, where it has one |
 | `label` | What people see |
-| `kind` | `integer` (a whole number), `amount` (money, to the cent), `boolean` (yes or no), or `choice` (one from a list) |
+| `kind` | `number`, `amount` (money, to the cent), `boolean` (yes or no), or `choice` (one from a list) |
 | `choices` | For a `choice`, the list |
+| `increment` | For a `number`, what it goes up in. Left out, it is 1: whole numbers. Garage spaces use 0.5, so 2.5 is accepted |
 | `minimum`, `maximum` | For a number or an amount, if there are limits |
 | `propertyTypes` | Which property types are asked |
 | `retired` | `true` to stop asking |

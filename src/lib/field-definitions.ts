@@ -18,6 +18,7 @@ export async function listFieldDefinitions(read: Tx | typeof db = db): Promise<F
     label: r.DisplayName,
     kind: r.Kind as FieldDefinition["kind"],
     choices: r.Choices,
+    increment: r.Increment,
     minimum: r.Minimum,
     maximum: r.Maximum,
     propertyTypes: r.PropertyTypes as FieldDefinition["propertyTypes"],
@@ -56,6 +57,7 @@ export async function loadFieldDefinitions(raw: unknown): Promise<{ name: string
       const values = {
         DisplayName: d.label,
         Choices: d.choices,
+        Increment: d.increment,
         Minimum: d.minimum,
         Maximum: d.maximum,
         PropertyTypes: d.propertyTypes,

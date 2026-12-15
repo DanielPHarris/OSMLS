@@ -129,6 +129,8 @@ export const fieldDefinition = pgTable(
     DisplayName: text().notNull(),
     Kind: text().notNull(),
     Choices: text().array().notNull().default(sql`'{}'::text[]`),
+    // For a number, what it goes up in: 1 for whole numbers, 0.5 for halves.
+    Increment: numeric({ mode: "number" }),
     Minimum: numeric({ mode: "number" }),
     Maximum: numeric({ mode: "number" }),
     PropertyTypes: text().array().notNull(),
@@ -139,8 +141,10 @@ export const fieldDefinition = pgTable(
   },
   (t) => [
     check("OsmlsFieldDefinition_FieldName_valid", sql.raw(`"FieldName" ~ '^[A-Z][A-Za-z0-9]{1,63}$'`)),
-    check("OsmlsFieldDefinition_Kind_valid", sql.raw(`"Kind" IN ('integer', 'amount', 'boolean', 'choice')`)),
+    check("OsmlsFieldDefinition_Kind_valid", sql.raw(`"Kind" IN ('number', 'amount', 'boolean', 'choice')`)),
     check("OsmlsFieldDefinition_choices_for_a_choice", sql`(${t.Kind} = 'choice') = (cardinality(${t.Choices}) > 0)`),
+    check("OsmlsFieldDefinition_increment_for_a_number", sql`(${t.Kind} = 'number') = (${t.Increment} IS NOT NULL)`),
+    check("OsmlsFieldDefinition_Increment_positive", sql`${t.Increment} > 0`),
     check("OsmlsFieldDefinition_applies_somewhere", sql`cardinality(${t.PropertyTypes}) > 0`),
   ],
 );

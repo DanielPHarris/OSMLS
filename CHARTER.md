@@ -703,8 +703,9 @@ The maintainer has since added one phase:
    - **The fields OSMLS has today stay as they are,** each with its own database column:
      status, price, parties, dates, location and the rest.
    - **New descriptive fields are kept together** in one structured column, checked
-     against their descriptions. Four kinds in this phase: whole number, amount, yes or
-     no, and one choice from a list.
+     against their descriptions. Four kinds in this phase: number, amount, yes or no, and
+     one choice from a list. A number says what it goes up in: 1 for stories, 0.5 for
+     garage spaces, so that 2.5 is accepted.
    - **Descriptions live in the installation's database,** named after the Data
      Dictionary and written for OSMLS, not copied from RESO's files. In this phase an
      operator loads them with a command. There is no screen for staff.

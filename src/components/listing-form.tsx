@@ -85,8 +85,8 @@ export function ListingForm({ listingKey, initial, statusOptions, propertyTypes,
   };
 
   const described = (f: FieldDefinition) => {
-    if (f.kind === "integer" || f.kind === "amount")
-      return <div key={f.name}>{input(f.name, f.label, { inputMode: f.kind === "integer" ? "numeric" : "decimal" })}</div>;
+    if (f.kind === "number" || f.kind === "amount")
+      return <div key={f.name}>{input(f.name, f.label, { inputMode: f.increment === 1 ? "numeric" : "decimal" })}</div>;
     const options = f.kind === "boolean" ? [["yes", "Yes"], ["no", "No"]] : f.choices.map((c) => [c, c]);
     return (
       <label key={f.name} className="label">
