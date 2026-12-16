@@ -86,7 +86,9 @@ function showPins(map: MapLibreMap, lib: MapLibre, pins: Pin[]): () => void {
       if (!source || zoom == null || stopped) return;
       if (zoom <= GROUPED_TO) return void map.easeTo({ center: at, zoom });
       // On the same spot, as in one building: zooming would never part them.
-      const leaves = await source.getClusterLeaves(group, 25, 0);
+      const leaves = await source.getClusterLeaves(group, 25, 0).catch(() => []);
+      // The search may have changed while the map was answering.
+      if (stopped) return;
       const box = element("div", "max-h-48 space-y-1 overflow-auto text-sm");
       for (const leaf of leaves) {
         const pin = pins[(leaf.properties as { i: number }).i];
@@ -169,6 +171,7 @@ function OpenMap({ config, query, keep, activeBounds }: Props) {
     fetch(`/search/pins?${query}`, { signal: stop.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
+        setFailed(null);
         setFound({ query, pins: (await r.json()) as Pin[] });
       })
       .catch(() => {
@@ -177,18 +180,21 @@ function OpenMap({ config, query, keep, activeBounds }: Props) {
     return () => stop.abort();
   }, [query]);
 
-  useEffect(() => (map && lib && found ? showPins(map, lib, found.pins) : undefined), [map, lib, found]);
+  // Pins are only ever those of the search on the page. Until its own arrive, or if
+  // they never do, the map is empty: an earlier search's pins would look like matches.
+  const current = found?.query === query ? found : null;
+  useEffect(() => (map && lib && current ? showPins(map, lib, current.pins) : undefined), [map, lib, current]);
 
   // Show the searched area if there is one; otherwise frame everything found.
   const area = activeBounds ? Object.values(activeBounds).join(",") : "";
   useEffect(() => {
-    if (!map || !lib || !found) return;
+    if (!map || !lib || !current) return;
     const frame = () => {
       const [west, south, east, north] = area.split(",").map(Number);
       if (area) map.fitBounds([[west, south], [east, north]], { padding: 0, animate: false });
-      else if (found.pins.length > 0) {
+      else if (current.pins.length > 0) {
         const box = new lib.LngLatBounds();
-        for (const [, longitude, latitude] of found.pins) box.extend([longitude, latitude]);
+        for (const [, longitude, latitude] of current.pins) box.extend([longitude, latitude]);
         map.fitBounds(box, { padding: 48, maxZoom: 14, animate: false });
       }
     };
@@ -196,7 +202,7 @@ function OpenMap({ config, query, keep, activeBounds }: Props) {
     // Not on show, so it has no size to frame in. Wait until it is.
     map.once("resize", frame);
     return () => void map.off("resize", frame);
-  }, [map, lib, found, area]);
+  }, [map, lib, current, area]);
 
   const withArea = (bounds: string | null) => {
     const params = new URLSearchParams(keep);
@@ -230,7 +236,8 @@ function OpenMap({ config, query, keep, activeBounds }: Props) {
             Clear area
           </Link>
         )}
-        {failed === query && (
+        {!current && failed !== query && <p className="text-sm text-muted">Placing the listings…</p>}
+        {failed === query && !current && (
           <p role="alert" className="text-sm text-red-700">
             The listings could not be put on the map. Reload the page to try again.
           </p>
@@ -240,7 +247,7 @@ function OpenMap({ config, query, keep, activeBounds }: Props) {
         ref={container}
         data-testid="search-map"
         data-map-status={status}
-        data-pins={found?.query === query ? found.pins.length : undefined}
+        data-pins={current?.pins.length}
         className="h-[min(36rem,65vh)] w-full"
       />
     </section>

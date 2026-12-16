@@ -71,8 +71,8 @@ MLS operators can [add more](administration.md#listing-fields).
   away puts your statuses back.
 - **List, map or both.** The page remembers which you like, and keeps a phone's choice
   apart from a computer's.
-- **The total is always of everything found.** The list shows 100 and then more as you
-  ask, up to 10,000.
+- **The total is always of everything found.** The list has 100 to a page, and
+  every match is on one of them. Add ticked listings to a collection before turning the page.
 
 ### On the map
 

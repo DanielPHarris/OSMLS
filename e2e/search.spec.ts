@@ -42,7 +42,7 @@ async function signIn(page: Page) {
 }
 const count = (page: Page) => page.getByTestId("result-count");
 
-test("counts everything, shows more when asked, and puts every match on a map that page scrolling leaves alone", async ({ page }) => {
+test("counts everything, reaches it page by page, and puts every match on a map that page scrolling leaves alone", async ({ page }) => {
   await signIn(page);
   await typeInBox(page, `${STREET} findham`);
   await expect(count(page)).toHaveText(`${TOTAL} matching listings`);
@@ -71,13 +71,76 @@ test("counts everything, shows more when asked, and puts every match on a map th
   await expect(popup.getByRole("link")).toHaveCount(25);
   await expect(popup).toContainText("and 5 more in the list");
 
-  await page.getByRole("link", { name: "Show 30 more" }).click();
-  await expect(results(page)).toHaveCount(TOTAL);
-  // Opening one and coming back keeps the search and how far the list had gone.
+  // The next page is the rest and only the rest: nothing is sent twice and nothing is missed.
+  const numbers = () => results(page).getByRole("link").allInnerTexts();
+  const firstPage = await numbers();
+  const pages = page.getByTestId("page-of-results");
+  await expect(pages).toHaveText(`1 to 100 of ${TOTAL}`);
+  await page.getByRole("link", { name: "Next", exact: true }).click();
+  await expect(pages).toHaveText(`101 to ${TOTAL} of ${TOTAL}`);
+  await expect(results(page)).toHaveCount(30);
+  expect(new Set([...firstPage, ...(await numbers())]).size).toBe(TOTAL);
+  await expect(page.getByRole("link", { name: "Next", exact: true })).toHaveCount(0);
+  // Turning the page is not a new search, so the map keeps everything.
+  await expect(map).toHaveAttribute("data-pins", "117");
+
+  // Opening a listing and coming back returns to the same page of the same search.
   await results(page).first().getByRole("link").click();
   await expect(page).toHaveURL(/\/listings\//);
   await page.goBack();
-  await expect(results(page)).toHaveCount(TOTAL);
+  await expect(pages).toHaveText(`101 to ${TOTAL} of ${TOTAL}`);
+  await page.getByRole("link", { name: "Previous" }).click();
+  await expect(pages).toHaveText(`1 to 100 of ${TOTAL}`);
+
+  // A page past the end is the last page, and a changed search starts again at the first.
+  const address = `/search?s=1&status=Active&q=${encodeURIComponent(STREET)}`;
+  for (const asked of ["2", "999"]) {
+    await openSearch(page, `${address}&page=${asked}`);
+    await expect(pages).toHaveText(`101 to ${TOTAL} of ${TOTAL}`);
+  }
+  for (const asked of ["0", "-1", "two", "1.5"]) {
+    await openSearch(page, `${address}&page=${asked}`);
+    await expect(pages).toHaveText(`1 to 100 of ${TOTAL}`);
+  }
+  await openSearch(page, `${address}&page=2`);
+  await setRange(page, "Price", { most: "400110" });
+  await expect(pages).toHaveText("1 to 100 of 110");
+  await expect(page).not.toHaveURL(/page=/);
+});
+
+test("the map never shows an earlier search's pins, while a new search's are on their way or when they fail", async ({ page }) => {
+  await signIn(page);
+  await typeInBox(page, STREET);
+  const map = page.getByTestId("search-map");
+  const marks = page.locator(".osmls-pin, .osmls-group");
+  await expect(map).toHaveAttribute("data-pins", "117");
+  await expect(marks).not.toHaveCount(0);
+  // Left open over the map, a listing's details belong to the earlier search too.
+  await page.getByRole("button", { name: "30 listings here" }).click();
+  const popup = page.locator(".maplibregl-popup");
+  await expect(popup).toBeVisible();
+
+  // The next search's pins are held back.
+  let answer: (what: "fail" | "send") => void = () => {};
+  const held = new Promise<"fail" | "send">((resolve) => (answer = resolve));
+  await page.route("**/search/pins?*", async (route) => ((await held) === "fail" ? route.abort() : route.continue()));
+  await setRange(page, "Price", { most: "400050" });
+  await expect(count(page)).toHaveText("50 matching listings");
+  await expect(page.getByText("Placing the listings…")).toBeVisible();
+  await expect(marks).toHaveCount(0);
+  await expect(popup).toHaveCount(0);
+
+  // And then never come.
+  answer("fail");
+  await expect(page.getByRole("alert").filter({ hasText: "could not be put on the map" })).toBeVisible();
+  await expect(marks).toHaveCount(0);
+
+  // A search that works shows its own, and the message goes.
+  await page.unroute("**/search/pins?*");
+  await setRange(page, "Price", { most: "400020" });
+  await expect(map).toHaveAttribute("data-pins", "18");
+  await expect(marks).not.toHaveCount(0);
+  await expect(page.getByText("could not be put on the map")).toHaveCount(0);
 });
 
 test("listings that left a question blank are apart from the matches", async ({ page }) => {

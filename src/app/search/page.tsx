@@ -12,7 +12,7 @@ import { CLOSED_WITHIN, SEARCH_SORTS, countUnanswered, parseBounds, searchListin
 import { PROPERTY_TYPES, STANDARD_STATUSES } from "@/lib/lookups";
 import { getMapConfig } from "@/lib/map-config";
 import { monthlyDues } from "@/lib/rules/field-relations";
-import { MAX_SAVED_NAME_LENGTH, MAX_SEARCH_LIST, SEARCH_LIST_STEP } from "@/lib/rules/local";
+import { MAX_SAVED_NAME_LENGTH, SEARCH_PAGE_SIZE } from "@/lib/rules/local";
 import { listCollections, openSavedSearch } from "@/lib/saved-work";
 import { DEFAULT_CRITERIA, criteriaFromParams, criteriaToFilters, criteriaToParams } from "@/lib/search-criteria";
 import { searchFields } from "@/lib/search-fields";
@@ -38,11 +38,20 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   // Listings that left one question blank are looked at apart from the matches.
   const blank = await countUnanswered(filters, definitions);
   const showBlank = one(p.blank) === "1" && blank.total > 0;
-  const asked = Number(one(p.show));
-  const limit = Number.isSafeInteger(asked) && asked > 0 ? Math.min(asked, MAX_SEARCH_LIST) : SEARCH_LIST_STEP;
-  const found = await searchListings(filters, { limit, unanswered: showBlank ? definitions : undefined });
+  // One page is read at a time. A page past the end, as when listings have left the search since, is the last one.
+  const readPage = (n: number) =>
+    searchListings(filters, { limit: SEARCH_PAGE_SIZE, offset: (n - 1) * SEARCH_PAGE_SIZE, unanswered: showBlank ? definitions : undefined });
+  const lastPage = (total: number) => Math.max(1, Math.ceil(total / SEARCH_PAGE_SIZE));
+  const asked = Number(one(p.page));
+  let pageNumber = Number.isInteger(asked) && asked > 0 && asked <= 1_000_000 ? asked : 1;
+  let found = await readPage(pageNumber);
+  if (pageNumber > lastPage(found.total)) {
+    pageNumber = lastPage(found.total);
+    found = await readPage(pageNumber);
+  }
   const matching = showBlank ? (await searchListings(filters, { limit: 0 })).total : found.total;
   const { rows, total, withoutLocation } = found;
+  const first = (pageNumber - 1) * SEARCH_PAGE_SIZE;
 
   // The saved search this page was opened from, if it is this member's. Someone
   // else's key, or a made-up one, is simply not a saved search here.
@@ -189,17 +198,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
               </li>
             ))}
           </ul>
-          {total > rows.length && (
-            <p className="py-4 text-center text-sm text-muted">
-              Showing {rows.length.toLocaleString("en-US")} of {total.toLocaleString("en-US")}.{" "}
-              {rows.length < MAX_SEARCH_LIST ? (
-                <Link href={`/search?${address({ show: String(limit + SEARCH_LIST_STEP) })}`} replace scroll={false} className="btn-secondary ml-2">
-                  Show {Math.min(SEARCH_LIST_STEP, total - rows.length)} more
-                </Link>
-              ) : (
-                "Narrow the search to see the rest."
-              )}
-            </p>
+          {total > SEARCH_PAGE_SIZE && (
+            <nav aria-label="Pages of results" className="flex flex-wrap items-center justify-center gap-3 py-4 text-sm">
+              {pageNumber > 1 && <Link href={`/search?${address({ page: pageNumber > 2 ? String(pageNumber - 1) : null })}`} className="btn-secondary">Previous</Link>}
+              <span className="text-muted" data-testid="page-of-results">
+                {(first + 1).toLocaleString("en-US")} to {(first + rows.length).toLocaleString("en-US")} of {total.toLocaleString("en-US")}
+              </span>
+              {pageNumber < lastPage(total) && <Link href={`/search?${address({ page: String(pageNumber + 1) })}`} className="btn-secondary">Next</Link>}
+            </nav>
           )}
           {/* On show once something is ticked: see .ticked in globals.css. */}
           <ActionForm action={addToCollectionAction} id="add-to-collection" className="ticked">
