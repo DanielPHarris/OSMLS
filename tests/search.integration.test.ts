@@ -174,14 +174,21 @@ describe("a period that moves with the day", () => {
     const fixed = await createSavedSearch(agent, "Searchley dates", { ...DEFAULT_CRITERIA, city: CITY, statuses: ["Closed"], closedFrom: "2026-02-01", closedTo: "2026-03-31" });
     const run = async (key: string, asOf: string) =>
       numbers((await searchListings(criteriaToFilters((await openSavedSearch(agent, key))!.criteria, agent), { asOf: new Date(asOf) })).rows);
-    // Noon where the MLS is. The 90th day back from 30 May is 1 March, and it counts.
-    expect(await run(saved.SavedSearchKey, "2026-05-30T19:00:00Z")).toEqual(["1", "2"]);
-    expect(await run(saved.SavedSearchKey, "2026-05-31T19:00:00Z")).toEqual(["2"]);
-    // Still 30 May where the MLS is, though the next day in UTC.
-    expect(await run(saved.SavedSearchKey, "2026-05-31T05:00:00Z")).toEqual(["1", "2"]);
+    // Noon where the MLS is. 1 March to 29 May is 90 dates, both ends counted.
+    expect(await run(saved.SavedSearchKey, "2026-05-29T19:00:00Z")).toEqual(["1", "2"]);
+    expect(await run(saved.SavedSearchKey, "2026-05-30T19:00:00Z")).toEqual(["2"]);
+    // Still 29 May where the MLS is, though the next day in UTC.
+    expect(await run(saved.SavedSearchKey, "2026-05-30T05:00:00Z")).toEqual(["1", "2"]);
     expect(await run(saved.SavedSearchKey, "2026-12-15T19:00:00Z")).toEqual([]);
     expect(await run(fixed.SavedSearchKey, "2026-05-30T19:00:00Z")).toEqual(["1"]);
     expect(await run(fixed.SavedSearchKey, "2026-12-15T19:00:00Z")).toEqual(["1"]);
+  });
+
+  it("is exactly as long as it says, today included and tomorrow not", async () => {
+    await sold("1", "2026-05-01");
+    const on = async (closedWithin: SearchCriteria["closedWithin"], day: string) => (await found({ closedWithin }, { asOf: new Date(`${day}T19:00:00Z`) })).length;
+    for (const [period, last, after] of [["30d", "2026-05-30", "2026-05-31"], ["90d", "2026-07-29", "2026-07-30"], ["6m", "2026-10-31", "2026-11-01"], ["12m", "2027-04-30", "2027-05-01"]] as const)
+      expect([await on(period, "2026-04-30"), await on(period, "2026-05-01"), await on(period, last), await on(period, after)], period).toEqual([0, 1, 1, 0]);
   });
 
   it("works for activity too, which reads the day from the database", async () => {

@@ -509,7 +509,7 @@ export async function removePhoto(actor: Actor, mediaKey: string, correctionReas
 
 // ---- Reading ----
 
-/** How far back a search for recent sales can look, counted from the day it is run. The words are a PostgreSQL interval. */
+/** How far back a search for recent sales can look, counting the day it is run. The words are a PostgreSQL interval. */
 export const CLOSED_WITHIN = { "30d": "30 days", "90d": "90 days", "6m": "6 months", "12m": "12 months" } as const;
 export type ClosedWithin = keyof typeof CLOSED_WITHIN;
 
@@ -688,7 +688,8 @@ function certainConditions(f: SearchFilters, today: SQL, as: { status?: SQL; lis
     isIsoDate(f.closedFrom) ? gte(property.CloseDate, f.closedFrom) : undefined,
     isIsoDate(f.closedTo) ? lte(property.CloseDate, f.closedTo) : undefined,
     f.closedWithin
-      ? sql`${property.CloseDate} between (${today} - ${CLOSED_WITHIN[f.closedWithin]}::interval)::date and ${today}`
+      ? // Today is one of the days, so the day the period is counted back to is not: 90 days are 90 dates.
+        sql`(${property.CloseDate} > (${today} - ${CLOSED_WITHIN[f.closedWithin]}::interval)::date and ${property.CloseDate} <= ${today})`
       : undefined,
     ...within(sql`${property.ClosePrice}`, f.minClosePrice, f.maxClosePrice),
   ];

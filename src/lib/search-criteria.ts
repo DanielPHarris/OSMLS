@@ -51,7 +51,7 @@ export type SearchCriteria = {
   closedTo?: string;
   /**
    * Stored as the period, never as the dates it came to, so a saved search for
-   * the last 90 days is always the 90 days before it is run. Dates that were
+   * the last 90 days is always the 90 dates that end on the day it is run. Dates that were
    * typed in stay as typed.
    */
   closedWithin?: ClosedWithin;

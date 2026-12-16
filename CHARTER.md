@@ -788,7 +788,7 @@ The maintainer has since added one phase:
      Saved searches, alerts, reports and exports hold matches only.
    - **The map shows every match that has a location,** however much of the list has loaded.
    - **A period moves and a date does not.** A saved search for the last 90 days means the
-     90 days before it is run. Dates typed in stay as typed.
+     90 dates that end on the day it is run, that day included. Dates typed in stay as typed.
    - **What exists keeps working:** saved searches and old addresses with the same meaning,
      searching the visible map area, a member's own listings, closing prices, association
      dues, every sort order, and collections, reports and exports with the limits they have.
