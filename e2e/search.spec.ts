@@ -273,6 +273,29 @@ test("works on a phone: one view at a time, and every filter in use in sight", a
   await expect(results(page).first()).toBeHidden();
 });
 
+test("a phone has the site's menu behind one button", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  await settled(page);
+  const button = page.getByRole("button", { name: "Menu" });
+  const menu = page.locator("#phone-menu");
+  await expect(page.getByRole("link", { name: "Saved searches" })).toBeHidden();
+  await button.click();
+  await expect(menu.getByRole("link")).toHaveText(["Search", "Saved searches", "Collections", "My listings", "New listing"]);
+  await expect(menu).toContainText("Sam Whitfield · Agent");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  // Choosing a page goes there and puts the menu away.
+  await button.click();
+  await menu.getByRole("link", { name: "Saved searches" }).click();
+  await expect(page).toHaveURL(/\/saved-searches/);
+  await expect(menu).toHaveCount(0);
+  await button.click();
+  await menu.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in/);
+  await expect(button).toHaveCount(0);
+});
+
 test("the map's data is for signed-in members only", async ({ page, browser }) => {
   await signIn(page);
   const pins = `/search/pins?s=1&q=${encodeURIComponent(STREET)}`;
