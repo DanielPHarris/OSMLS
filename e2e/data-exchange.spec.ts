@@ -5,6 +5,7 @@
  * opens nothing; and revoking the consumer from the screen ends its access.
  */
 import { expect, test } from "@playwright/test";
+import { anyStatus, openSearch, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
 const run = Date.now();
@@ -168,15 +169,15 @@ test("an agent exports search results as agent and client files, and each downlo
     const before = (await taken()).length;
 
     // Every status on Relist Rd: the seed has canceled, expired and closed listings there as well as active ones.
-    await page.goto("/search");
-    for (const box of await page.getByRole("group", { name: "Status" }).getByRole("checkbox").all()) await box.check();
-    await page.getByLabel("Address contains").fill("Relist Rd");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await openSearch(page);
+    await anyStatus(page);
+    await typeInBox(page, "Relist Rd");
     await expect(page.getByTestId("market-time").first()).toBeVisible();
     const found = await page.getByTestId("market-time").count();
     expect(found).toBeGreaterThan(3);
 
     const download = async (kind: "agent" | "client") => {
+      await page.getByText("Print or export").click();
       await page.getByRole("link", { name: `Export ${kind} CSV` }).click();
       await expect(page.getByTestId("export-kind")).toHaveText(kind === "client" ? "Client export" : "Agent export");
       const stated = await page.getByTestId("export-disclosure").innerText();

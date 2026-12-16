@@ -287,7 +287,7 @@ anyone opens.
 | `increment` | For a `number`, what it goes up in. Left out, it is 1: whole numbers. Garage spaces use 0.5, so 2.5 is accepted |
 | `minimum`, `maximum` | For a number or an amount, if there are limits |
 | `propertyTypes` | Which property types are asked |
-| `searchable` | `false` to keep it off the search page, for a field that means nothing by itself. One that can be searched stays so |
+| `searchable` | Whether it is offered among the search page's filters. `false` to leave it out, for a field that means nothing by itself. One that can be searched stays so |
 | `retired` | `true` to stop asking |
 
 - **All or nothing.** If anything in the file is wrong, nothing in it is loaded and the

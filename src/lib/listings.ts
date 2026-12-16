@@ -831,18 +831,20 @@ export async function searchListings(filters: SearchFilters, options: SearchOpti
   };
 }
 
+export type Pin = { key: string; latitude: number; longitude: number; id: string; price: number };
+
 /**
  * Where everything a search finds is on the map, however much of the list has
- * been read. Only the key and the place: thousands may be sent at once.
+ * been read. Only what a pin needs: thousands may be sent at once.
  */
-export async function searchPins(filters: SearchFilters, options: SearchOptions = {}): Promise<{ key: string; latitude: number; longitude: number }[]> {
+export async function searchPins(filters: SearchFilters, options: SearchOptions = {}): Promise<Pin[]> {
   const { where } = await searched(filters, options);
   const rows = await db
-    .select({ key: property.ListingKey, latitude: property.Latitude, longitude: property.Longitude })
+    .select({ key: property.ListingKey, latitude: property.Latitude, longitude: property.Longitude, id: property.ListingId, price: property.ListPrice })
     .from(property)
     .where(and(where, areaCondition(filters), isNotNull(property.Latitude)))
     .orderBy(asc(property.ListingId));
-  return rows as { key: string; latitude: number; longitude: number }[];
+  return rows as Pin[];
 }
 
 /** How many listings left exactly one question blank, and which: the count for each question, most first. */

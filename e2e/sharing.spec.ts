@@ -6,6 +6,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
+import { saveSearchAs } from "./search-page";
 import { Client } from "pg";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -286,9 +287,7 @@ test("a saved search's alert is emailed by the scheduled command and leaves in-a
   const name = `Alerting ${run}`;
   await signIn(page, ALEX);
   await page.goto(`/search?s=1&status=Active&city=Shareville${run}`);
-  const save = page.getByTestId("save-search");
-  await save.getByLabel("Name").fill(name);
-  await save.getByRole("button", { name: "Save this search" }).click();
+  const save = await saveSearchAs(page, name);
   await expect(save.getByRole("status")).toHaveText("Search saved.");
   const key = new URL(page.url()).searchParams.get("saved")!;
 

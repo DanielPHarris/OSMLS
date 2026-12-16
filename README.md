@@ -59,15 +59,15 @@ them is the `DEMO_PASSWORD` value in [.env.example](.env.example).
    values, and the photo. Choose **Correct listing**, change a field, and try to
    save without a reason.
 
-The search opens showing Active and Coming Soon listings. Clear every status box to
-search every status.
+The search opens showing Active and Coming Soon listings. Open that filter and clear
+every box to search every status.
 
-To try market research, search for "Comparable Ct" with Closed ticked to see recent
+To try market research, search for "Comparable Ct" with the status Closed to see recent
 sales, open "1 Comparable Ct" and choose **Find comparables**. Listings on
 "Relist Rd" show how cumulative days on market carry across a relisting, and when
 they do not.
 
-![Search form with filters and a results table](docs/screenshots/search.png)
+![Search page with one box, a row of filters, a list of results and a map](docs/screenshots/search.png)
 
 ## What you can do
 
@@ -77,9 +77,9 @@ they do not.
   permitted status changes are allowed, and every change is recorded.
 - **Attach photos and documents**, with showing instructions, and choose who may see
   each document.
-- **Search** by listing number, address, city, ZIP code, price, bedrooms, bathrooms,
-  property type, garage spaces, association dues, status and closing details, in a
-  table or on a map.
+- **Search** with one box for an address, city, ZIP code or listing number, and any
+  filter your MLS offers, in a list, on a map, or both. Listings that left one of your
+  questions blank are shown apart, so they are not missed.
 - **Research the market.** Find comparable sales for a listing, and see days on
   market counted by rules your MLS sets.
 - **Keep saved searches and collections**, see what has changed since you last

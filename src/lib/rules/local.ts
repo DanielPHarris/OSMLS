@@ -10,6 +10,9 @@ export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 export const MAX_DOCUMENTS_PER_LISTING = 25;
 export const MAX_DOCUMENT_BYTES = 15 * 1024 * 1024;
 export const MAX_SEARCH_RESULTS = 100;
+/** The search page shows this many listings, then as many again each time more are asked for, up to a limit one page can hold. */
+export const SEARCH_LIST_STEP = 100;
+export const MAX_SEARCH_LIST = 10_000;
 // A member's saved work.
 export const MAX_SAVED_SEARCHES_PER_MEMBER = 50;
 export const MAX_COLLECTIONS_PER_MEMBER = 50;

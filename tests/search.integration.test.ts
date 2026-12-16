@@ -101,7 +101,7 @@ describe("everything found", () => {
     expect(await searchListings(filters(area))).toMatchObject({ total: 3, withoutLocation: 1, truncated: false });
     const pins = await searchPins(filters(area));
     expect(pins.map((p) => p.longitude).sort()).toEqual([-122.1, -122.2, -122.3]);
-    expect(Object.keys(pins[0]).sort()).toEqual(["key", "latitude", "longitude"]);
+    expect(Object.keys(pins[0]).sort()).toEqual(["id", "key", "latitude", "longitude", "price"]);
   });
 });
 

@@ -10,6 +10,7 @@
  * playwright.config.ts) and puts the listing back.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { openSearch, results, setStatuses, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
 const run = Date.now();
@@ -31,11 +32,9 @@ async function signedIn(browser: import("@playwright/test").Browser, email: stri
 
 /** The relisted demo listing in search results: 30 days of its own, after an earlier listing's 60. */
 async function inSearch(page: Page) {
-  await page.goto("/search");
-  for (const box of await page.getByRole("group", { name: "Status" }).getByRole("checkbox").all()) await box.uncheck();
-  await page.getByLabel("Active", { exact: true }).check();
-  await page.getByLabel("Address contains").fill("10 Relist Rd");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await openSearch(page);
+  await setStatuses(page, ["Active"]);
+  await typeInBox(page, "10 Relist Rd");
   await expect(page.getByTestId("market-time")).toHaveCount(1);
   return page.getByTestId("market-time");
 }
@@ -67,8 +66,8 @@ test("a flagged relisting link is corrected by compliance staff, and each viewer
   try {
     // ---- 1. An agent flags the listing ----
     const before = await inSearch(reporter);
-    await expect(before).toHaveText("30 / 90");
-    await reporter.locator("tr", { has: before }).getByRole("link").first().click();
+    await expect(before).toHaveText("DOM 30 / CDOM 90");
+    await results(reporter).getByRole("link").first().click();
     await expect(reporter.getByTestId("cdom")).toHaveText("90");
     listingPath = new URL(reporter.url()).pathname;
     // Agents are not offered the staff tool.
@@ -96,7 +95,7 @@ test("a flagged relisting link is corrected by compliance staff, and each viewer
     await expect(staff.getByTestId("relisting-link-current")).toHaveText("none");
     await expect(staff.getByTestId("dom")).toHaveText("30");
     await expect(staff.getByTestId("cdom")).toHaveText("30");
-    await expect(await inSearch(staff)).toHaveText("30 / 30");
+    await expect(await inSearch(staff)).toHaveText("DOM 30 / CDOM 30");
     await staff.goto(`/reports/listing/${listingPath.split("/").pop()}?copy=agent`);
     await expect(staff.locator("body")).toContainText("30 (cumulative 30)");
 
@@ -105,7 +104,7 @@ test("a flagged relisting link is corrected by compliance staff, and each viewer
     await setLink(staff, "Whatever matching finds (automatic)", "Proof: checking automatic comes back");
     await expect(staff.getByTestId("relisting-link-current")).toHaveText("chosen automatically");
     await expect(staff.getByTestId("cdom")).toHaveText("90");
-    await expect(await inSearch(staff)).toHaveText("30 / 90");
+    await expect(await inSearch(staff)).toHaveText("DOM 30 / CDOM 90");
     await staff.goto(listingPath);
     await setLink(staff, "No earlier listing", "Proof: a different property");
     await expect(staff.getByTestId("cdom")).toHaveText("30");
@@ -158,5 +157,5 @@ test("a flagged relisting link is corrected by compliance staff, and each viewer
       }
     }
   }
-  await expect(await inSearch(staff)).toHaveText("30 / 90");
+  await expect(await inSearch(staff)).toHaveText("DOM 30 / CDOM 90");
 });

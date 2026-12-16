@@ -754,9 +754,9 @@ The maintainer has since added one phase:
    running the same build, and no table or column changed. The field was then asked of
    homes and not of land, answered yes, no and not at all, searched, saved in a search,
    and found in change history, and was absent from a client report and an exported file.
-   It is not loaded into an installation unless its operator loads it. One limit is
-   known: each described field adds a box to the search page, which will not suit an MLS
-   with many fields.
+   It is not loaded into an installation unless its operator loads it. One limit was
+   known: each described field added a box to the search page, which would not suit an MLS
+   with many fields. Phase 7 removes it.
 
    Tried first, outside OSMLS, on 2026-12-15: a throwaway database in which yes/no and
    multiple-choice fields were added by description alone and then worked in
@@ -778,8 +778,8 @@ The maintainer has since added one phase:
 
    | Step | Delivers | Status |
    | --- | --- | --- |
-   | 1 | The search itself: one box for address, city, ZIP code or listing number; the true total and reading past the first 100; every match's place on the map; listings that left one question blank, counted apart; living area, lot size and year built, and an upper limit for bedrooms and bathrooms; sales in the last 30 or 90 days, 6 or 12 months | Built 2026-12-15, in review |
-   | 2 | The page, for computer and phone: the commonest filters in view and any other searchable field picked from a list, results beside the map, and a map that page scrolling does not zoom | Not started |
+   | 1 | The search itself: one box for address, city, ZIP code or listing number; the true total and reading past the first 100; every match's place on the map; listings that left one question blank, counted apart; living area, lot size and year built, and an upper limit for bedrooms and bathrooms; sales in the last 30 or 90 days, 6 or 12 months | Built 2026-12-15 and reviewed |
+   | 2 | The page, for computer and phone: the commonest filters in view and any other searchable field picked from a list, results beside the map, and a map that page scrolling does not zoom | Built 2026-12-15, in review |
 
    Rules across the phase:
    - **A blank answer is not a match.** A listing that fits everything asked except one

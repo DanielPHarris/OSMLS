@@ -4,6 +4,7 @@
  * Runs on the test database, which `pnpm test:e2e` creates and seeds.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { openFilter, openSearch, closeFilter, setRange, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
 // A 1x1 PNG.
@@ -73,9 +74,8 @@ test("agent creates a listing, another agent finds it, staff inspect its history
 
   // --- Another agent finds it ---
   await signIn(page, "sam.whitfield@osmls.example");
-  await page.getByLabel("Listing number").fill(listingId);
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByTestId("result-count")).toHaveText("1 listing");
+  await typeInBox(page, listingId);
+  await expect(page.getByTestId("result-count")).toHaveText("1 matching listing");
   await page.getByRole("link", { name: listingId }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toContainText(street);
@@ -96,12 +96,12 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await expect(page).toHaveURL(listingUrl);
 
   // It also turns up in a field search.
-  await page.goto("/search");
-  await page.getByLabel("Address contains").fill(street);
-  await page.getByLabel("City").fill("Port Alder");
-  await page.getByLabel("Minimum price").fill("500000");
-  await page.getByLabel("Maximum price").fill("520000");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await openSearch(page);
+  await (await openFilter(page, "Address contains")).getByLabel("Address contains").fill(street);
+  await closeFilter(page);
+  await (await openFilter(page, "City")).getByLabel("City").fill("Port Alder");
+  await closeFilter(page);
+  await setRange(page, "Price", { least: "$500,000", most: "520000" });
   await expect(page.getByRole("link", { name: listingId })).toBeVisible();
   await signOut(page);
 

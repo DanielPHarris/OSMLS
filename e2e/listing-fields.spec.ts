@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { closeFilter, openFilter, openSearch, saveSearchAs, setRange, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
 
@@ -70,29 +71,33 @@ test("an agent answers described fields, members search them, and a new one need
   await expect(fact(page, "Private pool")).toHaveText("Yes");
 
   // ---- Searching, saving the search, and running it again ----
-  await page.goto("/search");
-  await page.getByLabel("Address contains").fill(street);
-  await page.getByRole("group", { name: "Property type" }).getByLabel("Residential", { exact: true }).check();
-  await page.getByLabel("Garage spaces, at least").fill("2.5");
-  await page.getByLabel("Private pool").selectOption("Yes");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByTestId("result-count")).toHaveText("1 listing");
-  await page.getByLabel("Name", { exact: true }).fill(street);
-  await page.getByRole("button", { name: "Save this search" }).click();
+  await openSearch(page);
+  await typeInBox(page, street);
+  await (await openFilter(page, "Property type")).getByLabel("Residential", { exact: true }).check();
+  await closeFilter(page);
+  await setRange(page, "Garage spaces", { least: "2.5" });
+  // Loaded while the application was running, and offered like any other.
+  await (await openFilter(page, "Private pool")).getByLabel("Yes").check();
+  await closeFilter(page);
+  await expect(page.getByTestId("result-count")).toHaveText("1 matching listing");
+  await saveSearchAs(page, street);
   await expect(page.getByText("Search saved.")).toBeVisible();
   await page.goto("/saved-searches");
   await expect(page.getByText(/garage spaces: 2.5 or more · private pool: yes/)).toBeVisible();
 
   // Number of stories was never answered, so asking about it leaves the listing out.
   await page.goto(`/search?s=1&address=${encodeURIComponent(street)}&Stories.max=200`);
-  await expect(page.getByTestId("result-count")).toHaveText("No listings match.");
+  await expect(page.getByTestId("result-count")).toHaveText("No listings match");
+  await expect(page.getByTestId("blank-answers")).toHaveText("1 more did not answer “Number of stories”");
 
   // ---- Retired: the saved search still finds what it found, and says so ----
   loadField({ ...pool, retired: true });
-  await page.goto("/search");
-  await expect(page.getByLabel("Private pool")).toHaveCount(0);
+  await openSearch(page);
+  await page.getByRole("button", { name: "+ More filters" }).click();
+  await page.getByLabel("Find a filter").fill("pool");
+  await expect(page.getByText("No filter by that name.")).toBeVisible();
   await page.goto(`/search?s=1&address=${encodeURIComponent(street)}&PoolPrivateYN.is=yes`);
-  await expect(page.getByTestId("result-count")).toHaveText("1 listing");
+  await expect(page.getByTestId("result-count")).toHaveText("1 matching listing");
   await expect(page.getByTestId("retired-fields")).toContainText("Private pool");
 
   // ---- Bathrooms by type must agree with the total, and dues are compared by the month ----
@@ -110,11 +115,10 @@ test("an agent answers described fields, members search them, and a new one need
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Changes saved.");
   await expect(fact(page, "Reported dues a month")).toHaveText("$200.00");
-  for (const [most, count] of [["199", "No listings match."], ["200", "1 listing"]]) {
-    await page.goto("/search");
-    await page.getByLabel("Address contains").fill(street);
-    await page.getByLabel("Association dues a month, at most").fill(most);
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+  for (const [most, count] of [["199", "No listings match"], ["200", "1 matching listing"]]) {
+    await openSearch(page);
+    await typeInBox(page, street);
+    await setRange(page, "Association dues a month", { most });
     await expect(page.getByTestId("result-count")).toHaveText(count);
   }
 

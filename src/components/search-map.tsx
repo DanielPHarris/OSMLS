@@ -1,154 +1,262 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { Marker, Popup } from "maplibre-gl";
+import type { GeoJSONSource, Map as MapLibreMap, Marker, Popup } from "maplibre-gl";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import type { MapBounds } from "@/lib/listings";
 import type { MapConfig } from "@/lib/map-config";
-import { useMap } from "./use-map";
+import { useMap, type MapLibre } from "./use-map";
 
-export type MapPin = {
-  key: string;
-  id: string;
-  latitude: number;
-  longitude: number;
-  address: string;
-  price: string;
-  status: string;
+/** [key, longitude, latitude, listing number, list price], as src/app/search/pins sends them. */
+type Pin = [key: string, longitude: number, latitude: number, id: string, price: number];
+type Props = {
+  config: MapConfig;
+  /** What the map shows: the search, as the page's address asks it. */
+  query: string;
+  /** What else the page's address holds, kept when the area changes. */
+  keep: string;
+  activeBounds: MapBounds | null;
 };
 
-function popupContent(pin: MapPin): HTMLElement {
-  // Built with textContent so listing text is never treated as HTML.
-  const box = document.createElement("div");
-  box.className = "text-sm";
-  const link = document.createElement("a");
-  link.href = `/listings/${pin.key}`;
-  link.textContent = pin.id;
-  link.className = "font-semibold text-brand underline";
-  const address = document.createElement("div");
-  address.textContent = pin.address;
-  const facts = document.createElement("div");
-  facts.textContent = `${pin.price} · ${pin.status}`;
-  facts.className = "font-medium";
-  box.append(link, address, facts);
-  return box;
+const SOURCE = "listings";
+/** Pins near each other are grouped up to here, and the map zooms no further, so pins on one spot stay a group that can be opened. */
+const GROUPED_TO = 17;
+const price = (n: number) => `$${n.toLocaleString("en-US")}`;
+
+// Everything below is built with textContent, so listing text is never treated as HTML.
+function element(tag: string, className: string, text?: string): HTMLElement {
+  const e = document.createElement(tag);
+  e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function listingLink([key, , , id]: Pin, text = id): HTMLElement {
+  const link = element("a", "font-semibold text-brand underline", text) as HTMLAnchorElement;
+  link.href = `/listings/${key}`;
+  return link;
 }
 
-export function SearchMap({
-  config,
-  pins,
-  activeBounds,
-  statuses,
-}: {
-  config: MapConfig;
-  pins: MapPin[];
-  /** Set when the results are limited to a map area. */
-  activeBounds: MapBounds | null;
-  /** The statuses the current results are filtered by. */
-  statuses: readonly string[];
-}) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const { container, status, map, lib } = useMap(config, config.defaultView);
-  const markers = useRef<Marker[]>([]);
-  const popup = useRef<Popup | null>(null);
-
-  // Draw one marker per listing. Each is a real button, so it can be reached and
-  // opened from the keyboard.
-  useEffect(() => {
-    if (!map || !lib) return;
-    for (const pin of pins) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "osmls-pin";
-      button.setAttribute("aria-label", `${pin.id}, ${pin.address}, ${pin.price}, ${pin.status}`);
-      button.addEventListener("click", (event) => {
-        event.stopPropagation();
-        popup.current?.remove();
-        popup.current = new lib.Popup({ offset: 14, maxWidth: "260px" })
-          .setLngLat([pin.longitude, pin.latitude])
-          .setDOMContent(popupContent(pin))
-          .addTo(map);
-      });
-      markers.current.push(
-        new lib.Marker({ element: button }).setLngLat([pin.longitude, pin.latitude]).addTo(map),
-      );
-    }
-    return () => {
-      popup.current?.remove();
-      for (const marker of markers.current) marker.remove();
-      markers.current = [];
-    };
-  }, [map, lib, pins]);
-
-  // Show the searched area if there is one; otherwise frame the results.
-  const viewKey = activeBounds
-    ? `area:${Object.values(activeBounds).join(",")}`
-    : `pins:${pins.map((p) => p.key).join(",")}`;
-  useEffect(() => {
-    if (!map || !lib) return;
-    if (activeBounds) {
-      const b = activeBounds;
-      map.fitBounds([[b.west, b.south], [b.east, b.north]], { padding: 0, animate: false });
-    } else if (pins.length > 0) {
-      const box = new lib.LngLatBounds();
-      for (const pin of pins) box.extend([pin.longitude, pin.latitude]);
-      map.fitBounds(box, { padding: 48, maxZoom: 14, animate: false });
-    }
-    // viewKey stands in for activeBounds and pins.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, lib, viewKey]);
-
-  const withParams = (change: (p: URLSearchParams) => void) => {
-    const params = new URLSearchParams(searchParams.toString());
-    // A first visit shows the default statuses without naming them in the URL.
-    // Name them now, or marking the search as submitted would widen it to every status.
-    if (!params.has("s")) for (const status of statuses) params.append("status", status);
-    params.set("s", "1");
-    change(params);
-    return `${pathname}?${params}`;
+/**
+ * Keeps a button on the map for every pin and group in view. Buttons, so that
+ * each can be reached and opened from the keyboard; only those in view, so that
+ * thousands of listings are no heavier than a few.
+ */
+function showPins(map: MapLibreMap, lib: MapLibre, pins: Pin[]): () => void {
+  let popup: Popup | null = null;
+  let stopped = false;
+  const open = (at: [number, number], content: HTMLElement) => {
+    popup?.remove();
+    popup = new lib.Popup({ offset: 14, maxWidth: "260px" }).setLngLat(at).setDOMContent(content).addTo(map);
+  };
+  const button = (className: string, label: string, opened: () => void) => {
+    const b = element("button", className) as HTMLButtonElement;
+    b.type = "button";
+    b.setAttribute("aria-label", label);
+    b.addEventListener("click", (event) => {
+      event.stopPropagation();
+      opened();
+    });
+    return b;
   };
 
+  const pinButton = (pin: Pin) => {
+    const [key, longitude, latitude, id, amount] = pin;
+    const b = button("osmls-pin", `${id}, ${price(amount)}`, async () => {
+      const box = element("div", "text-sm");
+      const more = element("div", "", "…");
+      box.append(listingLink(pin), more);
+      open([longitude, latitude], box);
+      const response = await fetch(`/search/pins/${key}`).catch(() => null);
+      if (!response?.ok) return more.replaceChildren(price(amount));
+      const { address, facts } = (await response.json()) as { address: string; facts: string };
+      more.replaceChildren(element("div", "", address), element("div", "font-medium", facts));
+    });
+    const row = () => document.querySelector(`[data-result="${key}"]`);
+    b.dataset.pin = key;
+    b.addEventListener("mouseenter", () => row()?.classList.add("osmls-hot"));
+    b.addEventListener("mouseleave", () => row()?.classList.remove("osmls-hot"));
+    return b;
+  };
+  const groupButton = (group: number, size: number, at: [number, number]) => {
+    const b = button("osmls-group", `${size.toLocaleString("en-US")} listings here`, async () => {
+      const source = map.getSource<GeoJSONSource>(SOURCE);
+      const zoom = await source?.getClusterExpansionZoom(group).catch(() => null);
+      if (!source || zoom == null || stopped) return;
+      if (zoom <= GROUPED_TO) return void map.easeTo({ center: at, zoom });
+      // On the same spot, as in one building: zooming would never part them.
+      const leaves = await source.getClusterLeaves(group, 25, 0);
+      const box = element("div", "max-h-48 space-y-1 overflow-auto text-sm");
+      for (const leaf of leaves) {
+        const pin = pins[(leaf.properties as { i: number }).i];
+        const line = element("div", "");
+        line.append(listingLink(pin), ` ${price(pin[4])}`);
+        box.append(line);
+      }
+      if (size > leaves.length) box.append(element("div", "", `and ${size - leaves.length} more in the list`));
+      open(at, box);
+    });
+    b.textContent = size.toLocaleString("en-US");
+    return b;
+  };
+
+  const data = {
+    type: "FeatureCollection" as const,
+    features: pins.map(([, longitude, latitude], i) => ({ type: "Feature" as const, properties: { i }, geometry: { type: "Point" as const, coordinates: [longitude, latitude] } })),
+  };
+  map.addSource(SOURCE, { type: "geojson", data, cluster: true, clusterRadius: 40, clusterMaxZoom: GROUPED_TO, maxzoom: GROUPED_TO + 1 });
+  // The map reads a source only where a layer uses it. This one is not seen: the buttons are.
+  map.addLayer({ id: SOURCE, type: "circle", source: SOURCE, paint: { "circle-opacity": 0, "circle-radius": 1 } });
+
+  const shown = new Map<string, Marker>();
+  const draw = () => {
+    if (!map.getSource(SOURCE) || !map.isSourceLoaded(SOURCE)) return;
+    const wanted = new Set<string>();
+    const view = map.getBounds();
+    for (const feature of map.querySourceFeatures(SOURCE)) {
+      const p = feature.properties as { i?: number; cluster_id?: number; point_count?: number };
+      const name = p.cluster_id !== undefined ? `group ${p.cluster_id}` : `pin ${p.i}`;
+      // The same one comes once for each tile it touches.
+      if (wanted.has(name)) continue;
+      const pin = p.i === undefined ? undefined : pins[p.i];
+      const at: [number, number] = pin ? [pin[1], pin[2]] : ((feature.geometry as unknown as { coordinates: [number, number] }).coordinates);
+      // Tiles reach past the edge of the map. A button there could be reached by keyboard and never seen.
+      if (!view.contains(at)) continue;
+      wanted.add(name);
+      if (shown.has(name)) continue;
+      const b = pin ? pinButton(pin) : groupButton(p.cluster_id!, p.point_count!, at);
+      shown.set(name, new lib.Marker({ element: b }).setLngLat(at).addTo(map));
+    }
+    for (const [name, marker] of shown)
+      if (!wanted.has(name)) {
+        marker.remove();
+        shown.delete(name);
+      }
+  };
+  map.on("render", draw);
+
+  // A listing pointed at in the list stands out on the map, where it has a pin of its own.
+  const point = (event: Event) => {
+    const key = (event.target as Element | null)?.closest?.("[data-result]")?.getAttribute("data-result");
+    document.querySelectorAll(".osmls-pin.osmls-hot").forEach((e) => e.classList.remove("osmls-hot"));
+    if (key) document.querySelector(`[data-pin="${CSS.escape(key)}"]`)?.classList.add("osmls-hot");
+  };
+  document.addEventListener("mouseover", point);
+
+  return () => {
+    stopped = true;
+    document.removeEventListener("mouseover", point);
+    map.off("render", draw);
+    popup?.remove();
+    for (const marker of shown.values()) marker.remove();
+    // Already gone if the map itself was removed first.
+    try {
+      map.removeLayer(SOURCE);
+      map.removeSource(SOURCE);
+    } catch {}
+  };
+}
+
+function OpenMap({ config, query, keep, activeBounds }: Props) {
+  const router = useRouter();
+  const { container, status, map, lib } = useMap(config, config.defaultView, { scrollPast: true, maxZoom: GROUPED_TO + 0.9 });
+  const [found, setFound] = useState<{ query: string; pins: Pin[] } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  useEffect(() => {
+    const stop = new AbortController();
+    fetch(`/search/pins?${query}`, { signal: stop.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(String(r.status));
+        setFound({ query, pins: (await r.json()) as Pin[] });
+      })
+      .catch(() => {
+        if (!stop.signal.aborted) setFailed(query);
+      });
+    return () => stop.abort();
+  }, [query]);
+
+  useEffect(() => (map && lib && found ? showPins(map, lib, found.pins) : undefined), [map, lib, found]);
+
+  // Show the searched area if there is one; otherwise frame everything found.
+  const area = activeBounds ? Object.values(activeBounds).join(",") : "";
+  useEffect(() => {
+    if (!map || !lib || !found) return;
+    const frame = () => {
+      const [west, south, east, north] = area.split(",").map(Number);
+      if (area) map.fitBounds([[west, south], [east, north]], { padding: 0, animate: false });
+      else if (found.pins.length > 0) {
+        const box = new lib.LngLatBounds();
+        for (const [, longitude, latitude] of found.pins) box.extend([longitude, latitude]);
+        map.fitBounds(box, { padding: 48, maxZoom: 14, animate: false });
+      }
+    };
+    if (map.getContainer().clientWidth > 0) return frame();
+    // Not on show, so it has no size to frame in. Wait until it is.
+    map.once("resize", frame);
+    return () => void map.off("resize", frame);
+  }, [map, lib, found, area]);
+
+  const withArea = (bounds: string | null) => {
+    const params = new URLSearchParams(keep);
+    params.delete("bounds");
+    if (bounds) params.set("bounds", bounds);
+    return `/search?${params}`;
+  };
   const searchThisArea = () => {
     if (!map) return;
     const b = map.getBounds();
-    const area = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
+    const bounds = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]
       .map((n, i) => Math.max(i % 2 ? -90 : -180, Math.min(i % 2 ? 90 : 180, n)).toFixed(5))
       .join(",");
-    router.push(withParams((p) => p.set("bounds", area)));
+    router.push(withArea(bounds), { scroll: false });
   };
 
   if (status === "unavailable")
     return (
       <p role="status" className="card text-sm text-muted">
-        The map is unavailable right now. The search and the results below still work.
+        The map is unavailable right now. The search and the list still work.
       </p>
     );
-
   return (
-    <section className="card !p-3" aria-label="Map of results">
-      <div className="mb-2 flex flex-wrap items-center gap-3">
-        <button type="button" className="btn" onClick={searchThisArea} disabled={status !== "ready"}>
+    <section className="overflow-hidden rounded-lg border border-line bg-white" aria-label="Map of results">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line p-2">
+        <button type="button" className="btn-secondary !py-1.5" onClick={searchThisArea} disabled={status !== "ready"}>
           Search this area
         </button>
         {activeBounds && (
-          <Link href={withParams((p) => p.delete("bounds"))} className="btn-secondary">
+          <Link href={withArea(null)} scroll={false} className="btn-secondary !py-1.5">
             Clear area
           </Link>
         )}
-        <span className="text-xs text-muted">
-          Move or zoom the map, then search this area. Every listing on the map is also in the table below.
-        </span>
+        {failed === query && (
+          <p role="alert" className="text-sm text-red-700">
+            The listings could not be put on the map. Reload the page to try again.
+          </p>
+        )}
       </div>
       <div
         ref={container}
         data-testid="search-map"
         data-map-status={status}
-        className="h-[26rem] w-full overflow-hidden rounded-md border border-line"
+        data-pins={found?.query === query ? found.pins.length : undefined}
+        className="h-[min(36rem,65vh)] w-full"
       />
     </section>
   );
+}
+
+/** The map, made the first time there is somewhere to show it: on a phone, not until it is asked for. */
+export function SearchMap(props: Props) {
+  const place = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const watch = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0) setShown(true);
+    });
+    watch.observe(place.current!);
+    return () => watch.disconnect();
+  }, []);
+  return <div ref={place}>{shown && <OpenMap {...props} />}</div>;
 }

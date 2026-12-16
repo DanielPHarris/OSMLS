@@ -4,6 +4,7 @@
  * does not depend on an outside map service.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { closeFilter, openFilter, results, setRange, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
 
@@ -69,16 +70,16 @@ test("an agent pins a listing and finds it by searching the map area", async ({ 
   // --- Ordinary search: both listed, one on the map ---
   await page.goto(`/search?s=1&address=${encodeURIComponent(street)}`);
   await mapReady(page, "search-map");
-  await expect(page.getByTestId("result-count")).toHaveText("2 listings");
+  await expect(page.getByTestId("result-count")).toHaveText("2 matching listings");
   await expect(page.getByTestId("location-note")).toHaveText(
-    "1 matching listing has no map location and is not on the map.",
+    "1 on the map · 1 without a location",
   );
-  const unpinnedRow = page.getByRole("row").filter({ hasText: unpinnedId });
-  await expect(unpinnedRow).toContainText("Location unavailable");
-  await expect(page.getByRole("row").filter({ hasText: listingId })).not.toContainText("Location unavailable");
+  const unpinnedRow = results(page).filter({ hasText: unpinnedId });
+  await expect(unpinnedRow).toContainText("No map location");
+  await expect(results(page).filter({ hasText: listingId })).not.toContainText("No map location");
 
   // The marker is a button: reach it and open it from the keyboard.
-  const marker = page.getByRole("button", { name: new RegExp(`^${listingId}, 9 ${street}`) });
+  const marker = page.getByRole("button", { name: new RegExp(`^${listingId}, \\$450,000`) });
   await expect(marker).toHaveCount(1);
   await expect(page.locator(".osmls-pin")).toHaveCount(1);
   await marker.focus();
@@ -91,48 +92,47 @@ test("an agent pins a listing and finds it by searching the map area", async ({ 
   await expect(page.locator(".maplibregl-ctrl-attrib")).toContainText("No base map");
   await expect(page.locator(".maplibregl-ctrl-attrib")).toBeVisible();
   await page.setViewportSize({ width: 375, height: 700 });
+  // A phone shows one view at a time, the list first.
+  await page.getByRole("button", { name: "Map", exact: true }).first().click();
   await expect(page.locator(".maplibregl-ctrl-attrib-inner")).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
 
   // --- Search this area: the pinned listing stays, the unpinned one is left out ---
   await page.getByRole("button", { name: "Search this area" }).click();
   await expect(page).toHaveURL(/bounds=-?\d/);
-  await expect(page.getByTestId("area-note")).toBeVisible();
-  await expect(page.getByTestId("result-count")).toHaveText("1 listing");
+  await expect(page.getByRole("button", { name: "Remove Inside the map area" })).toBeVisible();
+  await expect(page.getByTestId("result-count")).toHaveText("1 matching listing");
   await expect(page.getByRole("link", { name: listingId })).toBeVisible();
   await expect(page.getByRole("link", { name: unpinnedId })).toHaveCount(0);
   await expect(page.getByTestId("location-note")).toHaveText(
-    "1 matching listing with no map location was left out, because it cannot be placed inside the area.",
+    "1 more listing without a location cannot be placed inside the map area",
   );
 
   // The area is in the URL, so the search survives a reload, and other filters still apply.
   await page.reload();
-  await expect(page.getByTestId("result-count")).toHaveText("1 listing");
-  await page.getByLabel("Maximum price").fill("400000");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByTestId("result-count")).toHaveText("1 matching listing");
+  await setRange(page, "Price", { most: "400000" });
   await expect(page).toHaveURL(/bounds=/);
-  await expect(page.getByTestId("result-count")).toHaveText("No listings match.");
+  await expect(page.getByTestId("result-count")).toHaveText("No listings match");
 
   // An area somewhere else finds nothing; clearing the area brings both back.
   await page.goto(`/search?s=1&address=${encodeURIComponent(street)}&bounds=0,0,1,1`);
-  await expect(page.getByTestId("result-count")).toHaveText("No listings match.");
+  await expect(page.getByTestId("result-count")).toHaveText("No listings match");
   await page.getByRole("link", { name: "Clear area" }).click();
-  await expect(page.getByTestId("result-count")).toHaveText("2 listings");
+  await expect(page.getByTestId("result-count")).toHaveText("2 matching listings");
 });
 
 test("searching an area from the first view keeps the default statuses", async ({ page }) => {
   await signIn(page, "sam.whitfield@osmls.example");
   await mapReady(page, "search-map");
-  await expect(page.getByLabel("Active", { exact: true })).toBeChecked();
-  await expect(page.getByLabel("Closed", { exact: true })).not.toBeChecked();
+  const asked = page.getByTestId("filters").getByRole("button").first();
+  await expect(asked).toContainText("Active, Coming Soon");
 
   await page.getByRole("button", { name: "Search this area" }).click();
   await expect(page).toHaveURL(/bounds=/);
   await expect(page).toHaveURL(/status=Active/);
-  await expect(page.getByLabel("Active", { exact: true })).toBeChecked();
-  await expect(page.getByLabel("Coming Soon")).toBeChecked();
-  await expect(page.getByLabel("Closed", { exact: true })).not.toBeChecked();
-  await expect(page.getByRole("table")).not.toContainText("Closed");
+  await expect(asked).toContainText("Active, Coming Soon");
+  await expect(page.getByTestId("results")).not.toContainText("Closed");
 });
 
 test("pins still show when the map's tiles cannot be loaded", async ({ page }) => {
@@ -148,7 +148,7 @@ test("pins still show when the map's tiles cannot be loaded", async ({ page }) =
   );
   await signIn(page, "sam.whitfield@osmls.example");
   await mapReady(page, "search-map");
-  await expect(page.locator(".osmls-pin").first()).toBeVisible();
+  await expect(page.locator(".osmls-pin, .osmls-group").first()).toBeVisible();
   await expect(page.getByText("The map is unavailable right now.")).toHaveCount(0);
 });
 
@@ -157,11 +157,13 @@ test("search still works when the map service cannot be reached", async ({ page 
   await page.route("**/blank-map-style.json", (route) => route.abort());
   await page.goto("/search");
   await expect(page.getByText("The map is unavailable right now.")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("table")).toContainText("Port Alder");
-  await page.getByLabel("City").fill("Cedar Hollow");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByRole("table")).toContainText("Cedar Hollow");
-  await expect(page.getByRole("table")).not.toContainText("Port Alder");
+  await typeInBox(page, "Port Alder");
+  await expect(page.getByTestId("results")).toContainText("Port Alder");
+  await typeInBox(page, "");
+  await (await openFilter(page, "City")).getByLabel("City").fill("Cedar Hollow");
+  await closeFilter(page);
+  await expect(page.getByTestId("results")).toContainText("Cedar Hollow");
+  await expect(page.getByTestId("results")).not.toContainText("Port Alder");
 
   // The listing form still takes typed coordinates.
   await page.goto("/listings/new");

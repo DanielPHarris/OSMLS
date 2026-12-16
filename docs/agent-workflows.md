@@ -10,9 +10,8 @@ One workflow, end to end:
 
 1. **An agent creates a listing.** Required fields and formats are validated. Only
    permitted status changes are allowed. Photos can be uploaded.
-2. **Another agent finds it.** Search by listing number, address, city, ZIP code,
-   price range, bedrooms, bathrooms, property type, and status, then open the full
-   listing.
+2. **Another agent finds it.** Search by listing number, address, price or any other
+   filter, then open the full listing. See [Search](#search).
 3. **MLS staff inspect its history.** Every change records who made it, when, the
    field, and the old and new values. Staff can correct any listing, but must give a
    reason, and the correction is marked as such.
@@ -31,7 +30,8 @@ fees. Land is asked about association fees, and is not asked for bedrooms or bat
 MLS operators can [add more](administration.md#listing-fields).
 
 - A blank means not answered. It is shown that way, never as zero or "no".
-- A search on one of these leaves out listings that have not answered it.
+- A listing that has not answered one of these does not match a search on it. If it fits
+  everything else, it is [shown apart](#search).
 - **Bathrooms by type.** The total counts every bathroom, of any size. Full,
   three-quarter, half and quarter baths can be given too. Together they cannot come to
   more than the total, and if all four are answered they must come to exactly the total.
@@ -53,7 +53,28 @@ MLS operators can [add more](administration.md#listing-fields).
 
 ![Change history showing who changed each field, old and new values, and a staff correction with its reason](screenshots/history.png)
 
-## Map search
+## Search
+
+- **One box** takes an address, city, ZIP code or listing number, in any order. Each word
+  must begin a word of the address: "12 oak" finds 12 Oak St and not 312 Oakley Rd. It
+  looks for what was typed, so "Street" does not find "St".
+- **Filters.** Status, property type, price, bedrooms and bathrooms are always in view.
+  **More filters** holds every other one, the fields your MLS has added included: type
+  part of a name to find it. Results change as you choose.
+- **Blank answers.** "8 matching listings" may be followed by "7 more did not answer
+  Private pool". Those fit everything you asked except one question that was left blank;
+  open them to see which. A listing with a wrong answer, or with two blanks, is not among
+  them, and land is never said to have left out bedrooms. They are not matches: saved
+  searches, alerts, reports and files leave them out.
+- **Recent sales.** A closing date can be the last 30 or 90 days, or 6 or 12 months, today
+  included, or dates you type. Choosing one turns the search to closed listings; taking it
+  away puts your statuses back.
+- **List, map or both.** The page remembers which you like, and keeps a phone's choice
+  apart from a computer's.
+- **The total is always of everything found.** The list shows 100 and then more as you
+  ask, up to 10,000.
+
+### On the map
 
 ![Search page with a map of listing pins, one opened to show its address, price, and status](screenshots/map-search.png)
 
@@ -61,18 +82,21 @@ MLS operators can [add more](administration.md#listing-fields).
   move it. Latitude and longitude fields show the same position and can be typed
   instead. A location is optional, but it is both coordinates or neither. Changes
   are recorded in the listing's history.
-- **See results on a map.** The search page shows a pin for each matching listing
-  that has a location. Selecting a pin shows the address, price, and status, with a
-  link to the listing. Pins can be reached and opened from the keyboard, and every
-  listing on the map is also in the results table.
+- **See results on a map.** Every match that has a location is on the map, however much of
+  the list has loaded. Listings near each other are one circle with their number; select
+  it to look closer, or to list those on one spot. Selecting a pin shows the address,
+  price, and status, with a link to the listing. Circles and pins can be reached and
+  opened from the keyboard.
+- **Scrolling moves the page, not the map.** Zoom with the buttons, or by holding Ctrl (⌘ on
+  a Mac) while scrolling. On a touch screen, use two fingers.
 - **Search this area.** Limits results to the part of the map on screen, together
   with every other filter. The area is kept in the page address, so a search can be
   reloaded or shared with another member.
-- **Listings with no location** appear in ordinary searches marked "Location
-  unavailable". An area search leaves them out, and says how many, because they
+- **Listings with no location** appear in ordinary searches marked "No map location", and
+  the page says how many there are. An area search leaves them out, and says how many, because they
   cannot be placed inside the area.
-- **If the map cannot be loaded,** the search form, the results table, and the
-  listing form all keep working, and the page says the map is unavailable.
+- **If the map cannot be loaded,** the search, the list, and the listing form all
+  keep working, and the page says the map is unavailable.
 
 Not included: drawing shapes or radius circles, turning an address into a location
 automatically, boundary layers, and map areas that cross the 180th meridian.
@@ -205,7 +229,7 @@ How the count works with the defaults:
   either way. A parcel number alone never matches, because it is only unique
   within the county that issued it.
 
-**Sold search.** Search by close date and close price, and sort by price, close
+**Sold search.** Search by closing date and closing price, and sort by price, close
 date, or days on market. Results show DOM and CDOM.
 
 **Timeline.** Each listing shows members its status and price changes with their
@@ -241,7 +265,8 @@ Printable reports, saved-search activity, and sharing with scheduled email alert
 
 - **Saved searches.** Save the current search under a name, run it again, rename
   it, update its criteria, or delete it. A saved search keeps the criteria, not the
-  results.
+  results. One for sales in the last 90 days always means the 90 days up to the day you
+  run it; dates you typed stay as typed.
 - **Collections.** Named lists of listings. Add listings from search results or
   from a listing's page; open a collection to see them as they are today.
 

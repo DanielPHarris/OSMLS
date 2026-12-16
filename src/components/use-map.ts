@@ -14,11 +14,14 @@ export type MapLibre = typeof import("maplibre-gl");
 export function useMap(
   config: MapConfig,
   initial: { longitude: number; latitude: number; zoom: number },
+  /** For a map in the middle of a page that people scroll. Read once, when the map is made. */
+  options: { scrollPast?: boolean; maxZoom?: number } = {},
 ) {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<MapStatus>("loading");
   const [ready, setReady] = useState<{ map: MapLibreMap; lib: MapLibre } | null>(null);
   const initialRef = useRef(initial);
+  const optionsRef = useRef(options);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,6 +40,9 @@ export function useMap(
           style: config.styleUrl,
           center: [view.longitude, view.latitude],
           zoom: view.zoom,
+          // Scrolling moves the page. Zooming takes a key held down, two fingers, or the buttons.
+          cooperativeGestures: optionsRef.current.scrollPast ?? false,
+          maxZoom: optionsRef.current.maxZoom,
           // Added below, uncollapsed, so map credits are always on show.
           attributionControl: false,
         });
