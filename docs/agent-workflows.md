@@ -80,7 +80,7 @@ MLS operators can [add more](administration.md#listing-fields).
 
 ![Search page with seven fictional Las Vegas listings beside a map of their pins, one opened to show its address, price, and status](screenshots/map-search.png)
 
-*Fictional homes with AI-generated photos, from the optional
+*Fictional homes with AI-generated photos and illustrative map locations, from the optional
 [Las Vegas demo](../scripts/las-vegas-demo/README.md).*
 
 - **Pin a listing.** On the listing form, click the map to place a pin or drag it to

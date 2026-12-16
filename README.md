@@ -81,9 +81,10 @@ they do not.
 *The pictures here show the optional
 [Las Vegas demo](scripts/las-vegas-demo/README.md), with a private pool field
 [loaded by its description](docs/administration.md#listing-fields). Its homes and people
-are fictional and its photos are AI-generated. The demo you start above has simpler data.*
+are fictional, its photos are AI-generated and its map locations are illustrative. The
+demo you start above has simpler data.*
 
-![The same search on a phone: results, the list of filters, and the map](docs/screenshots/phone.png)
+![Search, filters and the map on a phone](docs/screenshots/phone.png)
 
 ## What you can do
 
