@@ -3,9 +3,13 @@
 OSMLS is a self-hosted, open-source multiple listing service (MLS) for real estate
 professionals and the organizations that support them.
 
-- **Agents** enter and update listings, search active and sold properties on a list
-  or a map, research comparable sales, keep saved searches, and share listings with
-  clients.
+> An MLS should be able to replace its technology provider without having to replace its technology.
+
+That is the project's guiding principle. Its mission is in the [charter](CHARTER.md#1-purpose).
+
+- **Agents** enter and update listings, search active and sold properties in a list
+  or on a map, at a desk or on a phone, research comparable sales, keep saved
+  searches, and share listings with clients.
 - **MLS staff** manage members and offices, review compliance flags, and correct
   listings with an audit trail.
 - **Operators** get a standards-based data feed, file import and export, backup and
@@ -59,15 +63,27 @@ them is the `DEMO_PASSWORD` value in [.env.example](.env.example).
    values, and the photo. Choose **Correct listing**, change a field, and try to
    save without a reason.
 
-The search opens showing Active and Coming Soon listings. Open that filter and clear
-every box to search every status.
+Then try the search, as any of them:
+
+- It opens showing Active and Coming Soon listings. Open that filter and clear every box
+  to search every status.
+- Choose **More filters**, type "garage", and ask for at least 2. Listings that fit but
+  never said how many are counted beside the matches: open them to see which.
+- Make the window as narrow as a phone, or open it on one.
 
 To try market research, search for "Comparable Ct" with the status Closed to see recent
 sales, open "1 Comparable Ct" and choose **Find comparables**. Listings on
 "Relist Rd" show how cumulative days on market carry across a relisting, and when
 they do not.
 
-![Search page with one box, a row of filters, a list of results and a map](docs/screenshots/search.png)
+![Search for homes with three or more bedrooms and a private pool: five matches with photos beside a map, and a note that two more did not answer the pool question](docs/screenshots/search.png)
+
+*The pictures here show the optional
+[Las Vegas demo](scripts/las-vegas-demo/README.md), with a private pool field
+[loaded by its description](docs/administration.md#listing-fields). Its homes and people
+are fictional and its photos are AI-generated. The demo you start above has simpler data.*
+
+![The same search on a phone: results, the list of filters, and the map](docs/screenshots/phone.png)
 
 ## What you can do
 
@@ -79,7 +95,7 @@ they do not.
   each document.
 - **Search** with one box for an address, city, ZIP code or listing number, and any
   filter your MLS offers, in a list, on a map, or both. Listings that left one of your
-  questions blank are shown apart, so they are not missed.
+  questions blank are shown apart, so you can check them.
 - **Research the market.** Find comparable sales for a listing, and see days on
   market counted by rules your MLS sets.
 - **Keep saved searches and collections**, see what has changed since you last
@@ -92,7 +108,7 @@ Details: [agent workflows](docs/agent-workflows.md).
 
 ### As MLS staff
 
-![Listing page with photos, details, and the listing agent](docs/screenshots/listing.png)
+![Listing page with three photos, details including garage spaces, bathrooms by type and association fees, and the listing agent](docs/screenshots/listing.png)
 
 - **Manage members.** Add a member, change their details and role, and suspend or
   reinstate their access, each with a record of who did it and why.
@@ -136,10 +152,12 @@ OSMLS is a working, self-hosted MLS application, available for local evaluation.
 It is **not production-ready**.
 
 - **Validated locally.** The workflows above are covered by automated tests that run
-  on each change, in Chromium on Linux, with synthetic data. All people, offices and
-  listings in the demo are synthetic.
+  on each change, in Chromium on Linux, with synthetic data. The search page has also
+  been tried by hand in Safari on a Mac and an iPhone. All people, offices and listings
+  in the demo are synthetic.
 - **Not yet used by a real MLS.** It has had no security review. A hosted
-  demonstration runs on Railway with synthetic listings and photos. It has been
+  demonstration runs on Railway with synthetic listings and photos. It runs an earlier
+  version, without the listing fields and search page described above. It has been
   checked for authenticated feed access and persistence across a restart. It has
   not been validated for production MLS use.
 - **Not RESO certified.** Only RESO certifies, and OSMLS has not been submitted.

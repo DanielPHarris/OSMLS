@@ -1,14 +1,22 @@
 # Configurable listing fields
 
-**Status: Proposed.** Not on the roadmap. Written 2026-12-13.
+**Status: Proposed.** Not on the roadmap. Written 2026-12-13, updated 2026-12-15 after
+phases 6 and 7 of the [charter's roadmap](../../CHARTER.md#10-roadmap).
+
+**What exists now:** a descriptive field is data. An operator can load, change or retire
+one with a command while OSMLS runs, and entry, validation, history and search use it at
+once ([administration guide](../administration.md#listing-fields)). **What this proposal
+would add:** screens for staff, permission and a record of who changed what, required
+fields, and a choice of where a field appears.
 
 ## The problem
 
 Every MLS records a slightly different set of facts and enforces different rules about
-them. In OSMLS today, which fields exist, which are required and where they appear are
-decided in code. The charter's product direction says "Local fields and operating
-rules configurable where practical"; for listing fields that is not yet true. An MLS
-that needs a programmer for every local variation gains little from adopting OSMLS.
+them. In OSMLS today an operator can add a descriptive field without programming, but only
+with a file and a command. MLS staff cannot, nothing records who did it, and which fields
+are required is still decided in code. The charter's product direction says "Local fields
+and operating rules configurable where practical"; for listing fields that is only partly
+true. An MLS that needs its operator for every local variation gains less from OSMLS.
 
 ## What staff would be able to do
 
@@ -86,7 +94,7 @@ it is not held up by the licensing question in the catalog proposal.
 ## When to reconsider building it
 
 When an MLS operator asks for it, or when adding fields by hand is shown to cost more
-than this would. With around thirty fields and no operator, it is a platform
+than this would. With few fields and no MLS using OSMLS, it is a platform
 investment without a user.
 
 Added 2026-12-15: published material from MLSs and a vendor shows that changing fields,
