@@ -46,9 +46,10 @@ function Choices({ field, params, change }: EditorProps & { field: Extract<Searc
         {o.label}
       </label>
     ));
-  return [{ value: "", label: "Any" }, ...field.options].map((o) => (
+  // No "Any": Clear, or the × on the filter, stops asking.
+  return field.options.map((o) => (
     <label key={o.value} className="flex min-h-9 items-center gap-2 text-sm">
-      <input type="radio" name={name} className="size-4 accent-brand" checked={(chosen[0] ?? "") === o.value} onChange={() => change({ [field.param]: o.value || null })} />
+      <input type="radio" name={name} className="size-4 accent-brand" checked={chosen[0] === o.value} onChange={() => change({ [field.param]: o.value })} />
       {o.label}
     </label>
   ));
@@ -122,7 +123,7 @@ function Closed({ field, params, change, setHolding }: EditorProps & { field: Ex
   const current = own ? "own" : (params.get(field.within) ?? "");
   return (
     <>
-      {[{ value: "", label: "Any time" }, ...field.options, { value: "own", label: "Choose dates" }].map((o) => (
+      {[...field.options, { value: "own", label: "Choose dates" }].map((o) => (
         <label key={o.value} className="flex min-h-9 items-center gap-2 text-sm">
           <input
             type="radio"
@@ -133,7 +134,7 @@ function Closed({ field, params, change, setHolding }: EditorProps & { field: Ex
               setOwn(o.value === "own");
               if (o.value === "own") return type(typed);
               setHolding(null);
-              change({ ...none, [field.within]: o.value || null });
+              change({ ...none, [field.within]: o.value });
             }}
           />
           {o.label}

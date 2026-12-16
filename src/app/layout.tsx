@@ -22,7 +22,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </Link>
             {current && (
               <>
-                <nav className="flex gap-4 text-sm font-medium">
+                <nav className="flex flex-wrap gap-x-4 gap-y-2 whitespace-nowrap text-sm font-medium max-md:order-last max-md:w-full">
                   <Link href="/search">Search</Link>
                   <Link href="/saved-searches">Saved searches</Link>
                   <Link href="/collections">Collections</Link>
@@ -40,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   {can(current, "settings") && <Link href="/admin/settings">Settings</Link>}
                   {can(current, "settings") && <Link href="/admin/operations">Operations</Link>}
                 </nav>
-                <div className="ml-auto flex items-center gap-3 text-sm">
+                <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-sm">
                   <span className="text-muted">
                     {current.MemberFullName} · {current.OsmlsRole === "staff" ? "MLS staff" : "Agent"}
                   </span>

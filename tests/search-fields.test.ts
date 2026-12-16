@@ -49,7 +49,7 @@ describe("the filters on the search page", () => {
   it("say what is asked in a few words", () => {
     const say = (label: string, params: Record<string, string> | string) => sayFilter(offered().find((f) => f.label === label)!, new URLSearchParams(params));
     expect(say("Price", {})).toBe("Price");
-    expect(say("Price", { minPrice: "500000" })).toBe("Price: $500,000 or more");
+    expect(say("Price", { minPrice: "500000" })).toBe("Price: $500,000+");
     expect(say("Price", { maxPrice: "1000000" })).toBe("Price: up to $1,000,000");
     expect(say("Bedrooms", { minBeds: "2", maxBeds: "4" })).toBe("Bedrooms: 2 to 4");
     expect(say("Bedrooms", { minBeds: "3", maxBeds: "3" })).toBe("Bedrooms: 3");

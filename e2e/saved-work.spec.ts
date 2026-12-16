@@ -105,8 +105,8 @@ test("an agent keeps saved searches and collections, and no one else can see the
   await page.goto("/search?s=1&address=Comparable+Ct&status=Closed&sort=__proto__&closedFrom=2026-02-31");
   await expect(page.getByTestId("result-count")).toHaveText("8 matching listings");
   await expect(page.getByLabel("Sort")).toHaveValue("changed");
-  // Not asked: it is not among the filters, and opens on "Any time".
-  await expect((await openFilter(page, "Closing date")).getByLabel("Any time")).toBeChecked();
+  // Not asked: it is not among the filters, and opens with nothing chosen.
+  await expect((await openFilter(page, "Closing date")).getByRole("radio", { checked: true })).toHaveCount(0);
   await closeFilter(page);
 
   // ---- Rename ----

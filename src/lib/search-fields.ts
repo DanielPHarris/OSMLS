@@ -121,11 +121,11 @@ export function sayFilter(f: SearchField, params: URLSearchParams): string {
   if (f.kind === "text") return `${f.label}: ${params.get(f.param)}`;
   if (f.kind === "one") return `${f.label}: ${f.options.find((o) => o.value === params.get(f.param))?.label ?? params.get(f.param)}`;
   const between = (from: string | null, to: string | null, say: (v: string) => string, more: string) =>
-    from && to ? (from === to ? say(from) : `${say(from)} to ${say(to)}`) : from ? `${say(from)} ${more}` : `up to ${say(to!)}`;
+    from && to ? (from === to ? say(from) : `${say(from)} to ${say(to)}`) : from ? `${say(from)}${more}` : `up to ${say(to!)}`;
   if (f.kind === "closed") {
     const period = f.options.find((o) => o.value === params.get(f.within));
-    return `Closed: ${period ? period.label.toLowerCase() : between(params.get(f.from), params.get(f.to), sayDate, "or later")}`;
+    return `Closed: ${period ? period.label.toLowerCase() : between(params.get(f.from), params.get(f.to), sayDate, " or later")}`;
   }
   const say = (v: string) => (f.show === "year" ? v : `${f.show === "money" ? "$" : ""}${Number(v).toLocaleString("en-US")}`);
-  return `${f.label}: ${between(params.get(f.min), params.get(f.max), say, f.show === "year" ? "or later" : "or more")}`;
+  return `${f.label}: ${between(params.get(f.min), params.get(f.max), say, f.show === "year" ? " or later" : "+")}`;
 }
