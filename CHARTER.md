@@ -754,9 +754,9 @@ The maintainer has since added one phase:
    running the same build, and no table or column changed. The field was then asked of
    homes and not of land, answered yes, no and not at all, searched, saved in a search,
    and found in change history, and was absent from a client report and an exported file.
-   It is not loaded into an installation unless its operator loads it. One limit is
-   known: each described field adds a box to the search page, which will not suit an MLS
-   with many fields.
+   It is not loaded into an installation unless its operator loads it. One limit was
+   known: each described field added a box to the search page, which would not suit an MLS
+   with many fields. Phase 7 removes it.
 
    Tried first, outside OSMLS, on 2026-12-15: a throwaway database in which yes/no and
    multiple-choice fields were added by description alone and then worked in
@@ -769,6 +769,37 @@ The maintainer has since added one phase:
    Not included: a screen for staff to manage fields, RESO's dictionary files, moving
    existing fields, private drafts, broker access, drawing on a map, client emails,
    migration, and anything with AI.
+
+7. Search usability. Make the search page quick to use however many fields an MLS has.
+
+   Approved by the maintainer on 2026-12-15, after trying a clickable prototype. Two
+   steps on one branch, reviewed after each, with one pull request for the phase. The
+   phase is complete only when both are.
+
+   | Step | Delivers | Status |
+   | --- | --- | --- |
+   | 1 | The search itself: one box for address, city, ZIP code or listing number; the true total and reading past the first 100; every match's place on the map; listings that left one question blank, counted apart; living area, lot size and year built, and an upper limit for bedrooms and bathrooms; sales in the last 30 or 90 days, 6 or 12 months | Done 2026-12-15 |
+   | 2 | The page, for computer and phone: the commonest filters in view and any other searchable field picked from a list, results beside the map, and a map that page scrolling does not zoom | Done 2026-12-15 |
+
+   Rules across the phase:
+   - **A blank answer is not a match.** A listing that fits everything asked except one
+     question it left blank is shown apart, with the question named. One with a wrong
+     answer, with two blanks, or that the question is not asked of, is not shown there.
+     Saved searches, alerts, reports and exports hold matches only.
+   - **The map shows every match that has a location,** however much of the list has loaded.
+   - **A period moves and a date does not.** A saved search for the last 90 days means the
+     90 dates that end on the day it is run, that day included. Dates typed in stay as typed.
+   - **What exists keeps working:** saved searches and old addresses with the same meaning,
+     searching the visible map area, a member's own listings, closing prices, association
+     dues, every sort order, and collections, reports and exports with the limits they have.
+   - **A searchable field added by its description appears in search** with no programming.
+
+   Both steps are done, so this phase is complete. The maintainer tried the page in Safari
+   on a Mac and on an iPhone on 2026-12-15; the automated browser tests use Chromium only.
+   The site's menu on a phone was put behind one button at the same time.
+
+   Not included: plain-language search, drawing on the map, searching by distance, new
+   listing fields, and a screen for staff to manage fields.
 
 Nothing else is planned here until the maintainer sets a new scope. Other ideas are
 kept in [docs/proposals](docs/proposals/README.md) and are not commitments.

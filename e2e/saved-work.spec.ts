@@ -3,6 +3,7 @@
  * and every other kind of account is checked for what it is sent.
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { closeFilter, openFilter, results, saveSearchAs, setRange, setStatuses, settled, typeInBox } from "./search-page";
 import { Client } from "pg";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -29,8 +30,7 @@ async function contextFor(browser: Browser, email: string, active = true): Promi
   return context;
 }
 
-const resultsTable = (page: Page) => page.getByRole("table").last();
-const listingIds = (page: Page) => resultsTable(page).locator("tbody tr td:nth-child(3) a").allInnerTexts();
+const listingIds = (page: Page) => results(page).getByRole("link").allInnerTexts();
 
 test("an agent keeps saved searches and collections, and no one else can see them", async ({ page, browser }) => {
   test.setTimeout(180_000);
@@ -38,25 +38,23 @@ test("an agent keeps saved searches and collections, and no one else can see the
   await expect(page).toHaveURL(/\/search/);
 
   // ---- Save a search ----
-  for (const box of await page.getByRole("group", { name: "Status" }).getByRole("checkbox").all()) await box.uncheck();
-  await page.getByLabel("Closed", { exact: true }).check();
-  await page.getByLabel("Address contains").fill("Comparable Ct");
-  await page.getByLabel("Sort by").selectOption({ label: "Days on market, most first" });
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByTestId("result-count")).toHaveText("8 listings");
+  await setStatuses(page, ["Closed"]);
+  await typeInBox(page, "Comparable Ct");
+  await page.getByLabel("Sort").selectOption({ label: "Days on market, most first" });
+  await settled(page);
+  await expect(page.getByTestId("result-count")).toHaveText("8 matching listings");
   const byHand = await listingIds(page);
 
-  const save = page.getByTestId("save-search");
-  await save.getByLabel("Name").fill(SEARCH_NAME);
-  await save.getByRole("button", { name: "Save this search" }).click();
+  const save = await saveSearchAs(page, SEARCH_NAME);
   await expect(save.getByRole("status")).toHaveText("Search saved.");
   await expect(save.getByRole("heading")).toHaveText(`Saved search: ${SEARCH_NAME}`);
   const savedKey = new URL(page.url()).searchParams.get("saved")!;
   expect(savedKey).toMatch(/^[0-9a-f-]{36}$/);
 
   // The same name again is refused.
+  await page.getByRole("button", { name: "Save search" }).last().click();
   await save.getByLabel("Save as a new search named").fill(SEARCH_NAME.toUpperCase());
-  await save.getByRole("button", { name: "Save this search" }).click();
+  await save.getByRole("button", { name: "Save", exact: true }).click();
   await expect(save.getByRole("alert")).toHaveText("Choose a different name.");
 
   // ---- Run it: the same listings in the same order as the search done by hand ----
@@ -66,18 +64,18 @@ test("an agent keeps saved searches and collections, and no one else can see the
   await expect(saved).toContainText("Comparable Ct");
   await saved.getByRole("link", { name: "Run" }).click();
   await expect(page).toHaveURL(/ran=1/);
-  await expect(page.getByTestId("result-count")).toHaveText("8 listings");
+  await expect(page.getByTestId("result-count")).toHaveText("8 matching listings");
   expect(await listingIds(page)).toEqual(byHand);
   await expect(page.getByTestId("ignored-criteria")).toHaveCount(0);
 
   // ---- Change the criteria and update the saved search ----
-  await page.getByLabel("Minimum close price").fill("630000");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByTestId("result-count")).toHaveText("3 listings");
-  await page.getByRole("button", { name: `Update “${SEARCH_NAME}” with these criteria` }).click();
+  await setRange(page, "Closing price", { least: "630000" });
+  await expect(page.getByTestId("result-count")).toHaveText("3 matching listings");
+  await page.getByRole("button", { name: "Save search" }).last().click();
+  await page.getByRole("button", { name: `Update “${SEARCH_NAME}” with these filters` }).click();
   await expect(page.getByTestId("save-search").getByRole("status")).toHaveText("Saved search updated.");
   await page.goto(`/saved-searches/${savedKey}/run`);
-  await expect(page.getByTestId("result-count")).toHaveText("3 listings");
+  await expect(page.getByTestId("result-count")).toHaveText("3 matching listings");
 
   // ---- A saved search whose criteria are no longer valid says what it ignored ----
   const database = new Client({ connectionString: process.env.TEST_DATABASE_URL });
@@ -96,18 +94,20 @@ test("an agent keeps saved searches and collections, and no one else can see the
   await expect(ignored).not.toContainText("Sold");
   await expect(ignored).not.toContainText("constructor");
   await expect(ignored).not.toContainText("2026-02-31");
-  await expect(page.getByTestId("result-count")).toHaveText("8 listings");
+  await expect(page.getByTestId("result-count")).toHaveText("8 matching listings");
   // Once the member searches again, the notice has done its job.
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await typeInBox(page, "Ct");
   await expect(page.getByTestId("ignored-criteria")).toHaveCount(0);
 
   // The same values typed straight into a search address are ignored too, not an error.
   const typed = await page.request.get("/search?s=1&address=Comparable+Ct&status=Closed&sort=constructor&closedFrom=2026-02-31&closedTo=2026-04-31");
   expect(typed.status()).toBe(200);
   await page.goto("/search?s=1&address=Comparable+Ct&status=Closed&sort=__proto__&closedFrom=2026-02-31");
-  await expect(page.getByTestId("result-count")).toHaveText("8 listings");
-  await expect(page.getByLabel("Sort by")).toHaveValue("changed");
-  await expect(page.getByLabel("Closed on or after")).toHaveValue("");
+  await expect(page.getByTestId("result-count")).toHaveText("8 matching listings");
+  await expect(page.getByLabel("Sort")).toHaveValue("changed");
+  // Not asked: it is not among the filters, and opens with nothing chosen.
+  await expect((await openFilter(page, "Closing date")).getByRole("radio", { checked: true })).toHaveCount(0);
+  await closeFilter(page);
 
   // ---- Rename ----
   await page.goto("/saved-searches");
@@ -139,7 +139,7 @@ test("an agent keeps saved searches and collections, and no one else can see the
 
   // Add a third from its own page.
   await page.goto("/search?s=1&address=1+Comparable+Ct&status=Active");
-  await resultsTable(page).getByRole("link").first().click();
+  await results(page).first().getByRole("link").click();
   const listingPath = new URL(page.url()).pathname;
   const mine = page.getByTestId("listing-collections");
   await mine.getByRole("button", { name: `Add to ${COLLECTION_NAME}` }).click();

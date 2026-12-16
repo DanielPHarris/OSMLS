@@ -10,6 +10,7 @@
  * after all of them (see playwright.config.ts) and puts the settings back.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { openSearch, results, setStatuses, typeInBox } from "./search-page";
 import { Client } from "pg";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -52,11 +53,9 @@ async function saveGap(page: Page, days: string, reason: string) {
 
 /** The relisted demo listing: 30 days of its own, after an earlier listing's 60, relisted 10 days later. */
 async function relistedFigures(page: Page) {
-  await page.goto("/search");
-  for (const box of await page.getByRole("group", { name: "Status" }).getByRole("checkbox").all()) await box.uncheck();
-  await page.getByLabel("Active", { exact: true }).check();
-  await page.getByLabel("Address contains").fill("10 Relist Rd");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await openSearch(page);
+  await setStatuses(page, ["Active"]);
+  await typeInBox(page, "10 Relist Rd");
   await expect(page.getByTestId("market-time")).toHaveCount(1);
   return page.getByTestId("market-time");
 }
@@ -74,7 +73,7 @@ test("a staff member given only Manage settings changes a setting, and loses the
     await setCapabilities(admin, ["Manage settings"], "Proof: settings only");
 
     // ---- 2. The colleague, in the session already open, changes the relisting gap ----
-    await expect(await relistedFigures(colleague)).toHaveText("30 / 90");
+    await expect(await relistedFigures(colleague)).toHaveText("DOM 30 / CDOM 90");
     await colleague.goto("/search");
     await expect(colleague.getByRole("link", { name: "Settings" })).toBeVisible();
     await expect(colleague.getByRole("link", { name: "Members" })).toHaveCount(0);
@@ -88,8 +87,8 @@ test("a staff member given only Manage settings changes a setting, and loses the
 
     // ---- 3. The cumulative figure changes in search results, on the listing, and in an agent report ----
     const inSearch = await relistedFigures(colleague);
-    await expect(inSearch).toHaveText("30 / 30");
-    await colleague.locator("tr", { has: inSearch }).getByRole("link").first().click();
+    await expect(inSearch).toHaveText("DOM 30 / CDOM 30");
+    await results(colleague).getByRole("link").first().click();
     await expect(colleague.getByTestId("dom")).toHaveText("30");
     await expect(colleague.getByTestId("cdom")).toHaveText("30");
     const listingKey = colleague.url().split("/listings/")[1].split(/[/?#]/)[0];
@@ -128,7 +127,7 @@ test("a staff member given only Manage settings changes a setting, and loses the
     }
     await setCapabilities(admin, ALL, "Proof: restored");
   }
-  await expect(await relistedFigures(admin)).toHaveText("30 / 90");
+  await expect(await relistedFigures(admin)).toHaveText("DOM 30 / CDOM 90");
 });
 
 test("a staff member who manages members sees staff accounts but cannot change them", async ({ browser }) => {

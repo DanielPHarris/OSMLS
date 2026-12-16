@@ -82,18 +82,15 @@ justifies a general permission editor.
 
 ## Search
 
-- **Search by any field.** Property type and described fields can be searched since phase 6
-  of the roadmap; the fields OSMLS began with still have criteria written by hand. Each
-  described field adds a box to the page, so an MLS with many needs a way to choose which to
-  search. If every field is described once, as
+- **Search by any field.** Since phase 7 of the roadmap, every searchable described field is
+  offered in a list of filters, as are living area, lot size and year built. The fields
+  OSMLS began with still have criteria written by hand. If every field is described once, as
   [additional listing fields](additional-listing-fields.md) proposes, search could offer
   each suitable field according to its type, and only to people allowed to see it. That
-  covers property type, living area, lot size, year built, agent, office and features
+  covers agent, office and features
   without a separate feature for each. A hidden value must not be discoverable through a
   filter or a count, and "unknown" must not be treated as "no".
 - **Several cities or ZIP codes at once.**
-- **All results.** Search shows the first 100 and does not count the rest. Add paging
-  and a total.
 - **Radius search.** Comparables can already measure distance; search cannot.
 - **Drawing an area on the map.** Useful where a circle or a rectangle cannot describe
   what a buyer wants. Decided by the maintainer on 2026-12-15: important, but later, and

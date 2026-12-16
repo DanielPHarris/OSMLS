@@ -6,6 +6,7 @@
  * creates nothing.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { results, typeInBox } from "./search-page";
 import { Client } from "pg";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -71,10 +72,9 @@ test("staff preview an import, commit it, and the listing is an ordinary one und
     // ---- The agent finds it ----
     const agent = await (await browser.newContext()).newPage();
     await signIn(agent, "sam.whitfield@osmls.example");
-    await agent.getByLabel("Address contains").fill(STREET);
-    await agent.getByRole("button", { name: "Search", exact: true }).click();
-    await expect(agent.locator("tbody tr")).toHaveCount(1);
-    await expect(agent.locator("tbody tr")).toContainText(created.ListingId);
+    await typeInBox(agent, STREET);
+    await expect(results(agent)).toHaveCount(1);
+    await expect(results(agent)).toContainText(created.ListingId);
     // An agent has no import screens.
     await expect(agent.getByRole("link", { name: "Imports" })).toHaveCount(0);
     expect((await agent.goto("/admin/imports"))?.status()).toBe(404);

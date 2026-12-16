@@ -4,6 +4,7 @@
  * was loaded, and that no one else can reach it.
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { saveSearchAs } from "./search-page";
 import { Client } from "pg";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -81,10 +82,8 @@ test("a member sees what changed for a saved search, and it stays until they mar
   await signIn(page, ALEX);
   await expect(page).toHaveURL(/\/search/);
   await page.goto(`/search?s=1&status=Active&city=${CITY}`);
-  await expect(page.getByTestId("result-count")).toHaveText("3 listings");
-  const save = page.getByTestId("save-search");
-  await save.getByLabel("Name").fill(SEARCH_NAME);
-  await save.getByRole("button", { name: "Save this search" }).click();
+  await expect(page.getByTestId("result-count")).toHaveText("3 matching listings");
+  const save = await saveSearchAs(page, SEARCH_NAME);
   await expect(save.getByRole("status")).toHaveText("Search saved.");
   const key = new URL(page.url()).searchParams.get("saved")!;
 

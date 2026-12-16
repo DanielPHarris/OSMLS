@@ -4,6 +4,7 @@
  * homes on "Comparable Ct" and relisting examples on "Relist Rd".
  */
 import { expect, test, type Page } from "@playwright/test";
+import { closeFilter, openFilter, openSearch, results, setRange, setStatuses, settled, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
@@ -17,10 +18,9 @@ async function signIn(page: Page, email: string) {
 }
 
 async function searchFor(page: Page, address: string, status: string) {
-  await page.goto("/search");
-  for (const box of await page.getByRole("group", { name: "Status" }).getByRole("checkbox").all()) await box.uncheck();
-  await page.getByLabel(status, { exact: true }).check();
-  await page.getByLabel("Address contains").fill(address);
+  await openSearch(page);
+  await setStatuses(page, [status]);
+  await typeInBox(page, address);
 }
 
 test("an agent researches sold listings, days on market, and comparables", async ({ page }) => {
@@ -28,31 +28,35 @@ test("an agent researches sold listings, days on market, and comparables", async
 
   // ---- Sold listings by close date, sorted by days on market ----
   await searchFor(page, "Comparable Ct", "Closed");
-  await page.getByLabel("Closed on or after").fill(daysAgo(200));
-  await page.getByLabel("Sort by").selectOption({ label: "Days on market, most first" });
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  const dates = await openFilter(page, "Closing date");
+  await dates.getByLabel("Choose dates").check();
+  // Empty boxes ask nothing, and say so.
+  await expect(dates.getByRole("button", { name: "Enter a date" })).toBeDisabled();
+  const [year, month, day] = daysAgo(200).split("-").map(Number);
+  await dates.getByLabel("From").fill(`${month}/${day}/${year}`);
+  await closeFilter(page);
+  await page.getByLabel("Sort").selectOption({ label: "Days on market, most first" });
+  await settled(page);
   await expect(page).toHaveURL(/closedFrom=/);
 
-  const rows = page.getByRole("table").last().locator("tbody tr");
+  const rows = results(page);
   // Seven sold on the street in the last 200 days; the one sold 290 days ago is left out.
   await expect(rows).toHaveCount(7);
-  await expect(page.getByRole("table").last()).not.toContainText("15 Comparable Ct");
+  await expect(page.getByTestId("results")).not.toContainText("15 Comparable Ct");
   await expect(rows.first()).toContainText(/Closed \$[\d,]+ on /);
-  const dom = (await page.getByTestId("market-time").allInnerTexts()).map((t) => Number(t.split("/")[0]));
+  const dom = (await page.getByTestId("market-time").allInnerTexts()).map((t) => Number(t.match(/\d+/)![0]));
   expect(dom).toEqual([...dom].sort((a, b) => b - a));
   expect(new Set(dom).size).toBeGreaterThan(1);
   // The home that fell out of contract counts its two stretches, not the time between.
-  await expect(rows.filter({ hasText: "13 Comparable Ct" }).getByTestId("market-time")).toHaveText("20 / 20");
+  await expect(rows.filter({ hasText: "13 Comparable Ct" }).getByTestId("market-time")).toHaveText("DOM 20 / CDOM 20");
 
   // A close price range narrows it further.
-  await page.getByLabel("Minimum close price").fill("630000");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await setRange(page, "Closing price", { least: "630000" });
   await expect(rows).toHaveCount(3);
 
   // ---- The subject listing: time on market, timeline, comparables ----
   await searchFor(page, "1 Comparable Ct", "Active");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await page.getByRole("table").last().getByRole("link").first().click();
+  await page.getByTestId("results").getByRole("link").first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("1 Comparable Ct");
   await expect(page.getByTestId("dom")).toHaveText("12");
   await expect(page.getByTestId("cdom")).toHaveText("12");
@@ -86,9 +90,8 @@ test("an agent researches sold listings, days on market, and comparables", async
 
   // ---- A relisting carries the earlier count forward ----
   await searchFor(page, "10 Relist Rd", "Active");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(rows).toHaveCount(1);
-  await expect(page.getByTestId("market-time")).toHaveText("30 / 90");
+  await expect(page.getByTestId("market-time")).toHaveText("DOM 30 / CDOM 90");
   await rows.getByRole("link").first().click();
   await expect(page.getByTestId("dom")).toHaveText("30");
   await expect(page.getByTestId("cdom")).toHaveText("90");
@@ -97,16 +100,14 @@ test("an agent researches sold listings, days on market, and comparables", async
   // After a long gap, or a sale, the count starts again.
   for (const [address, days] of [["20 Relist Rd", "60"], ["30 Relist Rd", "20"]]) {
     await searchFor(page, address, "Active");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
-    await expect(page.getByTestId("market-time")).toHaveText(`${days} / ${days}`);
+    await expect(page.getByTestId("market-time")).toHaveText(`DOM ${days} / CDOM ${days}`);
   }
 });
 
 test("market research is refused to signed-out visitors and suspended accounts", async ({ page, browser }) => {
   await signIn(page, "sam.whitfield@osmls.example");
   await searchFor(page, "1 Comparable Ct", "Active");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  const href = await page.getByRole("table").last().getByRole("link").first().getAttribute("href");
+  const href = await page.getByTestId("results").getByRole("link").first().getAttribute("href");
   const comparablesPath = `${href}/comparables`;
 
   const signedOut = await browser.newContext();

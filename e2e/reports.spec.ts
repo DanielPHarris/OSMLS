@@ -298,7 +298,8 @@ test("a member opens, switches, and prints reports", async ({ page }) => {
 
   // ---- A search of more listings than a report holds ----
   await page.goto("/search?s=1&sort=price_low");
-  const firstOnSearch = await page.getByRole("table").last().locator("tbody tr td:nth-child(3) a").first().innerText();
+  const firstOnSearch = await page.getByTestId("results").getByRole("link").first().innerText();
+  await page.getByText("Print or export").click();
   await page.getByRole("link", { name: "Print agent copy" }).click();
   await expect(page.getByTestId("report-listing")).toHaveCount(50);
   await expect(page.getByTestId("report-listing").first()).toContainText(firstOnSearch);
