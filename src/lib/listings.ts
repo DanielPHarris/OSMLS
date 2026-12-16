@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { and, asc, between, count, desc, eq, gte, ilike, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, between, count, desc, eq, gte, ilike, inArray, isNotNull, lte, sql, type SQL } from "drizzle-orm";
 import { db, type Tx } from "../db";
 import { FILES_LOCK, INSTALLATION_ID_SQL, mediaFolderOwner } from "./backup";
 import {
   historyTransactional,
+  marketTimeSettings,
   media,
   member,
   office,
@@ -508,7 +509,13 @@ export async function removePhoto(actor: Actor, mediaKey: string, correctionReas
 
 // ---- Reading ----
 
+/** How far back a search for recent sales can look, counted from the day it is run. The words are a PostgreSQL interval. */
+export const CLOSED_WITHIN = { "30d": "30 days", "90d": "90 days", "6m": "6 months", "12m": "12 months" } as const;
+export type ClosedWithin = keyof typeof CLOSED_WITHIN;
+
 export type SearchFilters = {
+  /** Words that must each begin a word of the address or listing number. */
+  text?: string;
   listingId?: string;
   address?: string;
   city?: string;
@@ -516,7 +523,15 @@ export type SearchFilters = {
   minPrice?: number;
   maxPrice?: number;
   minBeds?: number;
+  maxBeds?: number;
   minBaths?: number;
+  maxBaths?: number;
+  minLivingArea?: number;
+  maxLivingArea?: number;
+  minLotSizeAcres?: number;
+  maxLotSizeAcres?: number;
+  minYearBuilt?: number;
+  maxYearBuilt?: number;
   statuses?: StandardStatus[];
   propertyTypes?: PropertyType[];
   /** What is asked of described fields. A listing that never answered one does not match. */
@@ -530,6 +545,8 @@ export type SearchFilters = {
   /** Close dates are YYYY-MM-DD and inclusive. They only ever match closed listings. */
   closedFrom?: string;
   closedTo?: string;
+  /** Closed in the period that ends today, whatever day that is when the search is run. */
+  closedWithin?: ClosedWithin;
   minClosePrice?: number;
   maxClosePrice?: number;
   sort?: SearchSort;
@@ -562,48 +579,142 @@ export function parseBounds(value: string | undefined): MapBounds | undefined {
   return { west, south, east, north };
 }
 
-/** Each named field is asked of the answers kept with the listing; which fields exist is not known here. */
-function answerConditions(criteria: FieldCriteria | undefined): SQL[] {
-  return Object.entries(criteria ?? {}).flatMap(([name, c]) => {
-    const number = sql`(${property.OsmlsLocalFields} ->> ${name}::text)::numeric`;
-    return [
-      ...(c.min !== undefined ? [sql`${number} >= ${c.min}::numeric`] : []),
-      ...(c.max !== undefined ? [sql`${number} <= ${c.max}::numeric`] : []),
-      ...(c.is !== undefined ? [sql`${property.OsmlsLocalFields} @> ${JSON.stringify({ [name]: c.is })}::jsonb`] : []),
-    ];
-  });
+/** A range with either end open. Compared as numeric, so that "2.5 bedrooms" is a question with an answer and not an error. */
+const within = (value: SQL, min?: number, max?: number): SQL[] => [
+  ...(min != null ? [sql`${value} >= ${min}::numeric`] : []),
+  ...(max != null ? [sql`${value} <= ${max}::numeric`] : []),
+];
+
+/** A question a listing may have left blank: what satisfies it, and what its value is, null where it was not answered. */
+type Question = { name: string; matches: SQL; value: SQL };
+
+/**
+ * The questions a search asks that a listing can leave blank. Everything else it
+ * asks, every listing answers. Which described fields exist is not known here.
+ */
+function questions(f: SearchFilters): Question[] {
+  const range = (name: string, value: SQL, min?: number, max?: number): Question[] =>
+    min == null && max == null ? [] : [{ name, value, matches: and(...within(value, min, max))! }];
+  return [
+    ...range("LivingArea", sql`${property.LivingArea}`, f.minLivingArea, f.maxLivingArea),
+    ...range("LotSizeAcres", sql`${property.LotSizeAcres}`, f.minLotSizeAcres, f.maxLotSizeAcres),
+    ...range("YearBuilt", sql`${property.YearBuilt}`, f.minYearBuilt, f.maxYearBuilt),
+    ...range(MONTHLY_DUES, monthlyDuesSql(), f.minMonthlyDues, f.maxMonthlyDues),
+    ...Object.entries(f.fields ?? {}).map(([name, c]): Question => {
+      const value = sql`(${property.OsmlsLocalFields} ->> ${name}::text)`;
+      return {
+        name,
+        value,
+        matches: and(
+          ...within(sql`${value}::numeric`, c.min, c.max),
+          c.is !== undefined ? sql`${property.OsmlsLocalFields} @> ${JSON.stringify({ [name]: c.is })}::jsonb` : undefined,
+        )!,
+      };
+    }),
+  ];
+}
+
+/** Not a field of its own, so it is named here: the fees reported, by the month. */
+const MONTHLY_DUES = "MonthlyDues";
+const BUILT_IN_QUESTIONS: Readonly<Record<string, { label: string; propertyTypes: readonly string[] }>> = {
+  LotSizeAcres: { label: "Lot size", propertyTypes: PROPERTY_TYPES },
+  // Land has no building to ask about, though the form lets these be filled in.
+  LivingArea: { label: "Living area", propertyTypes: PROPERTY_TYPES.filter(hasRooms) },
+  YearBuilt: { label: "Year built", propertyTypes: PROPERTY_TYPES.filter(hasRooms) },
+};
+
+/** What a question is called and which property types it is asked of. A field no longer in use is asked of none. */
+function askedOf(name: string, definitions: readonly FieldDefinition[]): { label: string; propertyTypes: readonly string[] } {
+  if (isOwnKey(BUILT_IN_QUESTIONS, name)) return BUILT_IN_QUESTIONS[name];
+  const d = definitions.find((x) => x.name === (name === MONTHLY_DUES ? "AssociationFee" : name));
+  return { label: name === MONTHLY_DUES ? "Association dues" : (d?.label ?? name), propertyTypes: d && !d.retired ? d.propertyTypes : [] };
 }
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+
+/** The words of a search box, without the punctuation around them. */
+export const searchWords = (text: string): string[] =>
+  text
+    .split(/[\s,#]+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter(Boolean);
+
+/**
+ * One box for an address, city, ZIP code or listing number. Every word must
+ * begin a word of the address, so "12 oak port" finds 12 Oak St, Port Alder and
+ * not 312 Oakley. A listing number can be typed whole or from its beginning,
+ * and without its letters.
+ */
+const textConditions = (text: string | undefined): SQL[] =>
+  searchWords(text ?? "").map((word) => {
+    const literal = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return sql`(${property.UnparsedAddress} ~* ${`\\m${literal}`} or ${property.ListingId} ilike ${`${escapeLike(word)}%`}${
+      /^\d+$/.test(word) ? sql` or ${property.ListingId} ~* ${`^[a-z]+${word}$`}` : sql``
+    })`;
+  });
+
+/** Today where the MLS is, read by the database. For work that has no settings in hand. */
+export const MLS_TODAY = sql`(now() at time zone (select ${marketTimeSettings.TimeZone} from ${marketTimeSettings} order by ${marketTimeSettings.Version} desc limit 1))::date`;
 
 /**
  * The search's conditions on a listing, apart from the map area. Status and list
  * price can be given as expressions, so the same conditions can be asked of what
  * a listing's status and price used to be (see src/lib/activity.ts).
+ *
+ * `today` is not optional: a search for the last 90 days means nothing without it.
  */
-export function fieldConditions(f: SearchFilters, as: { status?: SQL; listPrice?: SQL } = {}): SQL | undefined {
+export function fieldConditions(f: SearchFilters, today: SQL, as: { status?: SQL; listPrice?: SQL } = {}): SQL | undefined {
+  return and(...certainConditions(f, today, as), ...questions(f).map((q) => q.matches));
+}
+
+/** The part of a search that every listing answers. */
+function certainConditions(f: SearchFilters, today: SQL, as: { status?: SQL; listPrice?: SQL } = {}): (SQL | undefined)[] {
   const status = as.status ?? sql`${property.StandardStatus}`;
   const listPrice = as.listPrice ?? sql`${property.ListPrice}`;
-  return and(
+  return [
+    ...textConditions(f.text),
     f.listingId ? ilike(property.ListingId, escapeLike(f.listingId.trim())) : undefined,
     f.address ? ilike(property.UnparsedAddress, `%${escapeLike(f.address.trim())}%`) : undefined,
     f.city ? ilike(property.City, escapeLike(f.city.trim())) : undefined,
     f.postalCode ? ilike(property.PostalCode, `${escapeLike(f.postalCode.trim())}%`) : undefined,
     f.minPrice != null ? sql`${listPrice} >= ${f.minPrice}` : undefined,
     f.maxPrice != null ? sql`${listPrice} <= ${f.maxPrice}` : undefined,
-    f.minBeds != null ? gte(property.BedroomsTotal, f.minBeds) : undefined,
-    f.minBaths != null ? gte(property.BathroomsTotalInteger, f.minBaths) : undefined,
+    // Blank only where they are not asked (land), so not questions a listing left unanswered.
+    ...within(sql`${property.BedroomsTotal}`, f.minBeds, f.maxBeds),
+    ...within(sql`${property.BathroomsTotalInteger}`, f.minBaths, f.maxBaths),
     f.statuses?.length ? inArray(status, f.statuses) : undefined,
     f.propertyTypes?.length ? inArray(property.PropertyType, f.propertyTypes) : undefined,
-    ...answerConditions(f.fields),
-    f.minMonthlyDues != null ? sql`${monthlyDuesSql()} >= ${f.minMonthlyDues}::numeric` : undefined,
-    f.maxMonthlyDues != null ? sql`${monthlyDuesSql()} <= ${f.maxMonthlyDues}::numeric` : undefined,
     f.listAgentKey ? eq(property.ListAgentKey, f.listAgentKey) : undefined,
     isIsoDate(f.closedFrom) ? gte(property.CloseDate, f.closedFrom) : undefined,
     isIsoDate(f.closedTo) ? lte(property.CloseDate, f.closedTo) : undefined,
-    f.minClosePrice != null ? gte(property.ClosePrice, f.minClosePrice) : undefined,
-    f.maxClosePrice != null ? lte(property.ClosePrice, f.maxClosePrice) : undefined,
-  );
+    f.closedWithin
+      ? sql`${property.CloseDate} between (${today} - ${CLOSED_WITHIN[f.closedWithin]}::interval)::date and ${today}`
+      : undefined,
+    ...within(sql`${property.ClosePrice}`, f.minClosePrice, f.maxClosePrice),
+  ];
+}
+
+/**
+ * Listings that fit everything asked except one question they left blank. Not
+ * matches: they are counted and shown apart, for an agent to look into. One that
+ * answered wrongly is never here, nor one with two blanks, nor one the question
+ * is not asked of. `missing` is the name of the question, for each listing.
+ */
+function unansweredConditions(f: SearchFilters, today: SQL, definitions: readonly FieldDefinition[]) {
+  const asked = questions(f).map((q) => {
+    const { label, propertyTypes } = askedOf(q.name, definitions);
+    const blank = propertyTypes.length ? sql`(${q.value} is null and ${inArray(property.PropertyType, propertyTypes as PropertyType[])})` : sql`false`;
+    return { ...q, label, blank };
+  });
+  if (asked.length === 0) return null;
+  return {
+    where: and(
+      ...certainConditions(f, today),
+      ...asked.map((q) => sql`(${q.blank} or coalesce(${q.matches}, false))`),
+      sql`(${sql.join(asked.map((q) => sql`(${q.blank})::int`), sql` + `)}) = 1`,
+    ),
+    missing: sql<string>`case ${sql.join(asked.map((q) => sql`when ${q.blank} then ${q.label}::text`), sql` `)} end`,
+  };
 }
 
 /**
@@ -619,12 +730,36 @@ export function areaCondition(f: SearchFilters): SQL | undefined {
     : undefined;
 }
 
-export async function searchListings(filters: SearchFilters, options: { asOf?: Date } = {}) {
-  const f = filters;
-  // One moment for the whole search, so the order and the figures shown agree.
+export type SearchOptions = {
+  asOf?: Date;
+  /**
+   * Given the field descriptions, finds the listings that left exactly one
+   * question blank instead of the ones that match.
+   */
+  unanswered?: readonly FieldDefinition[];
+};
+
+/** What a search looks for, with one moment and one set of settings behind it. */
+async function searched(f: SearchFilters, options: SearchOptions) {
   const asOf = options.asOf ?? new Date();
   const settings = await currentSettings();
-  const fieldFilters = fieldConditions(f);
+  const today = sql`${localDate(asOf, settings.timeZone)}::date`;
+  const blank = options.unanswered ? unansweredConditions(f, today, options.unanswered) : null;
+  const where = options.unanswered ? (blank ? blank.where : sql`false`) : fieldConditions(f, today);
+  return { asOf, settings, where, missing: blank?.missing ?? sql<string | null>`null::text` };
+}
+
+/**
+ * Reads up to MAX_SEARCH_RESULTS listings, or the stretch asked for. The total
+ * is always of everything found. A stretch is read in the same order each time,
+ * but a listing changed between two readings may move from one to another.
+ */
+export async function searchListings(filters: SearchFilters, options: SearchOptions & { limit?: number; offset?: number } = {}) {
+  const f = filters;
+  const limit = options.limit ?? MAX_SEARCH_RESULTS;
+  const offset = options.offset ?? 0;
+  // One moment for the whole search, so the order and the figures shown agree.
+  const { asOf, settings, where: fieldFilters, missing } = await searched(f, options);
   const inArea = areaCondition(f);
 
   // Days on market come from the same query that produces the figures shown.
@@ -645,6 +780,8 @@ export async function searchListings(filters: SearchFilters, options: { asOf?: D
       listing: property,
       agentName: member.MemberFullName,
       officeName: office.OfficeName,
+      /** The one question this listing left blank, where that is what was looked for. */
+      unanswered: missing,
       firstPhotoKey: sql<string | null>`(
         select m."MediaKey" from "Media" m
         where m."ResourceRecordKey" = "Property"."ListingKey" and m."MediaCategory" = 'Photo'
@@ -656,17 +793,20 @@ export async function searchListings(filters: SearchFilters, options: { asOf?: D
     .leftJoin(sql`(${marketFactsSql(asOf, settings)}) as mf`, sql`mf.key = ${property.ListingKey}`)
     .where(and(fieldFilters, inArea))
     .orderBy(...order)
-    .limit(MAX_SEARCH_RESULTS + 1);
+    .limit(limit)
+    .offset(offset);
 
-  // How many listings match the other filters but have no pin.
-  const [{ withoutLocation }] = await db
-    .select({ withoutLocation: count() })
+  // How many there are in all, and how many match the other filters but have no pin.
+  const [{ total, withoutLocation }] = await db
+    .select({
+      total: sql<number>`count(*) filter (where ${inArea ?? sql`true`})::int`,
+      withoutLocation: sql<number>`count(*) filter (where ${property.Latitude} is null)::int`,
+    })
     .from(property)
-    .where(and(fieldFilters, isNull(property.Latitude)));
+    .where(fieldFilters);
 
-  const shown = rows.slice(0, MAX_SEARCH_RESULTS);
   const marketTime = await getMarketTime(
-    shown.map((row) => row.listing.ListingKey),
+    rows.map((row) => row.listing.ListingKey),
     { asOf, settings },
   );
   const noMarketTime: MarketTime = {
@@ -679,14 +819,42 @@ export async function searchListings(filters: SearchFilters, options: { asOf?: D
 
   return {
     // Search results never carry showing details, whoever is asking.
-    rows: shown.map((row) => ({
+    rows: rows.map((row) => ({
       ...row,
       listing: withoutShowing(row.listing),
       marketTime: marketTime.get(row.listing.ListingKey) ?? noMarketTime,
     })),
-    truncated: rows.length > MAX_SEARCH_RESULTS,
+    total,
+    truncated: total > offset + rows.length,
     withoutLocation,
   };
+}
+
+/**
+ * Where everything a search finds is on the map, however much of the list has
+ * been read. Only the key and the place: thousands may be sent at once.
+ */
+export async function searchPins(filters: SearchFilters, options: SearchOptions = {}): Promise<{ key: string; latitude: number; longitude: number }[]> {
+  const { where } = await searched(filters, options);
+  const rows = await db
+    .select({ key: property.ListingKey, latitude: property.Latitude, longitude: property.Longitude })
+    .from(property)
+    .where(and(where, areaCondition(filters), isNotNull(property.Latitude)))
+    .orderBy(asc(property.ListingId));
+  return rows as { key: string; latitude: number; longitude: number }[];
+}
+
+/** How many listings left exactly one question blank, and which: the count for each question, most first. */
+export async function countUnanswered(
+  filters: SearchFilters,
+  definitions: readonly FieldDefinition[],
+  options: { asOf?: Date } = {},
+): Promise<{ total: number; questions: { label: string; listings: number }[] }> {
+  const { where, missing } = await searched(filters, { ...options, unanswered: definitions });
+  const label = missing.as("label");
+  const found = db.select({ label }).from(property).where(and(where, areaCondition(filters))).as("found");
+  const rows = await db.select({ label: found.label, listings: count() }).from(found).groupBy(found.label).orderBy(desc(count()), asc(found.label));
+  return { total: rows.reduce((n, r) => n + r.listings, 0), questions: rows.map((r) => ({ label: r.label!, listings: r.listings })) };
 }
 
 /**

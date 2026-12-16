@@ -112,6 +112,27 @@ describe("search criteria", () => {
     expect(criteriaFromStored({ statuses: [], closedFrom: "2028-02-29" })).toMatchObject({ criteria: { closedFrom: "2028-02-29" }, ignored: [] });
   });
 
+  it("carries the one box, the newer ranges and a moving period through an address, storage and words", () => {
+    const asked = { s: "1", q: " 12 oak, Port Alder ", minBeds: "2", maxBeds: "4", maxBaths: "3", minLivingArea: "1,500", minLotSizeAcres: "0.25", maxLotSizeAcres: "2", minYearBuilt: "1990", closedWithin: "90d" };
+    const criteria = criteriaFromParams(asked);
+    expect(criteria).toMatchObject({ text: "12 oak, Port Alder", minBeds: 2, maxBeds: 4, maxBaths: 3, minLivingArea: 1500, minLotSizeAcres: 0.25, maxLotSizeAcres: 2, minYearBuilt: 1990, closedWithin: "90d" });
+    expect(criteriaFromParams(Object.fromEntries(criteriaToParams(criteria)))).toEqual(criteria);
+    const stored = JSON.parse(JSON.stringify(criteria));
+    // The period is kept, and not the dates it comes to today.
+    expect(stored).toMatchObject({ closedWithin: "90d" });
+    expect(stored).not.toHaveProperty("closedFrom");
+    expect(criteriaFromStored(stored)).toEqual({ criteria, ignored: [] });
+    expect(describeCriteria(criteria)).toBe(
+      'Every status · "12 oak, Port Alder" · 2 to 4 beds · up to 3 baths · living area: 1,500 or more sq ft · lot size: 0.25 to 2 acres · built 1990 or later · closed in the last 90 days',
+    );
+  });
+
+  it("asks nothing for a box with no word in it or a period it does not know, and says so for a stored one", () => {
+    for (const closedWithin of ["7d", "", ...INHERITED]) expect(criteriaFromParams({ s: "1", closedWithin }).closedWithin, closedWithin).toBeUndefined();
+    expect(criteriaFromParams({ s: "1", q: " ,# " }).text).toBeUndefined();
+    expect(criteriaFromStored({ statuses: [], text: "##", closedWithin: "constructor" }).ignored.sort()).toEqual(["address, city, ZIP code or listing number", "how recently closed"]);
+  });
+
   it("drops nothing from criteria that are all still valid", () => {
     const stored = { city: "Port Alder", statuses: ["Closed"], sort: "dom_low", mine: true, minBeds: 3 };
     expect(criteriaFromStored(stored)).toEqual({ criteria: { ...DEFAULT_CRITERIA, ...stored }, ignored: [] });

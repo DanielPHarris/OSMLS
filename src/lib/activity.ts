@@ -4,7 +4,7 @@ import { historyTransactional, member, office, property, savedSearch, type Histo
 import { canUseSavedSearch } from "./access";
 import { listFieldDefinitions } from "./field-definitions";
 import { retiredIn } from "./listing-fields";
-import { ListingError, areaCondition, fieldConditions } from "./listings";
+import { ListingError, MLS_TODAY, areaCondition, fieldConditions } from "./listings";
 import { MAX_ACTIVITY_EVENTS_PER_LISTING, MAX_ACTIVITY_LISTINGS } from "./rules/local";
 import { criteriaFromStored, criteriaToFilters } from "./search-criteria";
 
@@ -134,10 +134,10 @@ export async function listingsWithActivity(tx: Tx, viewer: Member, row: SavedSea
   );
   // A condition that is unknown (a listing with no pin, in an area search) is not a match.
   const whole = (conditions: ReturnType<typeof and>) => sql<boolean>`coalesce((${conditions ?? sql`true`}), false)`;
-  const matchesNow = whole(and(fieldConditions(filters), areaCondition(filters)));
+  const matchesNow = whole(and(fieldConditions(filters, MLS_TODAY), areaCondition(filters)));
   const matchedThen = whole(
     and(
-      fieldConditions(filters, {
+      fieldConditions(filters, MLS_TODAY, {
         status: sql`coalesce(${changed.statusThen}, ${property.StandardStatus})`,
         listPrice: sql`coalesce(${changed.priceThen}::numeric, ${property.ListPrice})`,
       }),
