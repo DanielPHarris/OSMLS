@@ -11,6 +11,7 @@ import { createListing, localDate, updateListing, type Actor } from "../src/lib/
 import { latestSettings } from "../src/lib/market-time";
 import type { ListingInput } from "../src/lib/listing-input";
 import { CAPABILITIES } from "../src/lib/lookups";
+import { daysAgo } from "./days-ago";
 
 const password = process.env.DEMO_PASSWORD;
 if (!password) throw new Error("DEMO_PASSWORD is not set. Copy .env.example to .env.");
@@ -101,8 +102,8 @@ const remarks = [
 ];
 // Demo listings need a past: sales to research, days on market to count. The
 // seed gives each change a time, which only the seed and tests are able to do.
-const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
 const { timeZone } = await latestSettings();
+const ago = (days: number) => daysAgo(days, timeZone);
 const dateAgo = (days: number) => localDate(ago(days), timeZone);
 
 type Change = { daysAgo: number; set: Partial<ListingInput> };

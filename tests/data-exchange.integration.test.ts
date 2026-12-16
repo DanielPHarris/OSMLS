@@ -14,9 +14,10 @@ import { dataConsumer, dataRequest, member, property, type Member } from "../src
 import { createDataConsumer, listDataConsumers, metadataDocument, revokeDataConsumer } from "../src/lib/data-exchange";
 import { addDocument } from "../src/lib/documents";
 import { addPhoto, createListing, removePhoto, updateListing } from "../src/lib/listings";
-import { getMarketTime } from "../src/lib/market-time";
+import { getMarketTime, latestSettings } from "../src/lib/market-time";
 import { createMember, updateMember } from "../src/lib/members";
 import { MAX_REQUESTS_PER_MINUTE, SERVED_RESOURCES, feedView, servedResource } from "../src/lib/rules/data-exchange";
+import { daysAgo } from "../scripts/days-ago";
 import { overlapping } from "./overlap";
 
 const run = Date.now();
@@ -348,7 +349,8 @@ describe("reading listings with what belongs to them", () => {
   it("filters, sorts, counts and pages on the days-on-market figures, using the one calculation", async () => {
     const { token } = await createDataConsumer(admin, { feed: "full", name: `Proof ${run} figures` });
     const city = `Figures${run}`;
-    const days = (n: number) => new Date(Date.now() - n * 86_400_000);
+    const { timeZone } = await latestSettings();
+    const days = (n: number) => daysAgo(n, timeZone);
     const fields = (number: number, status = "Active") => ({
       StandardStatus: status, PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
       StreetNumber: String(number), StreetName: "Figures Rd", City: city, StateOrProvince: "WA", PostalCode: "98989", BedroomsTotal: "3", BathroomsTotalInteger: "2",

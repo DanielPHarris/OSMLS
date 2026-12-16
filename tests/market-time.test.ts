@@ -3,6 +3,7 @@ import { localDate } from "../src/lib/listings";
 import * as rules from "../src/lib/market-time";
 import { daysBetween, normalizeParcel } from "../src/lib/market-time";
 import { median } from "../src/lib/market-research";
+import { daysAgo } from "../scripts/days-ago";
 import { STARTING_MARKET_TIME_SETTINGS, type MarketTimeSettings } from "../src/lib/rules/market-time";
 
 // The rules take the settings to apply and have none of their own. These tests
@@ -128,5 +129,22 @@ describe("dates and figures", () => {
     expect(median([1, 2, 900])).toBe(2);
     expect(median([1, 2, 3, 900])).toBe(2.5);
     expect(median([])).toBeNull();
+  });
+});
+
+describe("daysAgo, for sample data and tests", () => {
+  it("is always that many dates back, whatever the hour and whichever side of a clock change", () => {
+    // 11:05 p.m. on 15 December, when taking off 24 hours a day gave 59 days for 60.
+    const late = new Date("2026-12-16T07:05:00Z");
+    expect(localDate(daysAgo(100, "America/Los_Angeles", late), "America/Los_Angeles")).toBe("2026-09-06");
+    for (const zone of ["America/Los_Angeles", "America/New_York", "America/Phoenix"])
+      for (const day of ["2026-03-07", "2026-03-08", "2026-07-01", "2026-11-01", "2026-12-15"])
+        for (let hour = 0; hour < 24; hour++) {
+          const now = new Date(Date.parse(`${day}T00:30:00Z`) + hour * 3_600_000);
+          for (const n of [0, 1, 10, 40, 100, 200, 365]) {
+            const then = localDate(daysAgo(n, zone, now), zone);
+            expect(daysBetween(then, localDate(now, zone)), `${n} days before ${now.toISOString()} in ${zone}`).toBe(n);
+          }
+        }
   });
 });
