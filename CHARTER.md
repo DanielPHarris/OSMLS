@@ -7,8 +7,15 @@ covers, and what has and has not been done. "Maintainer" means Daniel P. Harris.
 
 ## Status
 
-**Version 0.1 is an early release that runs on synthetic data. It is not
-production-ready.**
+**OSMLS is an early release that runs on synthetic data. It is not
+production-ready.** No real MLS uses it, it has had no security review, and it is not
+RESO certified.
+
+Everything on the roadmap (section 10) up to phase 7 is delivered. What follows is a
+record in the order things were built, and each entry was true when it was written. The
+first five are about version 0.1 as it was released on 2026-11-18. Since then OSMLS has
+gained a Web API endpoint and runs of RESO's certification tool, phone layouts for the
+search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
 
 - Implemented: every item in the version 0.1 scope (section 5).
 - Tested: 26 automated tests of rules, validation, and database behaviour, and one
@@ -22,9 +29,9 @@ production-ready.**
   is synthetic; dependencies are under permissive licenses (one LGPL image library
   is pulled in by Next.js and is not redistributed here); two known advisories
   affect development tools only, not the running application.
-- Not tested: other machines or operating systems, browsers other than Chromium,
+- Not tested at that release: other machines or operating systems, browsers other than Chromium,
   phone-sized screens, and RESO's certification tests (there is no Web API endpoint
-  to test). There has been no security review.
+  to test).
 - Map search (roadmap item 1) is implemented on top of 0.1: pinning a listing,
   results on a map, and searching the visible map area. Tested by 45 automated
   tests and 3 browser tests, which use a blank local map style. The default map
@@ -135,10 +142,16 @@ production-ready.**
   description alone. Homes can record stories, garage spaces, bathrooms by type and
   association fees, and land is no longer asked for bedrooms and bathrooms. These
   fields are for signed-in members only, and there is no screen for managing them.
+- Search usability (roadmap item 7) is implemented and tested. One box and a list of
+  filters replace the old form, so any searchable field an installation adds is offered
+  without programming. Every match is counted, listed and, where it has a location,
+  on the map. Listings that left one question blank are shown apart from matches.
+  Reports and exports still read only a search's first 100 matches.
 - Deployed: as a demonstration only. Since 2026-11-29 the maintainer runs a
   hosted demonstration on Railway with synthetic listings and photos. It has
   been checked for authenticated feed access and for keeping its data across a
-  restart. It has not been validated for production MLS use, has no backups
+  restart. It still runs the version from before roadmap items 6 and 7. It has not been
+  validated for production MLS use, has no backups
   arranged, and no real MLS uses it.
 
 ## 1. Purpose

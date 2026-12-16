@@ -55,6 +55,10 @@ few fields.
 
 ## Different property types
 
+**Settled by phase 6:** each described field says which property types it is asked of,
+land is not asked for bedrooms or bathrooms, and an unanswered question stays different
+from "no". What follows is the problem as it was.
+
 The entry form and its rules are the same for all nine property types. Bedrooms and
 bathrooms are required whole numbers, even for land, and there is no way to record "does
 not apply" or "not known". Each field should say which property

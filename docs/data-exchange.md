@@ -207,15 +207,15 @@ a header row, then one row for each listing, and nothing else.
   documents, history, flags, keys, and photo addresses. That is stricter than a
   printed agent copy, which gives showing details to members allowed to see them: a
   file travels further than a page.
-- **Which listings.** A search reads at most 100 listings, in its order, and says
-  whether there were more; it does not count them, and neither does the export. The
-  file is made from those listings and no others. For a client export, listings in
+- **Which listings.** An export is made from the first 100 listings of a search, in its
+  order, and no others. The search page counts every match and lists them all; the
+  export says whether there were more than it read, without saying how many. For a client export, listings in
   other statuses are then left out, so it can hold fewer than 100 while more
   eligible listings lie beyond the first 100.
 - **What is disclosed.** Before the download, the export page states how many
   listings the file holds, how many were left out of a client export for their
   status, and, when the search was cut off, that the rest were not considered and
-  that their number is not known. The file's name gives its kind, the number of
+  how many there were is not given. The file's name gives its kind, the number of
   listings, and the date.
 - **Who.** Any active member. Each download is recorded with who, when, which kind,
   the search, and those figures. Looking at the export page records nothing.

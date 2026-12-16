@@ -39,6 +39,17 @@ Follow "Develop" in the [README](README.md).
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass. GitHub runs them, the browser
   tests, and a production build on every pull request.
 
+## When a roadmap phase is finished
+
+Before the next one starts, check what people read against what was built, and correct
+what is out of date. Most of it will need no change.
+
+- The README, and the guides the phase touches
+- The charter's status and roadmap, and the status of related proposals
+- Screenshots. They show the application as it is, with the best demonstration data there
+  is, and say that its homes are fictional
+- The project's home page, and what is said about the hosted demonstration
+
 ## Honesty in documentation
 
 Describe what works, what was tested, and what was not. Do not describe OSMLS as

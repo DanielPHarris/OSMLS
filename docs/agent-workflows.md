@@ -51,7 +51,7 @@ MLS operators can [add more](administration.md#listing-fields).
 
 **A listing's change history, including a staff correction**
 
-![Change history showing who changed each field, old and new values, and a staff correction with its reason](screenshots/history.png)
+![Change history of a fictional listing: a staff correction with its reason, a price change, and answers given for the first time, each with who and when](screenshots/history.png)
 
 ## Search
 
@@ -70,14 +70,18 @@ MLS operators can [add more](administration.md#listing-fields).
   included, or dates you type. Choosing one turns the search to closed listings; taking it
   away puts your statuses back.
 - **List, map or both.** The page remembers which you like, and keeps a phone's choice
-  apart from a computer's.
+  apart from a computer's. A phone shows one view at a time, with the filters in use under
+  the search box and the rest behind **Filters**.
 - **The total is always of everything found.** The list has 100 to a page, and
   every match is on one of them. Add ticked listings to a collection before turning the page or
   opening one; the page asks first if you have not.
 
 ### On the map
 
-![Search page with a map of listing pins, one opened to show its address, price, and status](screenshots/map-search.png)
+![Search page with seven fictional Las Vegas listings beside a map of their pins, one opened to show its address, price, and status](screenshots/map-search.png)
+
+*Fictional homes with AI-generated photos and illustrative map locations, from the optional
+[Las Vegas demo](../scripts/las-vegas-demo/README.md).*
 
 - **Pin a listing.** On the listing form, click the map to place a pin or drag it to
   move it. Latitude and longitude fields show the same position and can be typed
@@ -325,9 +329,9 @@ not generate or store PDFs.
   rules and not a statement of any MLS's policy.
 - A report holds up to 50 listings, and a single listing up to 6 photos (set in
   [src/lib/rules/local.ts](../src/lib/rules/local.ts)). Status is applied before the
-  limit. A report says, at the top and the bottom, what it left out and why, and
-  gives a total only when one was counted: a search reads at most 100 matches, so a
-  report of a larger search says it is incomplete instead of claiming a total.
+  limit. A report says, at the top and the bottom, what it left out and why. A report
+  of a search is made from its first 100 matches. If there were more, it says it is
+  incomplete and gives no total; the search page has the total.
 - Collections print in the order listings were added; searches in the search's
   chosen order. A report of someone else's collection is "not found".
 
