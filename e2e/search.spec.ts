@@ -141,6 +141,47 @@ test("the map never shows an earlier search's pins, while a new search's are on 
   await expect(map).toHaveAttribute("data-pins", "18");
   await expect(marks).not.toHaveCount(0);
   await expect(page.getByText("could not be put on the map")).toHaveCount(0);
+
+  // Going back to a search that worked earlier asks again. What it was sent before is not shown in the meantime, nor if asking fails.
+  await page.route("**/search/pins?*", (route) => route.abort());
+  const alert = page.getByRole("alert").filter({ hasText: "could not be put on the map" });
+  for (const [most, matches] of [["400050", 50], ["400020", 20]] as const) {
+    await setRange(page, "Price", { most });
+    await expect(count(page)).toHaveText(`${matches} matching listings`);
+    await expect(alert).toBeVisible();
+    await expect(marks).toHaveCount(0);
+  }
+});
+
+test("asks before ticked listings are lost by turning the page or opening one", async ({ page }) => {
+  await signIn(page);
+  await typeInBox(page, STREET);
+  const asked: string[] = [];
+  let answer = false;
+  page.on("dialog", (dialog) => {
+    asked.push(dialog.message());
+    return answer ? dialog.accept() : dialog.dismiss();
+  });
+  const ticks = page.getByLabel(/^Tick/);
+  const next = page.getByRole("link", { name: "Next", exact: true });
+  const pages = page.getByTestId("page-of-results");
+  await ticks.nth(0).check();
+  await ticks.nth(1).check();
+  await next.click();
+  await results(page).nth(2).getByRole("link").click();
+  expect(asked).toEqual(Array(2).fill("You have ticked 2 listings that are not in a collection yet. Leave this page and lose the ticks?"));
+  await expect(pages).toHaveText(`1 to 100 of ${TOTAL}`);
+  await expect(ticks.nth(0)).toBeChecked();
+  await expect(ticks.nth(1)).toBeChecked();
+
+  answer = true;
+  await next.click();
+  await expect(pages).toHaveText(`101 to ${TOTAL} of ${TOTAL}`);
+  expect(asked).toHaveLength(3);
+  // With nothing ticked there is nothing to ask.
+  await page.getByRole("link", { name: "Previous" }).click();
+  await expect(pages).toHaveText(`1 to 100 of ${TOTAL}`);
+  expect(asked).toHaveLength(3);
 });
 
 test("listings that left a question blank are apart from the matches", async ({ page }) => {

@@ -72,7 +72,8 @@ MLS operators can [add more](administration.md#listing-fields).
 - **List, map or both.** The page remembers which you like, and keeps a phone's choice
   apart from a computer's.
 - **The total is always of everything found.** The list has 100 to a page, and
-  every match is on one of them. Add ticked listings to a collection before turning the page.
+  every match is on one of them. Add ticked listings to a collection before turning the page or
+  opening one; the page asks first if you have not.
 
 ### On the map
 

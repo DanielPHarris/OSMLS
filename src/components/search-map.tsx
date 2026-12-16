@@ -164,20 +164,24 @@ function OpenMap({ config, query, keep, activeBounds }: Props) {
   const router = useRouter();
   const { container, status, map, lib } = useMap(config, config.defaultView, { scrollPast: true, maxZoom: GROUPED_TO + 0.9 });
   const [found, setFound] = useState<{ query: string; pins: Pin[] } | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const stop = new AbortController();
     fetch(`/search/pins?${query}`, { signal: stop.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
-        setFailed(null);
         setFound({ query, pins: (await r.json()) as Pin[] });
       })
       .catch(() => {
-        if (!stop.signal.aborted) setFailed(query);
+        if (!stop.signal.aborted) setFailed(true);
       });
-    return () => stop.abort();
+    // Nothing is kept for later: coming back to this search asks again, and shows only what that answer says.
+    return () => {
+      stop.abort();
+      setFound(null);
+      setFailed(false);
+    };
   }, [query]);
 
   // Pins are only ever those of the search on the page. Until its own arrive, or if
@@ -236,8 +240,8 @@ function OpenMap({ config, query, keep, activeBounds }: Props) {
             Clear area
           </Link>
         )}
-        {!current && failed !== query && <p className="text-sm text-muted">Placing the listings…</p>}
-        {failed === query && !current && (
+        {!current && !failed && <p className="text-sm text-muted">Placing the listings…</p>}
+        {failed && (
           <p role="alert" className="text-sm text-red-700">
             The listings could not be put on the map. Reload the page to try again.
           </p>

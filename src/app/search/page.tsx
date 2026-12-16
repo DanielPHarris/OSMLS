@@ -5,6 +5,7 @@ import { ReportLinks } from "@/components/report-view";
 import { SearchControls } from "@/components/search-controls";
 import { SearchMap } from "@/components/search-map";
 import { StatusBadge } from "@/components/status-badge";
+import { TickGuard } from "@/components/tick-guard";
 import { listFieldDefinitions } from "@/lib/field-definitions";
 import { formatDate, formatMoney } from "@/lib/format";
 import { answerAsText, answersOf, displayAnswer, retiredIn } from "@/lib/listing-fields";
@@ -127,7 +128,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   };
 
   const list = (
-    <section aria-label="Results" className="results">
+    <TickGuard>
       {rows.length === 0 ? (
         <div className="card py-10 text-center">
           <p className="font-semibold">No listings match</p>
@@ -228,7 +229,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           </ActionForm>
         </>
       )}
-    </section>
+    </TickGuard>
   );
 
   return (
