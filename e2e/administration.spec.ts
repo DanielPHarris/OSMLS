@@ -92,7 +92,11 @@ test("staff add a member, who sets a password and signs in; suspending them ends
   await form.getByLabel("New password", { exact: true }).fill(chosenPassword);
   await form.getByLabel("New password again").fill(chosenPassword);
   await form.getByRole("button", { name: "Set password" }).click();
-  await expect(form.getByRole("status")).toHaveText("Password set. You can now sign in.");
+  // It says so plainly, and leaves nothing on the page that looks still to be done.
+  await expect(form.getByRole("heading")).toHaveText("Your password is set");
+  await expect(form.getByRole("textbox")).toHaveCount(0);
+  await expect(form.locator("input")).toHaveCount(0);
+  await expect(form.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   // The password is stored hashed, and the link is spent.
   const [{ password: hash }] = (await passwords()).rows;
   expect(hash).toBeTruthy();
