@@ -39,6 +39,14 @@ Follow "Develop" in the [README](README.md).
 - `pnpm lint`, `pnpm typecheck`, and `pnpm test` pass. GitHub runs them, the browser
   tests, and a production build on every pull request.
 
+### Saying what happened
+
+Every screen says what happened in the same way, with the pieces in
+[src/components/messages.tsx](src/components/messages.tsx), which lists when to use
+which. After anything a person does, they should know what happened and what to do next.
+A form that is refused keeps what was typed, passwords excepted: use `ActionForm` or
+`useKeptForm`. `tests/messages.test.ts` refuses a message styled by hand.
+
 ## When a roadmap phase is finished
 
 Before the next one starts, check what people read against what was built, and correct

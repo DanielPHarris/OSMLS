@@ -1,4 +1,5 @@
 import { revokeShareAction, shareAction } from "@/app/share-actions";
+import { SaysWhatWent } from "@/components/messages";
 import { formatDateTime } from "@/lib/format";
 import { mailEnabled } from "@/lib/mail";
 import { DEFAULT_SHARE_EXPIRY_DAYS, MAX_SHARE_NOTE_LENGTH, SHARE_EXPIRY_DAYS } from "@/lib/rules/local";
@@ -51,25 +52,27 @@ export async function ShareSection({
           emailEnabled={mailEnabled()}
         />
       )}
-      {shares.length > 0 && (
-        <ul className="divide-y divide-line" data-testid="share-list">
-          {shares.map((s) => (
-            <li key={s.ShareKey} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
-              <span>
-                {s.OsmlsRecipientEmail
-                  ? `Emailed to ${s.OsmlsRecipientEmail}`
-                  : s.OsmlsSentTimestamp
-                    ? "Emailed; the recipient asked for no more email, so the address is not kept"
-                    : "Link, not emailed"}{" "}
-                · made {formatDateTime(s.OriginalEntryTimestamp)} · works until {formatDateTime(s.ExpirationTimestamp)}
-              </span>
-              <ActionForm action={revokeShareAction.bind(null, s.ShareKey)} className="flex items-center gap-3">
-                <button className="btn-secondary !px-3 !py-1">Revoke</button>
-              </ActionForm>
-            </li>
-          ))}
-        </ul>
-      )}
+      <SaysWhatWent>
+        {shares.length > 0 && (
+          <ul className="divide-y divide-line" data-testid="share-list">
+            {shares.map((s) => (
+              <li key={s.ShareKey} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
+                <span>
+                  {s.OsmlsRecipientEmail
+                    ? `Emailed to ${s.OsmlsRecipientEmail}`
+                    : s.OsmlsSentTimestamp
+                      ? "Emailed; the recipient asked for no more email, so the address is not kept"
+                      : "Link, not emailed"}{" "}
+                  · made {formatDateTime(s.OriginalEntryTimestamp)} · works until {formatDateTime(s.ExpirationTimestamp)}
+                </span>
+                <ActionForm action={revokeShareAction.bind(null, s.ShareKey)} goes className="flex flex-wrap items-center gap-3">
+                  <button className="btn-secondary !px-3 !py-1">Revoke</button>
+                </ActionForm>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SaysWhatWent>
     </section>
   );
 }

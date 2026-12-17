@@ -22,7 +22,7 @@ export default async function StopEmailPage({ params }: { params: Promise<{ toke
         This stops all email from this system to the address this link was sent to, and deletes that address from our
         records. Links you were already sent keep working until they expire or are withdrawn.
       </p>
-      <ActionForm action={stopEmailAction.bind(null, token)}>
+      <ActionForm action={stopEmailAction.bind(null, token)} once>
         <button className="btn">Stop email to my address</button>
       </ActionForm>
     </div>

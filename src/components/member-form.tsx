@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import type { MemberFormState } from "@/app/admin-actions";
-import { Done, PasswordLinkToPassOn } from "@/components/done";
+import { Done, Outcome } from "@/components/messages";
+import { PasswordLinkToPassOn } from "@/components/password-link-button";
+import { useKeptForm } from "@/components/use-kept-form";
 
 type Option = { value: string; label: string };
 
@@ -21,10 +23,8 @@ export function MemberForm(props: Props) {
 }
 
 function OneMember({ action, offices, roles, onAgain }: Props & { onAgain: () => void }) {
-  const [state, formAction, pending] = useActionState<MemberFormState, FormData>(action, {});
+  const { state, form, pending } = useKeptForm<MemberFormState>(action);
   const error = (field: string) => state.errors?.[field] && <span className="error block">{state.errors[field]}</span>;
-  // After a refusal the form keeps what was typed.
-  const kept = (field: string) => state.values?.[field] ?? "";
   if (state.ok)
     return (
       <Done message={state.message!} again="Add another member" onAgain={onAgain}>
@@ -46,31 +46,31 @@ function OneMember({ action, offices, roles, onAgain }: Props & { onAgain: () =>
       </Done>
     );
   return (
-    <form action={formAction} className="space-y-3">
+    <form {...form} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="label">
           First name
-          <input name="firstName" required maxLength={80} defaultValue={kept("firstName")} className="field" />
+          <input name="firstName" required maxLength={80} className="field" />
           {error("firstName")}
         </label>
         <label className="label">
           Last name
-          <input name="lastName" required maxLength={80} defaultValue={kept("lastName")} className="field" />
+          <input name="lastName" required maxLength={80} className="field" />
           {error("lastName")}
         </label>
         <label className="label">
           Email
-          <input name="email" type="email" required maxLength={254} defaultValue={kept("email")} className="field" />
+          <input name="email" type="email" required maxLength={254} className="field" />
           {error("email")}
         </label>
         <label className="label">
           Member ID
-          <input name="memberId" required maxLength={40} defaultValue={kept("memberId")} className="field" />
+          <input name="memberId" required maxLength={40} className="field" />
           {error("memberId")}
         </label>
         <label className="label">
           Role
-          <select name="role" defaultValue={kept("role") || roles[0]} className="field">
+          <select name="role" defaultValue={roles[0]} className="field">
             {roles.includes("agent") && <option value="agent">Agent</option>}
             {roles.includes("staff") && <option value="staff">MLS staff</option>}
           </select>
@@ -78,7 +78,7 @@ function OneMember({ action, offices, roles, onAgain }: Props & { onAgain: () =>
         </label>
         <label className="label">
           Office (agents only)
-          <select name="officeKey" defaultValue={kept("officeKey")} className="field">
+          <select name="officeKey" defaultValue="" className="field">
             <option value="">None</option>
             {offices.map((o) => (
               <option key={o.value} value={o.value}>
@@ -90,17 +90,13 @@ function OneMember({ action, offices, roles, onAgain }: Props & { onAgain: () =>
         </label>
         <label className="label">
           Phone (optional)
-          <input name="phone" maxLength={40} defaultValue={kept("phone")} className="field" />
+          <input name="phone" maxLength={40} className="field" />
         </label>
       </div>
       <button className="btn" disabled={pending}>
         Add member
       </button>
-      {state.message && (
-        <p role="alert" className="error">
-          {state.message}
-        </p>
-      )}
+      <Outcome state={state} shown={Object.keys(state.errors ?? {})} />
     </form>
   );
 }

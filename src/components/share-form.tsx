@@ -1,31 +1,44 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState } from "react";
 import type { ShareFormState } from "@/app/share-actions";
+import { Done, Outcome, ShownOnce } from "@/components/messages";
+import { useKeptForm } from "@/components/use-kept-form";
 
-/** Makes a link for a client and shows it the one time it can be shown. */
-export function ShareForm({
-  action,
-  expiryDays,
-  defaultDays,
-  maxNoteLength,
-  emailEnabled,
-}: {
+type Props = {
   action: (previous: ShareFormState, formData: FormData) => Promise<ShareFormState>;
   expiryDays: readonly number[];
   defaultDays: number;
   maxNoteLength: number;
   emailEnabled: boolean;
-}) {
-  const [state, formAction] = useActionState<ShareFormState, FormData>(action, {});
-  const detail = Object.values(state.errors ?? {})[0];
+};
+
+/** Makes a link for a client and shows it the one time it can be shown. */
+export function ShareForm(props: Props) {
+  const [round, setRound] = useState(0);
+  return <OneLink key={round} {...props} onAgain={() => setRound(round + 1)} />;
+}
+
+function OneLink({ action, expiryDays, defaultDays, maxNoteLength, emailEnabled, onAgain }: Props & { onAgain: () => void }) {
+  const { state, form, pending } = useKeptForm<ShareFormState>(action);
+  if (state.ok)
+    return (
+      <Done message={state.message!} again="Make another link" onAgain={onAgain}>
+        {state.link && (
+          <ShownOnce title="The link for your client" value={state.link} copy="Copy link" testId="share-link">
+            It is shown only this once. If it is lost, revoke it below and make another.
+          </ShownOnce>
+        )}
+      </Done>
+    );
   return (
-    <form action={formAction} className="space-y-3">
+    <form {...form} className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
         {emailEnabled && (
           <label className="label">
             Client&rsquo;s email (optional)
             <input name="email" type="email" maxLength={254} className="field" />
+            {state.errors?.email && <span className="error block">{state.errors.email}</span>}
           </label>
         )}
         <label className="label">
@@ -47,18 +60,10 @@ export function ShareForm({
       ) : (
         <p className="text-sm text-muted">Email is not set up on this system. Make a link and send it yourself.</p>
       )}
-      <button className="btn-secondary">Make link</button>
-      {state.message && (
-        <p role={state.ok ? "status" : "alert"} className={state.ok ? "text-sm text-green-800" : "error"}>
-          {state.ok ? state.message : (detail ?? state.message)}
-        </p>
-      )}
-      {state.link && (
-        <label className="label block">
-          The link. Copy it now: it is not shown again.
-          <input readOnly value={state.link} className="field w-full font-mono text-xs" data-testid="share-link" onFocus={(e) => e.currentTarget.select()} />
-        </label>
-      )}
+      <button className="btn-secondary" disabled={pending}>
+        Make link
+      </button>
+      <Outcome state={state} shown={state.errors?.email ? ["email"] : []} />
     </form>
   );
 }

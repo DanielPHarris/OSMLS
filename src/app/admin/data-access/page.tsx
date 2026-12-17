@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { SaysWhatWent } from "@/components/messages";
 import { ActionForm } from "@/components/action-form";
 import { DataConsumerForm } from "@/components/data-consumer-form";
 import { listDataConsumers, serviceRoot } from "@/lib/data-exchange";
@@ -58,52 +59,54 @@ export default async function DataAccessPage() {
         <h2 id="consumers-heading" className="mb-3 text-base font-semibold">
           Data consumers
         </h2>
-        {consumers.length === 0 ? (
-          <p className="text-sm text-muted">There are none.</p>
-        ) : (
-          <table className="w-full border-collapse text-sm" data-testid="data-consumers">
-            <thead>
-              <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
-                <th className="py-2 pr-3">Name</th>
-                <th className="py-2 pr-3">Feed</th>
-                <th className="py-2 pr-3">Added</th>
-                <th className="py-2 pr-3">Expires</th>
-                <th className="py-2 pr-3">Requests</th>
-                <th className="py-2 pr-3">State</th>
-                <th className="py-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {consumers.map((c) => (
-                <tr key={c.consumerKey} className="border-b border-line align-top last:border-0">
-                  <td className="py-2 pr-3 font-medium">{c.name}</td>
-                  <td className="py-2 pr-3" data-testid="data-consumer-feed">
-                    {FEEDS[c.feed as keyof typeof FEEDS]?.label ?? c.feed}
-                  </td>
-                  <td className="py-2 pr-3 whitespace-nowrap">
-                    {formatDateTime(c.createdAt)}
-                    <span className="block text-xs text-muted">by {c.createdBy}</span>
-                  </td>
-                  <td className="py-2 pr-3 whitespace-nowrap">{c.expiresAt ? formatDateTime(c.expiresAt) : "Never"}</td>
-                  <td className="py-2 pr-3">
-                    {c.requests}
-                    {c.lastRequestAt && <span className="block text-xs text-muted">last {formatDateTime(new Date(c.lastRequestAt))}</span>}
-                  </td>
-                  <td className="py-2 pr-3" data-testid="data-consumer-state">
-                    {c.state}
-                  </td>
-                  <td className="py-2">
-                    {c.state !== "Revoked" && (
-                      <ActionForm action={revokeDataConsumerAction.bind(null, c.consumerKey)}>
-                        <button className="btn-secondary !px-3 !py-1">Revoke</button>
-                      </ActionForm>
-                    )}
-                  </td>
+        <SaysWhatWent>
+          {consumers.length === 0 ? (
+            <p className="text-sm text-muted">There are none.</p>
+          ) : (
+            <table className="w-full border-collapse text-sm" data-testid="data-consumers">
+              <thead>
+                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+                  <th className="py-2 pr-3">Name</th>
+                  <th className="py-2 pr-3">Feed</th>
+                  <th className="py-2 pr-3">Added</th>
+                  <th className="py-2 pr-3">Expires</th>
+                  <th className="py-2 pr-3">Requests</th>
+                  <th className="py-2 pr-3">State</th>
+                  <th className="py-2" />
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+              </thead>
+              <tbody>
+                {consumers.map((c) => (
+                  <tr key={c.consumerKey} className="border-b border-line align-top last:border-0">
+                    <td className="py-2 pr-3 font-medium">{c.name}</td>
+                    <td className="py-2 pr-3" data-testid="data-consumer-feed">
+                      {FEEDS[c.feed as keyof typeof FEEDS]?.label ?? c.feed}
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap">
+                      {formatDateTime(c.createdAt)}
+                      <span className="block text-xs text-muted">by {c.createdBy}</span>
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap">{c.expiresAt ? formatDateTime(c.expiresAt) : "Never"}</td>
+                    <td className="py-2 pr-3">
+                      {c.requests}
+                      {c.lastRequestAt && <span className="block text-xs text-muted">last {formatDateTime(new Date(c.lastRequestAt))}</span>}
+                    </td>
+                    <td className="py-2 pr-3" data-testid="data-consumer-state">
+                      {c.state}
+                    </td>
+                    <td className="py-2">
+                      {c.state !== "Revoked" && (
+                        <ActionForm action={revokeDataConsumerAction.bind(null, c.consumerKey)} goes>
+                          <button className="btn-secondary !px-3 !py-1">Revoke</button>
+                        </ActionForm>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </SaysWhatWent>
       </section>
     </div>
   );

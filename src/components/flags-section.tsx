@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/action-form";
+import { FieldError, SaysWhatWent } from "@/components/messages";
 import { closeFlagAction, raiseFlagAction, setRelistingLinkAction } from "@/app/compliance-actions";
 import type { FlagDetail, FlagSummary, RelistingLinkView } from "@/lib/compliance";
 import { formatDateTime } from "@/lib/format";
@@ -28,58 +29,62 @@ export function FlagsSection({
       <h2 id="flags-heading" className="text-base font-semibold">
         Flags
       </h2>
-      {shown.length === 0 ? (
-        <p className="text-sm text-muted">
-          {staffFlags || listingSide ? "No flags have been raised on this listing." : "You have raised no flags on this listing."}
-        </p>
-      ) : (
-        <ul className="divide-y divide-line text-sm">
-          {shown.map((f) => (
-            <li key={f.flagKey} className="space-y-1 py-3" data-testid="flag">
-              <p className="font-medium">
-                {f.category} · <span data-testid="flag-state">{f.state}</span>
-              </p>
-              <p className="whitespace-pre-wrap">{f.description}</p>
-              <p className="text-xs text-muted">
-                Raised {formatDateTime(f.raisedAt)}
-                {f.raisedBy
-                  ? ` by ${f.raisedBy.name} (${f.raisedBy.memberId}${f.raisedBy.officeName ? `, ${f.raisedBy.officeName}` : ""})`
-                  : f.mine
-                    ? " by you"
-                    : ""}
-              </p>
-              {f.state !== "Open" && (
-                <p data-testid="flag-closing-note">
-                  {f.state} {f.closedAt ? formatDateTime(f.closedAt) : ""}
-                  {f.closedBy ? ` by ${f.closedBy}` : ""}: {f.closingNote}
+      <SaysWhatWent>
+        {shown.length === 0 ? (
+          <p className="text-sm text-muted">
+            {staffFlags || listingSide ? "No flags have been raised on this listing." : "You have raised no flags on this listing."}
+          </p>
+        ) : (
+          <ul className="divide-y divide-line text-sm">
+            {shown.map((f) => (
+              <li key={f.flagKey} className="space-y-1 py-3" data-testid="flag">
+                <p className="font-medium">
+                  {f.category} · <span data-testid="flag-state">{f.state}</span>
                 </p>
-              )}
-              {staffFlags && f.state === "Open" && (
-                <ActionForm action={closeFlagAction.bind(null, f.flagKey)} className="mt-2 space-y-2">
-                  <label className="label block">
-                    Closing note
-                    <textarea name="note" required maxLength={MAX_FLAG_TEXT_LENGTH} rows={2} className="field w-full" />
-                    <span className="text-xs font-normal text-muted">
-                      The member who raised the flag and the listing agent&rsquo;s office will read this.
-                    </span>
-                  </label>
-                  <div className="flex gap-2">
-                    <button name="state" value="Resolved" className="btn">
-                      Resolve
-                    </button>
-                    <button name="state" value="Dismissed" className="btn-secondary">
-                      Dismiss
-                    </button>
-                  </div>
-                </ActionForm>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                <p className="whitespace-pre-wrap">{f.description}</p>
+                <p className="text-xs text-muted">
+                  Raised {formatDateTime(f.raisedAt)}
+                  {f.raisedBy
+                    ? ` by ${f.raisedBy.name} (${f.raisedBy.memberId}${f.raisedBy.officeName ? `, ${f.raisedBy.officeName}` : ""})`
+                    : f.mine
+                      ? " by you"
+                      : ""}
+                </p>
+                {f.state !== "Open" && (
+                  <p data-testid="flag-closing-note">
+                    {f.state} {f.closedAt ? formatDateTime(f.closedAt) : ""}
+                    {f.closedBy ? ` by ${f.closedBy}` : ""}: {f.closingNote}
+                  </p>
+                )}
+                {staffFlags && f.state === "Open" && (
+                  <ActionForm action={closeFlagAction.bind(null, f.flagKey)} goes className="mt-2 space-y-2">
+                    <label className="label block">
+                      Closing note
+                      <textarea name="note" required maxLength={MAX_FLAG_TEXT_LENGTH} rows={2} className="field w-full" />
+                      <span className="text-xs font-normal text-muted">
+                        The member who raised the flag and the listing agent&rsquo;s office will read this.
+                      </span>
+                      <FieldError name="note" />
+                    </label>
+                    <div className="flex gap-2">
+                      <button name="state" value="Resolved" className="btn">
+                        Resolve
+                      </button>
+                      <button name="state" value="Dismissed" className="btn-secondary">
+                        Dismiss
+                      </button>
+                    </div>
+                  </ActionForm>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </SaysWhatWent>
       <details>
         <summary className="cursor-pointer text-sm font-medium text-brand">Flag a problem with this listing</summary>
-        <ActionForm action={raiseFlagAction.bind(null, listingKey)} className="mt-3 space-y-3">
+        <div className="mt-3">
+        <ActionForm action={raiseFlagAction.bind(null, listingKey)} again="Flag something else" className="space-y-3">
           <label className="label">
             What is it about?
             <select name="category" required defaultValue="" className="field">
@@ -92,6 +97,7 @@ export function FlagsSection({
                 </option>
               ))}
             </select>
+            <FieldError name="category" />
           </label>
           <label className="label block">
             Describe the problem
@@ -101,9 +107,11 @@ export function FlagsSection({
               who raised it, so leave out anything that identifies you if you do not want them to know. A flag changes
               nothing about the listing by itself.
             </span>
+            <FieldError name="description" />
           </label>
           <button className="btn">Raise flag</button>
         </ActionForm>
+        </div>
       </details>
     </section>
   );
@@ -144,10 +152,12 @@ export function RelistingLinkSection({ listingKey, link }: { listingKey: string;
         <label className="label">
           Listing number of the earlier listing
           <input name="listingId" maxLength={20} defaultValue={link.listingId ?? ""} className="field" />
+          <FieldError name="listingId" />
         </label>
         <label className="label block">
           Reason
           <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
+          <FieldError name="reason" />
         </label>
         <button className="btn">Save earlier listing</button>
       </ActionForm>

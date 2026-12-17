@@ -109,6 +109,9 @@ export async function getSettingsHistory(actor: Member | null): Promise<Settings
   });
 }
 
+/** Refused because the settings were changed meanwhile, so what was typed was typed over old ones. */
+export class SettingsMovedOn extends ListingError {}
+
 /**
  * Saves a new version of the settings, with a reason. `basedOn` is the version
  * the person was looking at: if another has been saved since, this one is
@@ -121,7 +124,7 @@ export async function saveMarketTimeSettings(actor: Member | null, raw: unknown,
   const result = input.safeParse(raw);
   if (!result.success) {
     const errors = Object.fromEntries(result.error.issues.map((i) => [String(i.path[0]), i.message]));
-    throw new ListingError("Check the settings marked below.", errors);
+    throw new ListingError("Check what is marked in red.", errors);
   }
   const next = result.data as MarketTimeSettings;
   const why = checkedReason(reason);
@@ -131,7 +134,7 @@ export async function saveMarketTimeSettings(actor: Member | null, raw: unknown,
     const [row] = await tx.select().from(marketTimeSettings).orderBy(desc(marketTimeSettings.Version)).limit(1);
     const current = toSettings(row);
     if (Number(basedOn) !== current.version) {
-      throw new ListingError("Someone else changed the settings while you were editing. The current values are shown; make your change again.");
+      throw new SettingsMovedOn("Someone else changed the settings while you were editing. The current values are shown; make your change again.");
     }
     if (SETTINGS.every((name) => settingText(current, name) === settingText(next, name))) return current;
     const [saved] = await tx

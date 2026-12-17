@@ -21,6 +21,8 @@ export type FormState = {
   message?: string;
   errors?: FieldErrors;
   values?: Record<string, string>;
+  /** Refused because what it was typed over has changed: the form goes back to what is there now. */
+  startOver?: boolean;
 };
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -127,7 +129,7 @@ export async function deletePhoto(mediaKey: string, _prev: FormState, formData: 
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { message: "Photo removed." };
+  return { ok: true, message: "Photo removed." };
 }
 
 // ---- Documents ----
@@ -154,7 +156,7 @@ export async function uploadDocument(listingKey: string, _prev: FormState, formD
     return failure(err, values);
   }
   revalidatePath("/", "layout");
-  return { message: "Document added." };
+  return { ok: true, message: `${values.name?.trim() || "The document"} was added.` };
 }
 
 export async function replaceDocumentFile(mediaKey: string, _prev: FormState, formData: FormData): Promise<FormState> {
@@ -166,7 +168,7 @@ export async function replaceDocumentFile(mediaKey: string, _prev: FormState, fo
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { message: "File replaced." };
+  return { ok: true, message: "File replaced." };
 }
 
 export async function saveDocumentDetails(mediaKey: string, _prev: FormState, formData: FormData): Promise<FormState> {
@@ -185,7 +187,7 @@ export async function saveDocumentDetails(mediaKey: string, _prev: FormState, fo
     return failure(err, values);
   }
   revalidatePath("/", "layout");
-  return { message: changed ? "Document updated." : "Nothing was changed." };
+  return { ok: true, message: changed ? "Document updated." : "Nothing was changed." };
 }
 
 export async function deleteDocument(mediaKey: string, _prev: FormState, formData: FormData): Promise<FormState> {
@@ -197,5 +199,5 @@ export async function deleteDocument(mediaKey: string, _prev: FormState, formDat
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { message: "Document deleted." };
+  return { ok: true, message: "Document deleted." };
 }

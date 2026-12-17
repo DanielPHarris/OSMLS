@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Message } from "@/components/messages";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { PHOTOS, labelOf, questionsFor, sectionsOf } from "@/lib/entry-form";
@@ -133,7 +134,8 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
           </Link>
         )}
         {conflicts.length > 0 && (
-          <div role="alert" className="mt-2 max-h-[40vh] space-y-3 overflow-auto rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+          <Message tone="attention" role="alert" className="mt-2 max-h-[40vh] overflow-auto">
+            <div className="space-y-3">
             {conflicts.map((name) => (
               <div key={name} data-testid={`conflict-${name}`}>
                 <p className="break-words">
@@ -149,7 +151,8 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
                 </div>
               </div>
             ))}
-          </div>
+            </div>
+          </Message>
         )}
         <div className="mt-2">
           <FindQuestion sections={sections} goTo={open.goTo} />
@@ -176,12 +179,12 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
               <>
                 {!values.PropertyType && <p className="text-sm text-muted">Choose a property type to see the other questions asked about it.</p>}
                 {state.setAside.length > 0 && (
-                  <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900" data-testid="set-aside">
+                  <Message tone="attention" testId="set-aside">
                     Not asked for {state.answers.PropertyType}, so not part of the listing: {state.setAside.join(", ")}. The answers stay in this draft in case you change the type back.
-                  </p>
+                  </Message>
                 )}
                 {state.retired.length > 0 && (
-                  <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-900">No longer asked by your MLS, so not part of the listing: {state.retired.join(", ")}.</p>
+                  <Message tone="attention">No longer asked by your MLS, so not part of the listing: {state.retired.join(", ")}.</Message>
                 )}
               </>
             }

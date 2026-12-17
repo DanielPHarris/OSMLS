@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Message } from "@/components/messages";
 import { notFound } from "next/navigation";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -119,10 +120,10 @@ export default async function ComparablesPage({
           {number("beds", "Bedrooms within", criteria.bedroomRange ?? COMPARABLE_DEFAULTS.bedroomRange, { min: 0, max: 10 })}
         </div>
         {!hasPin && (
-          <p role="status" className="text-sm text-amber-900">
+          <Message tone="attention">
             This listing has no map location, so comparables cannot be found by distance. The same ZIP code is used
             in its place.
-          </p>
+          </Message>
         )}
         <div className="flex gap-3">
           <button className="btn">Find comparables</button>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
+import { FieldError, Message } from "@/components/messages";
 import { MAX_COLLECTIONS_PER_MEMBER, MAX_SAVED_NAME_LENGTH } from "@/lib/rules/local";
 import { listCollections } from "@/lib/saved-work";
 import { requireMember } from "@/lib/session";
@@ -19,17 +20,18 @@ export default async function CollectionsPage({ searchParams }: { searchParams: 
         </p>
       </div>
       {deleted && (
-        <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-900">
-          Collection deleted. The listings themselves are unchanged.
-        </p>
+        <Message tone="done">Collection deleted. The listings themselves are unchanged.</Message>
       )}
-      <ActionForm action={createCollectionAction} className="card flex flex-wrap items-end gap-3">
+      <div className="card">
+      <ActionForm action={createCollectionAction} again="Create another collection" className="flex flex-wrap items-end gap-3">
         <label className="label">
           New collection name
           <input name="name" required maxLength={MAX_SAVED_NAME_LENGTH} className="field" />
+          <FieldError name="name" />
         </label>
         <button className="btn">Create collection</button>
       </ActionForm>
+      </div>
       {collections.length === 0 ? (
         <p className="card text-sm text-muted">No collections yet.</p>
       ) : (

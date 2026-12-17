@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Message } from "@/components/messages";
 import { notFound } from "next/navigation";
 import { ReportLinks } from "@/components/report-view";
 import { ListingDetails, ListingPhotos, ShowingDetails } from "@/components/listing-details";
@@ -72,9 +73,7 @@ export default async function ListingPage({
   return (
     <div className="space-y-6">
       {notice && (
-        <p role="status" className="rounded-md bg-green-50 p-3 text-sm text-green-900">
-          {notice}
-        </p>
+        <Message tone="done">{notice}</Message>
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Message } from "@/components/messages";
 import { ActionForm } from "@/components/action-form";
 import { RetiredFieldsNotice } from "@/components/described-fields";
 import { ReportLinks } from "@/components/report-view";
@@ -268,10 +269,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   return (
     <>
       {ignored.length > 0 && (
-        <p role="status" className="mb-3 rounded-md bg-amber-50 p-3 text-sm text-amber-900" data-testid="ignored-criteria">
+        <Message tone="attention" className="mb-3" testId="ignored-criteria">
           Some of what this search was saved with is no longer available and was ignored: {ignored.join(", ")}. The results
           below may be wider than you expect. Choose &ldquo;Save search&rdquo; and update it to save the search as it is now.
-        </p>
+        </Message>
       )}
       <RetiredFieldsNotice retired={retiredIn(definitions, criteria.fields)} />
       <SearchControls

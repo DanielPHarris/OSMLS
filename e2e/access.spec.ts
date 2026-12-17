@@ -101,6 +101,8 @@ test("documents and showing instructions reach only those allowed to see them", 
     const row = page.getByRole("group", { name: doc.name });
     await expect(row).toBeVisible();
     keys[id] = (await row.getByRole("link", { name: "Download" }).getAttribute("href"))!.split("/").pop()!;
+    await expect(page.getByRole("status").filter({ hasText: `${doc.name} was added.` })).toBeVisible();
+    await page.getByRole("button", { name: "Add another document" }).click();
   }
 
   // A file that is not what its name says is refused.
@@ -206,6 +208,7 @@ test("documents and showing instructions reach only those allowed to see them", 
 
   await page.getByRole("button", { name: `Delete ${DOCS.officeOnly.name}` }).click();
   await expect(page.getByRole("group", { name: DOCS.officeOnly.name })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: `${DOCS.officeOnly.name} was deleted.` })).toBeVisible();
   for (const viewer of ACTIVE) expect((await download(contexts[viewer], keys.officeOnly)).status(), viewer).toBe(404);
   // History still has a record of both, with their hashes, for staff.
   const staffHtml = await listingText(contexts.staff);

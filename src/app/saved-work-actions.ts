@@ -96,7 +96,7 @@ export async function deleteSavedSearchAction(key: string): Promise<FormState> {
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Deleted." };
+  return { ok: true, message: "Saved search deleted." };
 }
 
 /**
@@ -146,7 +146,7 @@ export async function createCollectionAction(_previous: FormState, formData: For
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Collection created." };
+  return { ok: true, message: `${String(formData.get("name")).trim()} was created. Add listings to it from search results or from a listing's page.` };
 }
 
 export async function renameCollectionAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {
@@ -203,5 +203,5 @@ export async function removeFromCollectionAction(key: string, listingKey: string
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Removed." };
+  return { ok: true, message: "Removed from the collection." };
 }

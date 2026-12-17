@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SaysWhatWent } from "@/components/messages";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { formatDateTime } from "@/lib/format";
@@ -26,41 +27,43 @@ export default async function ImportPage({ params }: { params: Promise<{ key: st
         </p>
       </div>
 
-      <section className="card space-y-3" data-testid="import-summary">
-        <h2 className="text-base font-semibold" data-testid="import-state">
-          {committed ? "Committed" : "Preview: nothing has been created"}
-        </h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm">
-          <li data-testid="import-accepted">
-            {found.accepted} {found.accepted === 1 ? "row" : "rows"} {committed ? "created a listing" : "would create a listing"}.
-          </li>
-          <li data-testid="import-refused">
-            {found.refused} {found.refused === 1 ? "row was" : "rows were"} refused.
-          </li>
-          <li data-testid="import-duplicates">
-            {found.duplicates} {found.duplicates === 1 ? "row was" : "rows were"} left out as possible duplicates.
-          </li>
-        </ul>
-        {!committed && (
-          <>
-            <p className="text-sm text-muted">
-              Committing creates exactly the rows marked &ldquo;Would be created&rdquo;, all of them or none. Every row is
-              checked again when you commit; if any no longer passes, nothing is created and this preview is brought up
-              to date. Rows that were refused or left out are never created. Each listing is recorded as made by you, on
-              behalf of its listing agent.
-            </p>
-            {found.accepted > 0 ? (
-              <ActionForm action={commitImportAction.bind(null, found.import.ImportKey)}>
-                <button className="btn">
-                  Commit: create {found.accepted} {found.accepted === 1 ? "listing" : "listings"}
-                </button>
-              </ActionForm>
-            ) : (
-              <p className="text-sm">There is nothing to commit. Correct the file and upload it again.</p>
-            )}
-          </>
-        )}
-      </section>
+      <SaysWhatWent>
+        <section className="card space-y-3" data-testid="import-summary">
+          <h2 className="text-base font-semibold" data-testid="import-state">
+            {committed ? "Committed" : "Preview: nothing has been created"}
+          </h2>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li data-testid="import-accepted">
+              {found.accepted} {found.accepted === 1 ? "row" : "rows"} {committed ? "created a listing" : "would create a listing"}.
+            </li>
+            <li data-testid="import-refused">
+              {found.refused} {found.refused === 1 ? "row was" : "rows were"} refused.
+            </li>
+            <li data-testid="import-duplicates">
+              {found.duplicates} {found.duplicates === 1 ? "row was" : "rows were"} left out as possible duplicates.
+            </li>
+          </ul>
+          {!committed && (
+            <>
+              <p className="text-sm text-muted">
+                Committing creates exactly the rows marked &ldquo;Would be created&rdquo;, all of them or none. Every row is
+                checked again when you commit; if any no longer passes, nothing is created and this preview is brought up
+                to date. Rows that were refused or left out are never created. Each listing is recorded as made by you, on
+                behalf of its listing agent.
+              </p>
+              {found.accepted > 0 ? (
+                <ActionForm action={commitImportAction.bind(null, found.import.ImportKey)} goes>
+                  <button className="btn">
+                    Commit: create {found.accepted} {found.accepted === 1 ? "listing" : "listings"}
+                  </button>
+                </ActionForm>
+              ) : (
+                <p className="text-sm">There is nothing to commit. Correct the file and upload it again.</p>
+              )}
+            </>
+          )}
+        </section>
+      </SaysWhatWent>
 
       <section className="card overflow-x-auto">
         <table className="w-full border-collapse text-sm" data-testid="import-rows">

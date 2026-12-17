@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { FieldError, SaysWhatWent } from "@/components/messages";
 import { PasswordLinkButton } from "@/components/password-link-button";
 import { can, capabilityOver } from "@/lib/access";
 import { fieldLabel, formatDateTime } from "@/lib/format";
@@ -41,29 +42,31 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
         </p>
       </div>
 
-      {!mayChange && (
-        <section className="card space-y-3" data-testid="member-read-only">
-          <p className="text-sm">
-            {isStaffAccount
-              ? "This is an MLS staff account. Changing it takes the Manage staff capability, which you do not hold."
-              : "This is an agent. Changing an agent takes the Manage members capability, which you do not hold."}
-          </p>
-          {!isStaffAccount && mayChangeRole && (
-            <ActionForm action={updateMemberAction.bind(null, m.MemberKey)} className="space-y-3">
-              <input type="hidden" name="firstName" value={m.MemberFirstName} />
-              <input type="hidden" name="lastName" value={m.MemberLastName} />
-              <input type="hidden" name="memberId" value={m.MemberMlsId} />
-              <input type="hidden" name="phone" value={m.MemberDirectPhone ?? ""} />
-              <input type="hidden" name="role" value="staff" />
-              <p className="text-sm text-muted">
-                You can make this member MLS staff. That removes their office, and they can administer nothing until they
-                are given capabilities.
-              </p>
-              <button className="btn">Make MLS staff</button>
-            </ActionForm>
-          )}
-        </section>
-      )}
+      <SaysWhatWent>
+        {!mayChange && (
+          <section className="card space-y-3" data-testid="member-read-only">
+            <p className="text-sm">
+              {isStaffAccount
+                ? "This is an MLS staff account. Changing it takes the Manage staff capability, which you do not hold."
+                : "This is an agent. Changing an agent takes the Manage members capability, which you do not hold."}
+            </p>
+            {!isStaffAccount && mayChangeRole && (
+              <ActionForm action={updateMemberAction.bind(null, m.MemberKey)} goes className="space-y-3">
+                <input type="hidden" name="firstName" value={m.MemberFirstName} />
+                <input type="hidden" name="lastName" value={m.MemberLastName} />
+                <input type="hidden" name="memberId" value={m.MemberMlsId} />
+                <input type="hidden" name="phone" value={m.MemberDirectPhone ?? ""} />
+                <input type="hidden" name="role" value="staff" />
+                <p className="text-sm text-muted">
+                  You can make this member MLS staff. That removes their office, and they can administer nothing until they
+                  are given capabilities.
+                </p>
+                <button className="btn">Make MLS staff</button>
+              </ActionForm>
+            )}
+          </section>
+        )}
+      </SaysWhatWent>
 
       {mayChange && (
       <section className="card space-y-3" aria-labelledby="details-heading" data-testid="member-details">
@@ -75,14 +78,17 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
             <label className="label">
               First name
               <input name="firstName" required maxLength={80} defaultValue={m.MemberFirstName} className="field" />
+              <FieldError name="firstName" />
             </label>
             <label className="label">
               Last name
               <input name="lastName" required maxLength={80} defaultValue={m.MemberLastName} className="field" />
+              <FieldError name="lastName" />
             </label>
             <label className="label">
               Member ID
               <input name="memberId" required maxLength={40} defaultValue={m.MemberMlsId} className="field" />
+              <FieldError name="memberId" />
             </label>
             <label className="label">
               Phone (optional)
@@ -96,6 +102,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
                     <option value="agent">Agent</option>
                     <option value="staff">MLS staff</option>
                   </select>
+                  <FieldError name="role" />
                 </label>
                 <label className="label">
                   Office, when making this member an agent
@@ -107,6 +114,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
                       </option>
                     ))}
                   </select>
+                  <FieldError name="officeKey" />
                 </label>
               </>
             ) : (
@@ -157,10 +165,12 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
                     </option>
                   ))}
               </select>
+              <FieldError name="officeKey" />
             </label>
             <label className="label block">
               Reason for the move
               <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
+              <FieldError name="reason" />
             </label>
             <button className="btn">Move agent</button>
           </ActionForm>
@@ -189,6 +199,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
             <label className="label block">
               Reason for the change
               <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
+              <FieldError name="reason" />
             </label>
             <button className="btn">Save capabilities</button>
           </ActionForm>
@@ -204,6 +215,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
           <label className="label">
             Email they sign in with
             <input name="email" type="email" required maxLength={254} defaultValue={m.MemberEmail} className="field" />
+            <FieldError name="email" />
           </label>
           <button className="btn-secondary">Change email</button>
         </ActionForm>
@@ -230,6 +242,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
             <label className="label block">
               Reason
               <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
+              <FieldError name="reason" />
             </label>
             <button className="btn">{active ? "Suspend access" : "Reinstate access"}</button>
           </ActionForm>

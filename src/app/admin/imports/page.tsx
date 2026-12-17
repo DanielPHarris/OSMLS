@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { FieldError } from "@/components/messages";
 import { formatDateTime } from "@/lib/format";
 import { listImports } from "@/lib/imports";
 import { IMPORT_PREVIEW_HOURS, LISTING_COLUMNS, MAX_IMPORT_ROWS, REQUIRED_IMPORT_COLUMNS } from "@/lib/rules/imports";
@@ -41,10 +42,12 @@ export default async function ImportsPage() {
               <span className="text-xs font-normal text-muted">
                 A listing from a source is imported once. The name is compared without regard to capitals or spacing.
               </span>
+              <FieldError name="sourceName" />
             </label>
             <label className="label">
               CSV file
               <input name="file" type="file" accept=".csv,text/csv" required className="field" />
+              <FieldError name="file" />
             </label>
           </div>
           <button className="btn">Upload and preview</button>

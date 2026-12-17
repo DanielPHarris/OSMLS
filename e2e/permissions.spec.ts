@@ -163,3 +163,33 @@ test("a staff member who manages members sees staff accounts but cannot change t
   }
 });
 
+test("settings someone else has changed meanwhile are shown as they are now, not as typed", async ({ browser }) => {
+  const admin = await (await browser.newContext()).newPage();
+  await signIn(admin, "morgan.ellis@osmls.example");
+  await admin.goto("/admin/settings");
+  const form = admin.getByTestId("settings-form");
+  const gap = form.getByLabel("Relisting gap (days)");
+  const counted = form.locator('select[name="gapEndpoint"]');
+  const [days, was] = [await gap.inputValue(), await counted.inputValue()];
+  const version = Number(await admin.getByTestId("settings-version").innerText());
+  /** The newest settings again, as if saved by someone else a moment ago, with one thing different. */
+  const saveElsewhere = async (gapEndpoint: string) => {
+    const { rows } = await db.query(`select column_name as c from information_schema.columns where table_name = 'OsmlsMarketTimeSettings' and column_name not in ('Version', 'GapEndpoint')`);
+    const same = rows.map((r) => `"${r.c}"`).join(", ");
+    await db.query(`insert into "OsmlsMarketTimeSettings" ("Version", "GapEndpoint", ${same}) select "Version" + 1, $1, ${same} from "OsmlsMarketTimeSettings" order by "Version" desc limit 1`, [gapEndpoint]);
+  };
+  const other = was === "entered" ? "onMarket" : "entered";
+  await saveElsewhere(other);
+  try {
+    await gap.fill("77");
+    await form.getByLabel("Reason for the change").fill("typed over the old ones");
+    await form.getByLabel(/I understand/).check();
+    await form.getByRole("button", { name: "Save settings" }).click();
+    await expect(form.getByRole("alert")).toContainText("Someone else changed the settings");
+    await expect(admin.getByTestId("settings-version")).toHaveText(String(version + 1));
+    await expect(gap).toHaveValue(days);
+    await expect(counted).toHaveValue(other);
+  } finally {
+    await saveElsewhere(was);
+  }
+});

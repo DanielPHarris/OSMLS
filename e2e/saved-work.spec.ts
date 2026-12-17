@@ -55,7 +55,8 @@ test("an agent keeps saved searches and collections, and no one else can see the
   await page.getByRole("button", { name: "Save search" }).last().click();
   await save.getByLabel("Save as a new search named").fill(SEARCH_NAME.toUpperCase());
   await save.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(save.getByRole("alert")).toHaveText("Choose a different name.");
+  await expect(save.getByRole("alert")).toHaveText("You already have one with that name.");
+  await expect(save.locator("label", { hasText: "named" })).toContainText("Choose a different name.");
 
   // ---- Run it: the same listings in the same order as the search done by hand ----
   await page.getByRole("link", { name: "Saved searches" }).first().click();

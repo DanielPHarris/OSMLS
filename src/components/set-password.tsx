@@ -1,44 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState } from "react";
 import type { FormState } from "@/app/actions";
 import { setPasswordAction } from "@/app/admin-actions";
-import { Tick } from "@/components/done";
+import { Outcome, PageDone } from "@/components/messages";
 import { MIN_PASSWORD_LENGTH } from "@/lib/rules/local";
 
 /** Choosing a password through a link. Once it is done the boxes are gone, so that it cannot look as if it were not. */
 export function SetPassword({ token }: { token: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(setPasswordAction.bind(null, token), {});
-  const done = useRef<HTMLHeadingElement>(null);
-  // What was in use is no longer there, so whoever is listening to the page is taken to what replaced it.
-  useEffect(() => {
-    if (state.ok) done.current?.focus();
-  }, [state.ok]);
-
   if (state.ok)
     return (
-      <div className="space-y-4 text-center" role="status">
-        <Tick className="mx-auto size-14" />
-        <h1 ref={done} tabIndex={-1} className="text-2xl font-semibold outline-none">
-          Your password is set
-        </h1>
+      <PageDone title="Your password is set">
         <p>You can sign in with it now.</p>
         <Link href="/sign-in" className="btn w-full !py-3 !text-base">
           Sign in
         </Link>
-      </div>
+      </PageDone>
     );
 
   return (
     <>
       <h1 className="text-2xl font-semibold">Set your password</h1>
       <p className="text-sm text-muted">At least {MIN_PASSWORD_LENGTH} characters. This link works once.</p>
-      {state.message && (
-        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-          {Object.values(state.errors ?? {})[0] ?? state.message}
-        </p>
-      )}
+      <Outcome state={state} />
       <form action={action} className="space-y-3">
         <label className="label block">
           New password

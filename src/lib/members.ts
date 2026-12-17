@@ -98,15 +98,15 @@ function parsed<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (result.success) return result.data;
   const errors = Object.fromEntries(result.error.issues.map((i) => [String(i.path[0] ?? "email"), i.message]));
-  throw new ListingError("Check the fields marked below.", errors);
+  throw new ListingError("Check what is marked in red.", errors);
 }
 
 /** The office an agent is being put in. It must exist and be active: an active agent is never in an inactive office. */
 async function officeFor(tx: Tx, officeKey: string): Promise<string> {
   const [found] = isKey(officeKey) ? await tx.select().from(office).where(eq(office.OfficeKey, officeKey)) : [];
-  if (!found) throw new ListingError("Check the fields marked below.", { officeKey: "An agent needs an office." });
+  if (!found) throw new ListingError("Check what is marked in red.", { officeKey: "An agent needs an office." });
   if (found.OfficeStatus !== "Active") {
-    throw new ListingError("Check the fields marked below.", { officeKey: `${found.OfficeName} is inactive. Choose an active office.` });
+    throw new ListingError("Check what is marked in red.", { officeKey: `${found.OfficeName} is inactive. Choose an active office.` });
   }
   return found.OfficeKey;
 }
@@ -129,8 +129,8 @@ async function keepOneAdministrator(tx: Tx, target: Member, doing: string) {
 
 function translateDuplicate(err: unknown): never {
   const duplicate = duplicateOf(err);
-  if (duplicate === "email") throw new ListingError("Check the fields marked below.", { email: "Another member already has that email address." });
-  if (duplicate === "memberId") throw new ListingError("Check the fields marked below.", { memberId: "Another member already has that member ID." });
+  if (duplicate === "email") throw new ListingError("Check what is marked in red.", { email: "Another member already has that email address." });
+  if (duplicate === "memberId") throw new ListingError("Check what is marked in red.", { memberId: "Another member already has that member ID." });
   throw err;
 }
 

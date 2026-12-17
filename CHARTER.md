@@ -888,6 +888,10 @@ The maintainer has since added one phase:
    - **Existing installations keep their members, listings, settings and files.**
    - **Nothing from the demonstration shows in a real installation.**
 
+   Added by the maintainer on 2026-12-17, after trying steps 1 and 2: every screen says what
+   happened in one consistent way, and a form that is refused keeps what was typed. Built
+   2026-12-17, in review.
+
    This makes OSMLS independently installable. It does not make it ready for an MLS to
    depend on.
 

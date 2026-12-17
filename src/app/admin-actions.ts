@@ -10,7 +10,7 @@ import { mailEnabled } from "@/lib/mail";
 import { changeMemberEmail, createMember, moveMember, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink, updateMember } from "@/lib/members";
 import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/lib/offices";
 import { getCurrentMember } from "@/lib/session";
-import { saveMarketTimeSettings } from "@/lib/settings";
+import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
 
 /*
  * Every action asks who is signed in and hands that to src/lib/members.ts,
@@ -76,7 +76,7 @@ export async function updateMemberAction(key: string, _previous: FormState, form
     return failure(err, values);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Saved." };
+  return { ok: true, message: "Details saved." };
 }
 
 export async function changeMemberEmailAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {
@@ -147,7 +147,7 @@ export async function saveSettingsAction(basedOn: number, _previous: FormState, 
       formData.get("reason"),
     );
   } catch (err) {
-    return failure(err);
+    return { ...failure(err), startOver: err instanceof SettingsMovedOn };
   } finally {
     // Also after a refusal: a save refused as out of date must show the current values.
     revalidatePath("/", "layout");
@@ -180,7 +180,7 @@ export async function revokeDataConsumerAction(key: string): Promise<FormState> 
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Revoked. Its token is refused from now on." };
+  return { ok: true, message: "Revoked. Its token is refused from now on. To let the system back in, add it again." };
 }
 
 export async function previewImportAction(_previous: FormState, formData: FormData): Promise<FormState> {
@@ -239,7 +239,7 @@ export async function updateOfficeAction(key: string, _previous: FormState, form
     return failure(err, values);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Saved." };
+  return { ok: true, message: "Details saved." };
 }
 
 export async function setMainOfficeAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {

@@ -5,19 +5,22 @@ import type { FormState } from "@/app/actions";
 import { newKey } from "@/lib/new-key";
 import { MAX_PHOTOS_PER_LISTING, MAX_PHOTO_BYTES } from "@/lib/rules/local";
 import { useLeaveGuard } from "./leave-guard";
+import { Message, Outcome } from "./messages";
 
-function RemoveButton({ remove, order, reason }: { remove: (prev: FormState, data: FormData) => Promise<FormState>; order: number; reason: string | null }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(remove, {});
+function RemoveButton({ remove, order, reason, onRemoved }: { remove: (prev: FormState, data: FormData) => Promise<FormState>; order: number; reason: string | null; onRemoved: (answer: FormState) => void }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(async (previous, data) => {
+    const answer = await remove(previous, data);
+    // Its photo goes, and this with it, so the section says so.
+    if (answer.ok) onRemoved(answer);
+    return answer;
+  }, {});
   return (
     <form action={action}>
       {reason !== null && <input type="hidden" name="correctionReason" value={reason} />}
       <button className="btn-secondary mt-1 w-full !py-2" disabled={pending} aria-label={`Remove photo ${order}`}>
         Remove
       </button>
-      {state.errors?.correctionReason && <p className="error">{state.errors.correctionReason}</p>}
-      {state.message && !state.errors?.correctionReason && state.message !== "Photo removed." && (
-        <p className="error">{state.message}</p>
-      )}
+      {!state.ok && <Outcome state={state} className="mt-1" />}
     </form>
   );
 }
@@ -205,7 +208,7 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
         {sending && `Adding photo ${sending.done + 1} of ${sending.of}. Keep this page open.`}
       </p>
       {failed.length > 0 && (
-        <div role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-800">
+        <Message tone="refused" className="mt-3">
           <p className="font-medium">{failed.length === 1 ? "1 photo" : `${failed.length} photos`} {again.length > 0 ? "may not have been" : failed.length === 1 ? "was not" : "were not"} added:</p>
           <ul className="mt-1 list-disc pl-5">
             {failed.map((f, i) => (
@@ -224,7 +227,7 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
               Continue without {failed.length === 1 ? "it" : "them"}
             </button>
           </div>
-        </div>
+        </Message>
       )}
       {shown.length === 0 ? (
         <p className="mt-3 text-sm text-muted">No photos yet.</p>
@@ -273,7 +276,7 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
                     </button>
                   </div>
                 )}
-                <RemoveButton remove={actions.remove.bind(null, p.key)} order={p.order} reason={isStaffCorrection ? reason : null} />
+                <RemoveButton remove={actions.remove.bind(null, p.key)} order={p.order} reason={isStaffCorrection ? reason : null} onRemoved={setResult} />
               </li>
             ))}
           </ul>
@@ -298,11 +301,8 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
           </button>
         </div>
       )}
-      {result.message && !(draft && result.ok) && (
-        <p role={result.ok ? "status" : "alert"} className={result.ok ? "mt-2 text-sm text-muted" : "error"}>
-          {result.errors?.correctionReason ?? result.message}
-        </p>
-      )}
+      {/* A draft saves by itself, and says so quietly at the top of the page. */}
+      {!(draft && result.ok) && <Outcome state={result} className="mt-3" />}
     </section>
   );
 }
