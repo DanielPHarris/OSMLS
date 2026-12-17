@@ -42,7 +42,8 @@ function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorre
   const dropped = propertyType === initial.PropertyType ? [] : notFor(fields, propertyType, (name) => !!initial[name]);
 
   return (
-    <form action={action} className="space-y-6" noValidate>
+    // Nothing can be changed while it is being saved: it would be lost, and the page would say "saved".
+    <form action={action} className="space-y-6" noValidate inert={pending}>
       {/* What is wrong with each field is said at the field. */}
       <Outcome state={state} shown={Object.keys(errors)} />
       <FindQuestion sections={sections} goTo={open.goTo} />

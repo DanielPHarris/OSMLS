@@ -20,6 +20,9 @@ function startAgain(form: HTMLFormElement | null, saved: boolean) {
  * is put back to its starting values only once it has worked, or when the
  * action says that what was typed was typed over something since changed.
  *
+ * While it is being sent nothing in it can be changed. Otherwise a change made
+ * in that moment would be on the screen when it says "saved", and not be saved.
+ *
  * Not for passwords, which are meant to be typed again.
  */
 export function useKeptForm<S extends FormState>(action: (previous: S, data: FormData) => Promise<S>) {
@@ -28,12 +31,20 @@ export function useKeptForm<S extends FormState>(action: (previous: S, data: For
   useEffect(() => {
     if (state.ok || state.startOver) startAgain(form.current, !state.startOver);
   }, [state]);
+  // A form that cannot be used loses the keyboard's place in it, so it is given back.
+  const place = useRef<Element | null>(null);
+  useEffect(() => {
+    if (pending) return;
+    if (place.current?.isConnected && document.activeElement === document.body) (place.current as HTMLElement).focus({ preventScroll: true });
+    place.current = null;
+  }, [pending]);
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     // Pressed twice, it is sent once.
     if (pending) return;
     const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+    place.current = document.activeElement;
     startTransition(() => send(data));
   };
-  return { state, pending, form: { ref: form, action: send, onSubmit } };
+  return { state, pending, form: { ref: form, action: send, onSubmit, inert: pending } };
 }

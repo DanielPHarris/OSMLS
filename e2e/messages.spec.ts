@@ -56,3 +56,46 @@ test("what happened to something is said after its row has gone, and a choice sa
   await expect(row).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "Saved search deleted." })).toBeInViewport();
 });
+
+test("nothing can be changed while it is being saved, so what is shown as saved is what was saved", async ({ page }) => {
+  await signIn(page, "sam.whitfield");
+  await page.goto("/search?minPrice=100002");
+  await page.getByRole("button", { name: "Save search" }).first().click();
+  const save = page.getByTestId("save-search");
+  await save.getByLabel("Name this search").fill(`Slow ${run}`);
+  await save.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(save.getByRole("status")).toHaveText("Search saved.");
+  await page.goto("/saved-searches");
+  const row = page.getByTestId("saved-searches").getByRole("listitem").filter({ hasText: `Slow ${run}` });
+  const often = row.getByLabel(`Email alerts for Slow ${run}`, { exact: true });
+  const button = row.getByRole("button", { name: /Save email alerts/, includeHidden: true });
+
+  // The answer is held back until the agent has tried to change their mind.
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/saved-searches", async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  await often.selectOption("weekly");
+  const place = (await often.boundingBox())!;
+  await button.click();
+  await expect(row.locator("form[inert]")).toHaveCount(1);
+  // As a person would, by mouse and by keyboard: neither reaches it.
+  await page.mouse.click(place.x + 10, place.y + 10);
+  await often.focus();
+  await page.keyboard.press("d");
+  await expect(often).toHaveValue("weekly");
+  answer();
+
+  await expect(row.getByRole("status")).toContainText("Email alerts saved.");
+  await expect(row.locator("form[inert]")).toHaveCount(0);
+  await expect(often).toHaveValue("weekly");
+  // Whoever uses the keyboard is where they were, and can change it again.
+  await expect(button).toBeFocused();
+  await often.focus();
+  await page.keyboard.press("d");
+  await expect(often).toHaveValue("daily");
+  await page.reload();
+  await expect(often).toHaveValue("weekly");
+});
