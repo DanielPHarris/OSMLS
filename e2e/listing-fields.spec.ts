@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { publish } from "./entry";
 import { closeFilter, openFilter, openSearch, saveSearchAs, setRange, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -36,6 +37,7 @@ test("an agent answers described fields, members search them, and a new one need
   await expect(page.getByRole("heading", { level: 1, name: "New listing" })).toBeVisible();
 
   // ---- The questions follow the property type ----
+  await page.getByLabel("Property type").selectOption("Residential");
   await expect(page.getByLabel("Garage spaces")).toBeVisible();
   await page.getByLabel("Property type").selectOption("Land");
   await expect(page.getByLabel("Garage spaces")).toHaveCount(0);
@@ -43,17 +45,16 @@ test("an agent answers described fields, members search them, and a new one need
   await expect(page.getByLabel("First association fee")).toBeVisible();
   await page.getByLabel("Property type").selectOption("Residential");
 
-  for (const [label, value] of [["List price", "525000"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
+  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
     await page.getByLabel(label).fill(value);
 
-  // ---- A wrong answer is refused by the server, next to the question, and nothing typed is lost ----
+  // ---- A wrong answer is marked, next to the question, and nothing typed is lost ----
   await page.getByLabel("Garage spaces").fill("two");
-  await page.getByRole("button", { name: "Create listing" }).click();
-  await expect(page.getByText("Garage spaces must be a number in steps of 0.5.")).toBeVisible();
+  await page.getByLabel("Garage spaces").blur();
+  await expect(page.getByText("Garage spaces must be a number in steps of 0.5.").first()).toBeVisible();
   await expect(page.getByLabel("Street name")).toHaveValue(street);
   await page.getByLabel("Garage spaces").fill("0");
-  await page.getByRole("button", { name: "Create listing" }).click();
-  await expect(page.getByRole("status")).toContainText("Listing created.");
+  await publish(page);
   const listingUrl = page.url().split("?")[0];
   // Zero is an answer. A blank is not.
   await expect(fact(page, "Garage spaces")).toHaveText("0");

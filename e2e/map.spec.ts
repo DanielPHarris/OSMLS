@@ -3,6 +3,7 @@
  * visible map area. Uses a blank local map style (see playwright.config.ts), so it
  * does not depend on an outside map service.
  */
+import { newListing, publish } from "./entry";
 import { expect, test, type Page } from "@playwright/test";
 import { closeFilter, openFilter, results, setRange, typeInBox } from "./search-page";
 
@@ -17,6 +18,8 @@ async function signIn(page: Page, email: string) {
 }
 
 async function fillRequired(page: Page, street: string) {
+  await page.getByLabel("Property type").selectOption("Residential");
+  await page.getByLabel("Listing contract date").fill("2026-01-05");
   await page.getByLabel("List price").fill("450000");
   await page.getByLabel("Street number").fill("9");
   await page.getByLabel("Street name").fill(street);
@@ -35,7 +38,7 @@ test("an agent pins a listing and finds it by searching the map area", async ({ 
   await signIn(page, "alex.rivera@osmls.example");
 
   // --- Place the pin while entering the listing ---
-  await page.goto("/listings/new");
+  await newListing(page);
   await fillRequired(page, street);
   await mapReady(page, "location-map");
   const latitude = page.getByLabel("Latitude", { exact: true });
@@ -45,26 +48,24 @@ test("an agent pins a listing and finds it by searching the map area", async ({ 
   await expect(latitude).toHaveValue(/^47\.\d{6}$/);
   await expect(longitude).toHaveValue(/^-122\.\d{6}$/);
 
-  // Half a location is refused, and what was typed is kept.
+  // Half a location is marked, and what was typed is kept.
   await longitude.fill("");
-  await page.getByRole("button", { name: "Create listing" }).click();
-  await expect(page.getByText("A location needs both latitude and longitude.")).toBeVisible();
+  await longitude.blur();
+  await expect(page.getByText("A location needs both latitude and longitude.").first()).toBeVisible();
   await expect(page.getByLabel("Street name")).toHaveValue(street);
 
   // Typing coordinates works in place of the pin.
   // (Located by name: after an error, the field's label also carries the message.)
   await page.locator('input[name="Latitude"]').fill("47.305");
   await page.locator('input[name="Longitude"]').fill("-122.255");
-  await page.getByRole("button", { name: "Create listing" }).click();
-  await expect(page.getByRole("status")).toContainText("Listing created.");
+  await publish(page);
   const listingId = await page.getByTestId("listing-id").innerText();
   await expect(page.getByText("47.305, -122.255")).toBeVisible();
 
   // A second listing on the same street with no pin.
-  await page.goto("/listings/new");
+  await newListing(page);
   await fillRequired(page, street);
-  await page.getByRole("button", { name: "Create listing" }).click();
-  await expect(page.getByRole("status")).toContainText("Listing created.");
+  await publish(page);
   const unpinnedId = await page.getByTestId("listing-id").innerText();
 
   // --- Ordinary search: both listed, one on the map ---
@@ -166,7 +167,7 @@ test("search still works when the map service cannot be reached", async ({ page 
   await expect(page.getByTestId("results")).not.toContainText("Port Alder");
 
   // The listing form still takes typed coordinates.
-  await page.goto("/listings/new");
+  await newListing(page);
   await expect(page.getByText("The map is unavailable right now. You can still type the coordinates")).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('input[name="Latitude"]')).toBeEditable();
 });

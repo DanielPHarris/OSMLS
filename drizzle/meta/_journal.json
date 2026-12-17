@@ -148,6 +148,13 @@
       "when": 1797491292756,
       "tag": "0020_private_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797493961804,
+      "tag": "0021_published_drafts",
+      "breakpoints": true
     }
   ]
 }

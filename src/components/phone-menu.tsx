@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+export type MenuLink = { href: string; label: string; prefetch?: false };
+
 /** The site's menu on a phone: a button at the top right, and everything behind it. */
-export function PhoneMenu({ links, who, signOut }: { links: { href: string; label: string }[]; who: string; signOut: ReactNode }) {
+export function PhoneMenu({ links, who, signOut }: { links: MenuLink[]; who: string; signOut: ReactNode }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -43,8 +45,8 @@ export function PhoneMenu({ links, who, signOut }: { links: { href: string; labe
       {open && (
         <div id="phone-menu" className="absolute inset-x-0 top-full z-50 max-h-[80dvh] overflow-auto border-b border-line bg-white shadow-xl">
           <nav aria-label="Menu">
-            {links.map(({ href, label }) => (
-              <Link key={href} href={href} onClick={() => setOpen(false)} className="block border-t border-line px-4 py-3 font-medium active:bg-tint">
+            {links.map(({ href, label, prefetch }) => (
+              <Link key={href} href={href} prefetch={prefetch} onClick={() => setOpen(false)} className="block border-t border-line px-4 py-3 font-medium active:bg-tint">
                 {label}
               </Link>
             ))}

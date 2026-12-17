@@ -1,12 +1,14 @@
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "../db";
-import { draftPhoto, listingDraft, type Member } from "../db/schema";
+import { draftPhoto, historyTransactional, listingDraft, media, office, type Member, type Property } from "../db/schema";
 import { DRAFT_BUILT_IN, notFor, questionsFor } from "./entry-form";
 import { listFieldDefinitions } from "./field-definitions";
-import type { FieldDefinition } from "./listing-fields";
-import { parseListingInput } from "./listing-input";
-import { ListingError, actingNow, canReorder, checkedAnswers, isKey, photoNotAdded, storePhoto, type Actor } from "./listings";
+import type { Answers, FieldDefinition } from "./listing-fields";
+import { parseListingInput, type ListingInput } from "./listing-input";
+import { ListingError, actingNow, canReorder, checkedAnswers, createListingIn, isKey, mlsDate, photoNotAdded, propertyTurnKeys, storePhoto, takePropertyTurns, validatedNewListing, type Actor } from "./listings";
 import { MAX_PHOTOS_PER_LISTING } from "./rules/local";
+import { INITIAL_STATUSES } from "./rules/status";
 import { isOwnKey } from "./validation";
 
 /*
@@ -28,6 +30,13 @@ export class DraftNotFound extends ListingError {
   }
 }
 
+/** The draft is a listing now, and is changed there. */
+export class DraftPublished extends ListingError {
+  constructor(public listingKey: string) {
+    super("This draft has been published. Change the listing instead.");
+  }
+}
+
 /** Longer than any answer the form takes. It limits what is stored, not what is valid. */
 const MAX_ANSWER_LENGTH = 20_000;
 
@@ -44,13 +53,16 @@ export type Problem = { name: string; label: string; message: string | null };
 /** `setAside` and `retired` name answers the draft keeps and a listing made from it would not have: not asked of this property type, and no longer asked at all. */
 export type DraftState = { answers: DraftAnswers; problems: Problem[]; setAside: string[]; retired: string[] };
 
-// Stands in for each required answer that is missing or wrong, so that the rules between answers are checked all the same.
+// Stands in for an answer that is missing or wrong, so that the rest is read and the rules between answers are checked all the same.
 const STAND_IN: DraftAnswers = {
   PropertyType: "Land", ListPrice: "1", ListingContractDate: "2000-01-01", StreetNumber: "1", StreetName: "-", City: "-", StateOrProvince: "AA", PostalCode: "00000",
+  BedroomsTotal: "0", BathroomsTotalInteger: "0",
 };
 
-/** What a draft says, and what it needs before it could be published, by the rules a new listing is held to. */
-export function draftState(definitions: readonly FieldDefinition[], answers: DraftAnswers): DraftState {
+/** What a draft comes to as a listing: each answer as the listing would have it, or null where it has none that will do. */
+export type AsListing = { [K in keyof Omit<ListingInput, "StandardStatus" | "ClosePrice" | "CloseDate">]: ListingInput[K] | null } & { OsmlsLocalFields: Answers };
+
+function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswers) {
   const type = answers.PropertyType ?? "";
   const asked = questionsFor(definitions, type, true);
   const given = Object.fromEntries(asked.filter((q) => isOwnKey(answers, q.name)).map((q) => [q.name, answers[q.name]]));
@@ -59,14 +71,31 @@ export function draftState(definitions: readonly FieldDefinition[], answers: Dra
   const note = (found: Record<string, string>) => {
     for (const [name, message] of Object.entries(found)) errors[name] ??= message;
   };
-  const check = (from: DraftAnswers) => {
-    const parsed = parseListingInput({ ...from, StandardStatus: "Active" });
-    if (!parsed.ok) note(parsed.errors);
-    return parsed.ok;
-  };
-  if (!check(given)) check({ ...given, ...Object.fromEntries(Object.keys(errors).map((name) => [name, STAND_IN[name] ?? ""])) });
-  note(checkedAnswers(definitions, type, given).errors);
+  let from: DraftAnswers = { ...given, StandardStatus: "Active" };
+  let parsed = parseListingInput(from);
+  // Some rules are looked at only once every answer makes sense by itself, so this can take a few turns.
+  for (let turn = 0; !parsed.ok && turn < 5; turn++) {
+    note(parsed.errors);
+    const names = Object.keys(parsed.errors).flatMap((n) => (n === "Latitude" || n === "Longitude" ? ["Latitude", "Longitude"] : [n]));
+    from = { ...from, ...Object.fromEntries(names.map((name) => [name, STAND_IN[name] ?? ""])) };
+    parsed = parseListingInput(from);
+  }
+  if (!parsed.ok) throw new Error("A draft could not be read as a listing.");
+  const described = checkedAnswers(definitions, type, given);
+  note(described.errors);
 
+  const { StandardStatus: _status, ClosePrice: _price, CloseDate: _date, ...input } = parsed.data;
+  void [_status, _price, _date];
+  const asListing = {
+    ...Object.fromEntries(Object.entries(input).map(([name, value]) => [name, isOwnKey(errors, name) ? null : value])),
+    OsmlsLocalFields: Object.fromEntries(Object.entries(described.answers).filter(([name]) => !isOwnKey(errors, name))),
+  } as AsListing;
+  return { type, asked, given, errors, asListing, described: described.answers };
+}
+
+/** What a draft says, and what it needs before it could be published, by the rules a new listing is held to. */
+export function draftState(definitions: readonly FieldDefinition[], answers: DraftAnswers): DraftState {
+  const { type, asked, given, errors } = readDraft(definitions, answers);
   return {
     answers,
     problems: asked.flatMap(({ name, label, required }) =>
@@ -85,9 +114,16 @@ export function draftAddress(a: DraftAnswers): string | null {
 
 // ---- Reading ----
 
+/** The listing this agent's draft was published as, if it was. */
+export async function publishedAs(actor: Member, draftKey: string): Promise<string | null> {
+  if (!isKey(draftKey) || !isDrafter(actor)) return null;
+  const [draft] = await db.select({ ListingKey: listingDraft.ListingKey }).from(listingDraft).where(owned(actor, draftKey));
+  return draft?.ListingKey ?? null;
+}
+
 export async function getDraft(actor: Member, draftKey: string) {
   if (!isKey(draftKey) || !isDrafter(actor)) return null;
-  const [draft] = await db.select().from(listingDraft).where(owned(actor, draftKey));
+  const [draft] = await db.select().from(listingDraft).where(and(owned(actor, draftKey), isNull(listingDraft.ListingKey)));
   if (!draft) return null;
   const photos = await db.select().from(draftPhoto).where(eq(draftPhoto.DraftKey, draftKey)).orderBy(asc(draftPhoto.Order));
   return { draft, photos, ...draftState(await listFieldDefinitions(), draft.Answers) };
@@ -96,7 +132,7 @@ export async function getDraft(actor: Member, draftKey: string) {
 /** An agent's own drafts, the last changed first. */
 export async function listDrafts(actor: Member) {
   if (!isDrafter(actor)) return [];
-  const drafts = await db.select().from(listingDraft).where(eq(listingDraft.MemberKey, actor.MemberKey)).orderBy(desc(listingDraft.ModificationTimestamp));
+  const drafts = await db.select().from(listingDraft).where(and(eq(listingDraft.MemberKey, actor.MemberKey), isNull(listingDraft.ListingKey))).orderBy(desc(listingDraft.ModificationTimestamp));
   if (drafts.length === 0) return [];
   const photos = await db
     .select({ DraftKey: draftPhoto.DraftKey, PhotoKey: draftPhoto.PhotoKey })
@@ -135,6 +171,7 @@ async function holdDraft(tx: Tx, actor: Actor, draftKey: string, started: boolea
   if (!started) await tx.insert(listingDraft).values({ DraftKey: draftKey, MemberKey: actor.MemberKey }).onConflictDoNothing();
   const [draft] = await tx.select().from(listingDraft).where(owned(actor, draftKey)).for("update");
   if (!draft) throw new DraftNotFound();
+  if (draft.ListingKey) throw new DraftPublished(draft.ListingKey);
   return draft;
 }
 
@@ -229,5 +266,94 @@ export async function removeDraftPhoto(actor: Actor, draftKey: string, photoKey:
     const gone = await tx.delete(draftPhoto).where(and(eq(draftPhoto.PhotoKey, photoKey), eq(draftPhoto.DraftKey, draftKey))).returning();
     // Already removed, by a click sent twice or on another device, is what was asked for.
     if (gone.length > 0) await changed(tx, draftKey);
+  });
+}
+
+// ---- Publishing ----
+
+type Reviewed = { draft: Draft; photoKeys: readonly string[]; officeKey: string | null };
+
+/**
+ * Stands for everything the review screen showed: the draft's revision, what the
+ * listing would say by the rules as they were, its photos in their order, and
+ * the office it would be listed under. Anything else, and it is another review.
+ */
+function sealOf({ draft, photoKeys, officeKey }: Reviewed, read: ReturnType<typeof readDraft>, state: DraftState): string {
+  const shown = [draft.DraftKey, draft.Revision, read.asListing, state.problems, state.setAside, state.retired, photoKeys, officeKey];
+  return createHash("sha256").update(JSON.stringify(shown)).digest("hex");
+}
+
+/** A draft as the listing it would become, for its agent to look over, and the seal that publishing exactly this asks for. */
+export async function reviewDraft(actor: Member, draftKey: string) {
+  // In one reading, so that the photos, the answers and the seal are of the same moment.
+  return db.transaction(
+    async (tx) => {
+      if (!isKey(draftKey) || !isDrafter(actor)) return null;
+      const [draft] = await tx.select().from(listingDraft).where(and(owned(actor, draftKey), isNull(listingDraft.ListingKey)));
+      if (!draft) return null;
+      const [listOffice] = actor.OfficeKey ? await tx.select().from(office).where(eq(office.OfficeKey, actor.OfficeKey)) : [];
+      if (!listOffice) return null;
+      const photos = await photosOf(tx, draftKey);
+      const definitions = await listFieldDefinitions(tx);
+      const read = readDraft(definitions, draft.Answers);
+      const state = draftState(definitions, draft.Answers);
+      const blank = read.asked.filter((q) => !q.required && !isOwnKey(read.given, q.name)).map((q) => q.label);
+      return { ...state, asListing: read.asListing, office: listOffice, blank, photos, definitions, seal: sealOf({ draft, photoKeys: photos.map((p) => p.PhotoKey), officeKey: actor.OfficeKey }, read, state) };
+    },
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+}
+
+/**
+ * Makes a draft a listing: exactly what was reviewed, which is what `seal`
+ * says, or nothing. All of it happens together, so there is never a listing
+ * without its photos or a draft left behind one.
+ *
+ * Asked again, because a click was repeated or a reply lost, it answers with the
+ * listing it already made.
+ */
+export async function publishDraft(actor: Actor, draftKey: string, seal: string, status: string): Promise<{ listingKey: string }> {
+  const now = new Date();
+  // Read before the transaction, so the transaction never waits for a second connection.
+  const today = await mlsDate(now);
+  return db.transaction(async (tx) => {
+    actor = await actingNow(tx, actor);
+    let draft: Draft;
+    try {
+      draft = await holdDraft(tx, actor, draftKey, true);
+    } catch (err) {
+      if (err instanceof DraftPublished) return { listingKey: err.listingKey };
+      throw err;
+    }
+    const photos = await photosOf(tx, draftKey);
+    const definitions = await listFieldDefinitions(tx);
+    const read = readDraft(definitions, draft.Answers);
+    const state = draftState(definitions, draft.Answers);
+    if (sealOf({ draft, photoKeys: photos.map((p) => p.PhotoKey), officeKey: actor.OfficeKey }, read, state) !== seal)
+      throw new ListingError("Something changed since you opened this review, so nothing was published. This is how it is now. Look it over, then publish.");
+    if (state.problems.length > 0) throw new ListingError("Some things are left to finish before this can be published.");
+    if (!(INITIAL_STATUSES as readonly string[]).includes(status)) throw new ListingError(`Choose ${INITIAL_STATUSES.join(" or ")}.`);
+
+    const input = validatedNewListing({ ...read.given, StandardStatus: status });
+    await takePropertyTurns(tx, propertyTurnKeys(input));
+    const created: Property = await createListingIn(tx, { input, answers: read.described, listingAgent: actor, actor, now, today });
+    if (photos.length > 0) {
+      await tx.insert(media).values(photos.map((p, i) => ({ ResourceRecordKey: created.ListingKey, MediaType: p.MediaType, Order: i + 1, OsmlsStoragePath: p.OsmlsStoragePath, ModificationTimestamp: now })));
+      await tx.insert(historyTransactional).values({
+        ResourceRecordKey: created.ListingKey,
+        ResourceRecordID: created.ListingId,
+        ClassName: created.PropertyType,
+        FieldName: "Media",
+        PreviousValue: null,
+        NewValue: photos.length === 1 ? "1 photo added" : `${photos.length} photos added`,
+        ChangedByMemberKey: actor.MemberKey,
+        ChangedByMemberID: actor.MemberMlsId,
+        ModificationTimestamp: now,
+      });
+      // The files are the listing's from here. They stay where they are.
+      await tx.delete(draftPhoto).where(eq(draftPhoto.DraftKey, draftKey));
+    }
+    await tx.update(listingDraft).set({ ListingKey: created.ListingKey, Answers: {}, ModificationTimestamp: now }).where(eq(listingDraft.DraftKey, draftKey));
+    return { listingKey: created.ListingKey };
   });
 }

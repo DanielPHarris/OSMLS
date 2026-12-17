@@ -9,7 +9,7 @@ import type { MapConfig } from "@/lib/map-config";
 import { EntrySections, FindQuestion, useOpenSections, type Choices } from "./entry-sections";
 
 type Props = {
-  listingKey: string | null;
+  listingKey: string;
   initial: Record<string, string>;
   statusOptions: readonly string[];
   propertyTypes: readonly string[];
@@ -29,7 +29,7 @@ export function ListingForm(props: Props) {
   return <Questions key={state.tries} {...props} state={state} action={action} pending={pending} />;
 }
 
-function Questions({ listingKey, initial, statusOptions, propertyTypes, fields, isStaffCorrection, cancelHref, mapConfig, showingChoices, state, action, pending }: Props & { state: FormState; action: (data: FormData) => void; pending: boolean }) {
+function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorrection, cancelHref, mapConfig, showingChoices, state, action, pending }: Omit<Props, "listingKey"> & { state: FormState; action: (data: FormData) => void; pending: boolean }) {
   const [values, setValues] = useState<Record<string, string>>(() => ({ ...initial, ...state.values }));
   const propertyType = values.PropertyType ?? "";
   const questions = questionsFor(fields, propertyType, false);
@@ -82,7 +82,7 @@ function Questions({ listingKey, initial, statusOptions, propertyTypes, fields, 
 
       <div className="flex gap-3">
         <button className="btn" disabled={pending}>
-          {pending ? "Saving…" : listingKey ? "Save changes" : "Create listing"}
+          {pending ? "Saving…" : "Save changes"}
         </button>
         <Link href={cancelHref} className="btn-secondary">
           Cancel

@@ -25,7 +25,7 @@ async function signIn(page: Page, who = "alex.rivera") {
 }
 async function start(page: Page) {
   await page.goto("/drafts");
-  await page.getByRole("link", { name: "Start a draft" }).click();
+  await page.getByRole("main").getByRole("link", { name: "New listing" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "New listing" })).toBeVisible();
 }
 const keyOf = (page: Page) => /\/drafts\/([0-9a-f-]{36})/.exec(page.url())![1];

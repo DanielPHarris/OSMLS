@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReportLinks } from "@/components/report-view";
+import { ListingDetails, ListingPhotos, ShowingDetails } from "@/components/listing-details";
 import { StatusBadge } from "@/components/status-badge";
 import {
   fieldLabel,
@@ -13,8 +14,7 @@ import {
 } from "@/lib/format";
 import { DOCUMENT_PERMISSION_LABELS, type DocumentPermission } from "@/lib/lookups";
 import { listFieldDefinitions } from "@/lib/field-definitions";
-import { answerAsText, answersOf, displayAnswer, fieldsFor } from "@/lib/listing-fields";
-import { monthlyDues } from "@/lib/rules/field-relations";
+import { displayAnswer } from "@/lib/listing-fields";
 import { canEdit, canViewHistory, getHistory, getListing } from "@/lib/listings";
 import { getMarketTimeline } from "@/lib/market-research";
 import { getMarketTime } from "@/lib/market-time";
@@ -32,7 +32,7 @@ import { flagsOnListing, getRelistingLink, listFlags } from "@/lib/compliance";
 
 
 const NOTICES: Record<string, string> = {
-  created: "Listing created.",
+  published: "Published. Other members can see this listing now.",
   saved: "Changes saved.",
   unchanged: "Nothing was changed.",
 };
@@ -64,48 +64,10 @@ export default async function ListingPage({
 
   const definitions = await listFieldDefinitions();
   const definitionOf = (name: string) => definitions.find((d) => d.name === name);
-  const answers = answersOf(listing);
-  const asked = fieldsFor(definitions, listing.PropertyType);
-  // What this type of property is asked, answered or not, and any other answer the listing still has.
-  const answered: [string, string][] = definitions
-    .filter((d) => asked.includes(d) || Object.hasOwn(answers, d.name))
-    .map((d) => [d.label, displayAnswer(d, answerAsText(answers[d.name])) ?? "Not answered"]);
-  // The fees reported, by the month. Not a promise that there are no others.
-  const dues = monthlyDues(listing);
   const historyValue = (field: string, value: string | null) => {
     const d = definitionOf(field);
     return d ? (displayAnswer(d, value) ?? "Not answered") : formatHistoryValue(field, value);
   };
-
-  const facts: [string, string][] = [
-    ["Property type", listing.PropertyType],
-    // Land is not asked; an older land listing may still say.
-    ...(listing.BedroomsTotal != null ? ([["Bedrooms", String(listing.BedroomsTotal)]] as [string, string][]) : []),
-    ...(listing.BathroomsTotalInteger != null ? ([["Bathrooms", String(listing.BathroomsTotalInteger)]] as [string, string][]) : []),
-    ["Living area", listing.LivingArea ? `${listing.LivingArea.toLocaleString("en-US")} sq ft` : "—"],
-    ["Lot size", listing.LotSizeAcres != null ? `${listing.LotSizeAcres} acres` : "—"],
-    ["Year built", listing.YearBuilt ? String(listing.YearBuilt) : "—"],
-    ...answered,
-    ...(dues != null ? ([["Reported dues a month", displayAnswer({ kind: "amount" }, String(dues))!]] as [string, string][]) : []),
-    [
-      "Map location",
-      listing.Latitude != null && listing.Longitude != null
-        ? `${listing.Latitude}, ${listing.Longitude}`
-        : "Not set",
-    ],
-    ["County", listing.CountyOrParish ?? "—"],
-    ["Parcel number", listing.ParcelNumber ?? "—"],
-    ["Listing contract date", formatDate(listing.ListingContractDate)],
-    ["On market date", formatDate(listing.OnMarketDate)],
-    ["Original list price", formatMoney(listing.OriginalListPrice)],
-    ...(listing.StandardStatus === "Closed"
-      ? ([
-          ["Close price", formatMoney(listing.ClosePrice)],
-          ["Close date", formatDate(listing.CloseDate)],
-        ] as [string, string][])
-      : []),
-    ["Last changed", formatDateTime(listing.ModificationTimestamp)],
-  ];
 
   return (
     <div className="space-y-6">
@@ -140,43 +102,25 @@ export default async function ListingPage({
         </div>
       </div>
 
-      {photos.length > 0 ? (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {photos.map((p) => (
-            <li key={p.MediaKey}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/media/${p.MediaKey}`} alt={`Photo ${p.Order} of ${listing.UnparsedAddress}`} className="aspect-[4/3] w-full rounded-lg object-cover" />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="card text-sm text-muted">No photos have been added to this listing.</p>
-      )}
+      <ListingPhotos photos={photos.map((p) => ({ url: `/media/${p.MediaKey}`, order: p.Order }))} address={listing.UnparsedAddress} />
 
-      <div className="grid gap-6 md:grid-cols-3">
-        <section className="card md:col-span-2">
-          <h2 className="text-base font-semibold">Details</h2>
-          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
-            {facts.map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs uppercase tracking-wide text-muted">{label}</dt>
-                <dd className="text-sm font-medium">{value}</dd>
-              </div>
-            ))}
-          </dl>
-          <h3 className="mt-5 text-sm font-semibold">Public remarks</h3>
-          <p className="mt-1 whitespace-pre-line text-sm">{listing.PublicRemarks ?? "—"}</p>
-        </section>
-        <section className="card">
-          <h2 className="text-base font-semibold">Listing agent</h2>
-          <p className="mt-3 text-sm font-medium">{agent.MemberFullName}</p>
-          <p className="text-sm text-muted">Member ID {agent.MemberMlsId}</p>
-          <p className="mt-2 text-sm">{office.OfficeName}</p>
-          <p className="text-sm text-muted">Office ID {office.OfficeMlsId}</p>
-          <p className="mt-2 text-sm">{agent.MemberEmail}</p>
-          {agent.MemberDirectPhone && <p className="text-sm">{agent.MemberDirectPhone}</p>}
-        </section>
-      </div>
+      <ListingDetails
+        listing={listing}
+        definitions={definitions}
+        agent={agent}
+        office={office}
+        more={[
+          ["On market date", formatDate(listing.OnMarketDate)],
+          ["Original list price", formatMoney(listing.OriginalListPrice)],
+          ...(listing.StandardStatus === "Closed"
+            ? ([
+                ["Close price", formatMoney(listing.ClosePrice)],
+                ["Close date", formatDate(listing.CloseDate)],
+              ] as [string, string][])
+            : []),
+          ["Last changed", formatDateTime(listing.ModificationTimestamp)],
+        ]}
+      />
 
       <section className="card" aria-labelledby="market-heading" data-testid="market">
         <h2 id="market-heading" className="text-base font-semibold">
@@ -278,31 +222,7 @@ export default async function ListingPage({
         }
       />
 
-      {showingVisible && (
-        <section className="card" aria-labelledby="showing-heading" data-testid="showing">
-          <h2 id="showing-heading" className="text-base font-semibold">
-            Showing instructions
-          </h2>
-          <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-3">
-            {(
-              [
-                ["Requirements", listing.ShowingRequirements.join(", ")],
-                ["Contact", [listing.ShowingContactName, listing.ShowingContactPhone].filter(Boolean).join(", ")],
-                ["Contact is the", listing.ShowingContactType.join(", ")],
-                ["Lockbox type", listing.LockBoxType.join(", ")],
-                ["Lockbox location", listing.LockBoxLocation ?? ""],
-              ] as [string, string][]
-            ).map(([label, value]) => (
-              <div key={label}>
-                <dt className="text-xs uppercase tracking-wide text-muted">{label}</dt>
-                <dd className="text-sm font-medium">{value || "—"}</dd>
-              </div>
-            ))}
-          </dl>
-          <h3 className="mt-4 text-sm font-semibold">Instructions</h3>
-          <p className="mt-1 whitespace-pre-line text-sm">{listing.ShowingInstructions ?? "None entered."}</p>
-        </section>
-      )}
+      {showingVisible && <ShowingDetails listing={listing} />}
 
       {documents.length > 0 && (
         <section className="card" aria-labelledby="documents-heading" data-testid="documents">

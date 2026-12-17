@@ -31,7 +31,7 @@ test("a form of over 170 questions is short to look at, and any question is a fe
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/search/);
   await page.goto("/drafts");
-  await page.getByRole("link", { name: "Start a draft" }).click();
+  await page.getByRole("main").getByRole("link", { name: "New listing" }).click();
   await page.getByLabel("Property type").selectOption("Residential");
   await expect(page.getByTestId("save-status")).toHaveText("All changes saved");
   await page.reload();

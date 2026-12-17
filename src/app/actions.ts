@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth";
 import { addDocument, removeDocument, replaceDocument, updateDocument } from "@/lib/documents";
 import type { FieldErrors } from "@/lib/listing-input";
 import { MULTI_VALUE_SEPARATOR } from "@/lib/lookups";
-import { ListingError, addPhoto, createListing, orderPhotos, removePhoto, updateListing } from "@/lib/listings";
+import { ListingError, addPhoto, orderPhotos, removePhoto, updateListing } from "@/lib/listings";
 import { keysFrom, ordersFrom } from "@/lib/photo-orders";
 import { withOneSettingsVersion } from "@/lib/market-time";
 import { getCurrentMember } from "@/lib/session";
@@ -60,31 +60,24 @@ function failure(err: unknown, values?: Record<string, string>): FormState {
   throw err;
 }
 
-/** Creates a listing when listingKey is null; otherwise edits that listing. */
+/** Saves changes to a listing. A new one begins as a draft: see draft-actions.ts. */
 export async function saveListing(
-  listingKey: string | null,
+  listingKey: string,
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
   const actor = await getCurrentMember();
   if (!actor) redirect("/sign-in");
   const values = textValues(formData);
-  let key: string;
   let outcome: string;
   try {
-    if (listingKey) {
-      const result = await withOneSettingsVersion(() => updateListing(actor, listingKey, values, values.correctionReason));
-      key = result.listing.ListingKey;
-      outcome = result.changedFields.length ? "saved" : "unchanged";
-    } else {
-      key = (await withOneSettingsVersion(() => createListing(actor, values))).ListingKey;
-      outcome = "created";
-    }
+    const result = await withOneSettingsVersion(() => updateListing(actor, listingKey, values, values.correctionReason));
+    outcome = result.changedFields.length ? "saved" : "unchanged";
   } catch (err) {
     return failure(err, values);
   }
   revalidatePath("/", "layout");
-  redirect(`/listings/${key}?notice=${outcome}`);
+  redirect(`/listings/${listingKey}?notice=${outcome}`);
 }
 
 /** Adds one photo. The page sends however many were chosen one at a time, so that each succeeds or fails by itself. */

@@ -35,7 +35,7 @@ type Chosen = { file: File; key: string };
 /** A photo that was refused, or whose answer was lost: only that one is worth sending again. */
 type Failed = Chosen & { why: string; again: boolean };
 
-export function PhotoManager({ photos, actions, isStaffCorrection = false, draft = false }: { photos: Photo[]; actions: PhotoActions; isStaffCorrection?: boolean; /** Seen by no one else, so its order is saved without being asked for. */ draft?: boolean }) {
+export function PhotoManager({ photos, actions, isStaffCorrection = false, draft = false, onSettled }: { photos: Photo[]; actions: PhotoActions; isStaffCorrection?: boolean; /** Seen by no one else, so its order is saved without being asked for. */ draft?: boolean; /** Told whether the photos are as the agent left them: none being added, none refused and not yet seen, and their order saved. */ onSettled?: (settled: boolean) => void }) {
   const [reason, setReason] = useState("");
   const [needsReason, setNeedsReason] = useState(false);
   const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
@@ -147,6 +147,13 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
     return () => clearTimeout(timer);
   }, [waiting, arranged]);
 
+  const settled = !sending && !moved && !saving && failed.length === 0;
+  const tellSettled = useRef(onSettled);
+  useEffect(() => {
+    tellSettled.current = onSettled;
+  });
+  useEffect(() => tellSettled.current?.(settled), [settled]);
+
   const again = failed.filter((f) => f.again);
   const choose = (files: Iterable<File>) => add([...files].map((file) => ({ file, key: newKey() })));
   const movable = shown.length > 1 && !saving;
@@ -207,11 +214,16 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
               </li>
             ))}
           </ul>
-          {again.length > 0 && (
-            <button type="button" className="btn-secondary mt-2" onClick={() => add(again, true)}>
-              Try again
+          <div className="mt-2 flex flex-wrap gap-2">
+            {again.length > 0 && (
+              <button type="button" className="btn-secondary" onClick={() => add(again, true)}>
+                Try again
+              </button>
+            )}
+            <button type="button" className="btn-secondary" onClick={() => setFailed([])}>
+              Continue without {failed.length === 1 ? "it" : "them"}
             </button>
-          )}
+          </div>
         </div>
       )}
       {shown.length === 0 ? (

@@ -306,6 +306,11 @@ export const listingDraft = pgTable(
     Answers: jsonb().$type<Record<string, string>>().notNull().default({}),
     // Goes up by one with every change, photos included.
     Revision: integer().notNull().default(1),
+    // The listing it was published as. The row is then only that: its answers and photos are the listing's, and it
+    // is what keeps a draft from being published twice.
+    ListingKey: uuid()
+      .unique()
+      .references(() => property.ListingKey),
     OriginalEntryTimestamp: timestamptz().notNull().defaultNow(),
     ModificationTimestamp: timestamptz().notNull().defaultNow(),
   },

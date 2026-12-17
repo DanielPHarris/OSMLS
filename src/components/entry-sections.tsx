@@ -40,7 +40,7 @@ const NOTES: Readonly<Record<string, ReactNode>> = {
 };
 
 const questionId = (name: string) => `question-${name}`;
-export type OpenSections = { isOpen: (section: string) => boolean; set: (changes: Record<string, boolean>) => void; goTo: (question: EntryField) => void };
+export type OpenSections = { isOpen: (section: string) => boolean; set: (changes: Record<string, boolean>) => void; goTo: (question: EntryField) => void; goToSection: (section: string) => void };
 
 /** Which sections are open. Each starts as it should and then stays as it is left: finishing the last answer in one does not fold it away. */
 export function useOpenSections(sections: Section[], needed: ReadonlySet<string>): OpenSections {
@@ -54,6 +54,10 @@ export function useOpenSections(sections: Section[], needed: ReadonlySet<string>
   return {
     isOpen: (section) => open[section] ?? true,
     set,
+    goToSection: (section) => {
+      flushSync(() => set({ [section]: true }));
+      document.querySelector(`[data-section="${section}"]`)?.scrollIntoView({ block: "center" });
+    },
     goTo: (question) => {
       // Open first: what is folded away cannot be gone to.
       flushSync(() => set({ [question.section]: true }));

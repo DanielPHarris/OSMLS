@@ -8,8 +8,9 @@ What agents do in OSMLS: enter and change listings, search, research the market,
 
 One workflow, end to end:
 
-1. **An agent creates a listing.** Required fields and formats are validated. Only
-   permitted status changes are allowed. Photos can be added several at once and put in
+1. **An agent creates a listing.** It begins as a [private draft](#private-drafts), and is
+   published once every required field is there and valid. After that only permitted
+   status changes are allowed. Photos can be added several at once and put in
    order; the first is the main photo, shown in search results.
 2. **Another agent finds it.** Search by listing number, address, price or any other
    filter, then open the full listing. See [Search](#search).
@@ -61,9 +62,9 @@ MLS operators can [add more](administration.md#listing-fields).
 
 ### Private drafts
 
-Under **My drafts**, an agent begins a listing with whatever is known, even one fact or a
-photo, and comes back to it later. Publishing from a draft is the next step of this phase
-and is not built yet; until then a listing is entered under New listing.
+**New listing** begins a draft: an agent enters whatever is known, even one fact or a photo,
+and comes back to it later under **My drafts**. Listings [imported from a
+file](data-exchange.md#importing-new-listings) are created directly.
 
 - **Only the agent who started a draft can see it,** its photos included. To anyone else,
   MLS staff among them, it does not exist. It is in no search, report, feed or export, has
@@ -82,6 +83,21 @@ and is not built yet; until then a listing is entered under New listing.
   kept in the draft and named as not part of the listing.
 - **A draft stays until its agent deletes it.** It is then gone at once, and its photos'
   files at the next cleanup after a backup. A backup made earlier still holds them.
+
+**Reviewing and publishing.** Review shows the draft as other members would see the
+listing, what is left to finish, and what will not be part of it. It is published from
+there and nowhere else, as Coming Soon or Active; neither is chosen for the agent.
+
+- **What was reviewed is what is published.** If an answer, a photo, their order, the MLS's
+  fields or the agent's office has changed since the review was opened, nothing is
+  published and the agent is shown the draft as it is now.
+- **Once.** A click repeated, or sent again because the connection was lost, finds the
+  listing already made. Another device with the draft still open is told it was published.
+- **By the rules of the day,** the same that any new listing is held to. A draft begun
+  under older rules answers to the present ones.
+- The listing takes its number, its history and its photos, in their order, at that moment.
+  Time spent as a draft is in no market-time figure; from then on the MLS's
+  [market-time settings](#market-research) apply.
 
 ## Search
 

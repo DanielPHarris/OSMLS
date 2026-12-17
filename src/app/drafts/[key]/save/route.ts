@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DraftNotFound, saveDraft } from "@/lib/drafts";
+import { DraftNotFound, DraftPublished, saveDraft } from "@/lib/drafts";
 import { ListingError } from "@/lib/listings";
 import { getCurrentMember } from "@/lib/session";
 
@@ -29,6 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ key
     return answer(200, await saveDraft(actor, (await params).key, asked.data.changes, asked.data.started));
   } catch (err) {
     if (err instanceof DraftNotFound) return answer(404, { message: err.message });
+    if (err instanceof DraftPublished) return answer(409, { message: err.message, listingKey: err.listingKey });
     if (err instanceof ListingError) return answer(400, { message: err.message });
     throw err;
   }

@@ -94,6 +94,7 @@ Columns that are not in the Data Dictionary start with `Osmls`:
 | `OsmlsDataConsumer` (table) | Outside systems that may read a data exchange feed, each with its feed and the hash of its bearer token |
 | `OsmlsDataRequest` (table) | Each request a data consumer made, the feed that answered, and how many records it was given |
 | `OsmlsExport` (table) | Each file a member exported from a search: who, which kind, the search, and how many listings |
+| `OsmlsListingDraft`, `OsmlsDraftPhoto` (tables) | Listings agents have begun and not published, with what was typed, and their photos. A published draft keeps only the listing it became |
 | `OsmlsImport`, `OsmlsImportRow` (tables) | Each file of new listings staff uploaded, each row's outcome, and the listing it created |
 | `Member.OsmlsUserId` | Links a member to their sign-in account |
 | `OsmlsFieldDefinition` (table) | Listing fields described as data: name, label, kind, limits, and the property types asked |

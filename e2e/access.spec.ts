@@ -4,6 +4,7 @@
  * actually sends: the listing page, search results, and direct requests for each
  * document. Checking the response text catches anything sent but not displayed.
  */
+import { newListing, publish } from "./entry";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -65,7 +66,9 @@ test("documents and showing instructions reach only those allowed to see them", 
   // ---- The listing agent sets everything up through the application ----
   const alex = await contextFor(browser, "listingAgent");
   const page = await alex.newPage();
-  await page.goto("/listings/new");
+  await newListing(page);
+  await page.getByLabel("Property type").selectOption("Residential");
+  await page.getByLabel("Listing contract date").fill("2026-01-05");
   await page.getByLabel("List price").fill("640000");
   await page.getByLabel("Street number").fill("17");
   await page.getByLabel("Street name").fill(street);
@@ -79,8 +82,7 @@ test("documents and showing instructions reach only those allowed to see them", 
   await page.getByLabel("Supra").check();
   await page.getByLabel("Lockbox location").fill(LOCKBOX_MARK);
   await expect(page.getByText("Do not enter lockbox combinations or gate codes here.")).toBeVisible();
-  await page.getByRole("button", { name: "Create listing" }).click();
-  await expect(page.getByRole("status")).toContainText("Listing created.");
+  await publish(page);
   const listingPath = new URL(page.url()).pathname;
   const listingId = await page.getByTestId("listing-id").innerText();
 

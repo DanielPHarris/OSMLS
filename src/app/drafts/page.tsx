@@ -21,11 +21,11 @@ export default async function DraftsPage() {
         </div>
         {/* Never fetched ahead: each has an address of its own. */}
         <Link href="/drafts/new" prefetch={false} className="btn">
-          Start a draft
+          New listing
         </Link>
       </div>
       {drafts.length === 0 ? (
-        <p className="card text-sm text-muted">No drafts yet. Start one with whatever you have: an address, a photo, or a single fact.</p>
+        <p className="card text-sm text-muted">No drafts yet. Start a new listing with whatever you have: an address, a photo, or a single fact.</p>
       ) : (
         <ul className="space-y-3" data-testid="drafts">
           {drafts.map(({ draft, firstPhotoKey, photoCount, left }) => {
@@ -50,8 +50,8 @@ export default async function DraftsPage() {
                   </p>
                 </div>
                 <div className="flex gap-2 max-sm:col-span-2">
-                  <Link href={`/drafts/${draft.DraftKey}`} className="btn max-sm:flex-1" aria-label={`Continue ${address ?? "the draft with no address"}`}>
-                    Continue
+                  <Link href={`/drafts/${draft.DraftKey}${left ? "" : "/review"}`} className="btn max-sm:flex-1" aria-label={`${left ? "Continue" : "Review"} ${address ?? "the draft with no address"}`}>
+                    {left ? "Continue" : "Review"}
                   </Link>
                   <DeleteDraft draftKey={draft.DraftKey} what={`the draft ${address ? `for ${address}` : "with no address"}`} />
                 </div>

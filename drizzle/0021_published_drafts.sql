@@ -1,0 +1,3 @@
+ALTER TABLE "OsmlsListingDraft" ADD COLUMN "ListingKey" uuid;--> statement-breakpoint
+ALTER TABLE "OsmlsListingDraft" ADD CONSTRAINT "OsmlsListingDraft_ListingKey_Property_ListingKey_fk" FOREIGN KEY ("ListingKey") REFERENCES "public"."Property"("ListingKey") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "OsmlsListingDraft" ADD CONSTRAINT "OsmlsListingDraft_ListingKey_unique" UNIQUE("ListingKey");

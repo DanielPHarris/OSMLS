@@ -824,8 +824,8 @@ The maintainer has since added one phase:
    | Step | Delivers | Status |
    | --- | --- | --- |
    | 1 | Photos on a listing: several added at once, put in order, and the main one chosen | Done 2026-12-16 |
-   | 2 | Drafts: saved automatically, listed under My drafts, showing what is left to finish, with their own photos; and the entry form as one page of sections that fold, with a way to find a question | Built 2026-12-16, in review |
-   | 3 | A review screen, and publishing as Coming Soon or Active. From here every listing entered by hand begins as a draft | Not started |
+   | 2 | Drafts: saved automatically, listed under My drafts, showing what is left to finish, with their own photos; and the entry form as one page of sections that fold, with a way to find a question | Done 2026-12-16 |
+   | 3 | A review screen, and publishing as Coming Soon or Active. From here every listing entered by hand begins as a draft | Built 2026-12-17, in review |
 
    Rules across the phase:
    - **A draft is private.** Only the agent who started it can see it, its photos

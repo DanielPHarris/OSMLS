@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
-import { labelOf, questionsFor, sectionsOf } from "@/lib/entry-form";
+import { useEffect, useRef, useState } from "react";
+import { PHOTOS, labelOf, questionsFor, sectionsOf } from "@/lib/entry-form";
 import type { DraftState } from "@/lib/drafts";
 import type { FieldDefinition } from "@/lib/listing-fields";
 import type { MapConfig } from "@/lib/map-config";
@@ -19,6 +19,7 @@ const SAID: Record<SaveStatus, { text: string; tone: string }> = {
   waiting: { text: "Not saved. No connection. Keep this page open: it will keep trying.", tone: "font-semibold text-red-800" },
   "signed-out": { text: "Not saved. You are signed out. Keep this page open, and sign in again in another tab.", tone: "font-semibold text-red-800" },
   gone: { text: "Not saved. This draft was deleted on another page or device.", tone: "font-semibold text-red-800" },
+  published: { text: "This draft was published on another page or device. What is typed here is no longer saved.", tone: "font-semibold text-red-800" },
   refused: { text: "Not saved.", tone: "font-semibold text-red-800" },
 };
 const things = (n: number) => `${n} ${n === 1 ? "thing" : "things"} left to finish`;
@@ -50,6 +51,19 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
   const open = useOpenSections(sections, needed);
   const [listOpen, setListOpen] = useState(false);
 
+  // From the review, to the question it named.
+  const arrived = useRef(() => {});
+  useEffect(() => {
+    arrived.current = () => {
+      const named = questions.find((q) => `#question-${q.name}` === location.hash);
+      if (named) open.goTo(named);
+    };
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => arrived.current(), 0);
+    return () => clearTimeout(timer);
+  }, []);
+
   // Going elsewhere in OSMLS finishes saving first, and asks only if that cannot be done.
   const form = useRef<HTMLDivElement>(null);
   const unsaved = status !== "saved" && status !== "untouched";
@@ -58,6 +72,19 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
   const street = [values.StreetNumber, values.StreetName].filter((v) => v?.trim()).join(" ");
   const title = [street, values.City].filter((v) => v?.trim()).join(", ") || "New listing";
   const said = status === "saved" && conflicts.length > 0 ? { text: "Saved, except for what is below.", tone: "font-semibold text-amber-900" } : SAID[status];
+
+  const [photosSettled, setPhotosSettled] = useState(true);
+  // Nothing is reviewed while part of it is undecided: what is looked over has to be what there is.
+  const first = conflicts.length > 0 ? "Choose between the two answers above before reviewing." : !photosSettled ? "Finish with the photos before reviewing." : null;
+  const review = first ? (
+    <button type="button" className="btn" title={first} onClick={() => (conflicts.length > 0 ? scrollTo({ top: 0 }) : open.goToSection(PHOTOS))}>
+      Review
+    </button>
+  ) : (
+    <Link href={`/drafts/${draftKey}/review`} prefetch={false} className="btn">
+      Review
+    </Link>
+  );
 
   const left = (
     <ul className="space-y-1">
@@ -85,15 +112,25 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
   return (
     <div ref={form} className="max-md:pb-24" onBlur={() => setTyping(null)}>
       <div className="sticky top-0 z-20 -mx-4 border-b border-line bg-paper px-4 py-3">
-        <h1 className="truncate text-xl font-semibold">{title}</h1>
-        <p role="status" data-testid="save-status" className={`text-sm ${said.tone}`}>
-          {said.text}
-          {status === "refused" && ` ${draft.message}`}
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-semibold">{title}</h1>
+            <p role="status" data-testid="save-status" className={`text-sm ${said.tone}`}>
+              {said.text}
+              {status === "refused" && ` ${draft.message}`}
+            </p>
+          </div>
+          <div className="max-md:hidden">{review}</div>
+        </div>
         {status === "gone" && (
           <button type="button" className="btn-secondary mt-2" onClick={draft.beginAgain}>
             Start it again with what is on this page
           </button>
+        )}
+        {draft.listingKey && (
+          <Link href={`/listings/${draft.listingKey}`} className="btn-secondary mt-2">
+            Open the listing
+          </Link>
         )}
         {conflicts.length > 0 && (
           <div role="alert" className="mt-2 max-h-[40vh] space-y-3 overflow-auto rounded-md bg-amber-50 p-3 text-sm text-amber-900">
@@ -153,6 +190,7 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
               content: (
                 <PhotoManager
                   draft
+                  onSettled={setPhotosSettled}
                   photos={photos}
                   actions={{
                     ...photoActions,
@@ -167,9 +205,13 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
               ),
             }}
           />
-          <Link href="/drafts" className="btn-secondary">
-            Leave and finish later
-          </Link>
+          {first && <p className="text-sm text-amber-900">{first}</p>}
+          <div className="flex flex-wrap gap-3">
+            {review}
+            <Link href="/drafts" className="btn-secondary">
+              Leave and finish later
+            </Link>
+          </div>
         </div>
         <aside className="card sticky top-32 max-h-[70vh] overflow-auto max-md:hidden" aria-label="What is left" data-testid="left-to-finish">
           {problems.length > 0 ? (
@@ -184,6 +226,7 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
       </div>
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-white px-4 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgb(0_0_0/0.08)] md:hidden">
         {listOpen && problems.length > 0 && <div className="max-h-[45vh] overflow-auto py-2">{left}</div>}
+        <div className="flex items-center justify-between gap-3">
         {problems.length > 0 ? (
           <button type="button" className="min-h-11 text-sm font-semibold text-brand underline" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
             {things(problems.length)}
@@ -191,6 +234,8 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
         ) : (
           <p className="py-3 text-sm font-semibold text-green-800">Everything needed is here.</p>
         )}
+        {review}
+        </div>
       </div>
     </div>
   );

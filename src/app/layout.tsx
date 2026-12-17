@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { signOut } from "./actions";
-import { PhoneMenu } from "@/components/phone-menu";
+import { PhoneMenu, type MenuLink } from "@/components/phone-menu";
 import { can, canSeeMembers } from "@/lib/access";
 import { getCurrentMember } from "@/lib/session";
 import "./globals.css";
@@ -11,14 +11,17 @@ export const metadata: Metadata = {
   description: "An open-source MLS platform",
 };
 
+// Never fetched ahead: each new listing is given an address of its own when it is asked for.
+const newListing: MenuLink = { href: "/drafts/new", label: "New listing", prefetch: false };
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const current = await getCurrentMember();
-  const links = current
+  const links: MenuLink[] = current
     ? [
         { href: "/search", label: "Search" },
         { href: "/saved-searches", label: "Saved searches" },
         { href: "/collections", label: "Collections" },
-        ...(current.OsmlsRole === "agent" ? [{ href: "/search?mine=1&s=1", label: "My listings" }, { href: "/drafts", label: "My drafts" }, { href: "/listings/new", label: "New listing" }] : []),
+        ...(current.OsmlsRole === "agent" ? [{ href: "/search?mine=1&s=1", label: "My listings" }, { href: "/drafts", label: "My drafts" }, newListing] : []),
         ...(canSeeMembers(current) ? [{ href: "/admin/members", label: "Members" }] : []),
         ...(can(current, "offices") ? [{ href: "/admin/offices", label: "Offices" }] : []),
         ...(can(current, "compliance") ? [{ href: "/admin/flags", label: "Flags" }] : []),
@@ -44,7 +47,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {current && (
               <>
                 <nav className="flex gap-4 text-sm font-medium max-md:hidden">
-                  {links.map(({ href, label }) => <Link key={href} href={href}>{label}</Link>)}
+                  {links.map(({ href, label, prefetch }) => <Link key={href} href={href} prefetch={prefetch}>{label}</Link>)}
                 </nav>
                 <div className="ml-auto flex items-center gap-3 text-sm max-md:hidden">
                   <span className="text-muted">{who}</span>

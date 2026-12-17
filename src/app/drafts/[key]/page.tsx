@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { deleteDraftPhoto, saveDraftPhotoOrder, uploadDraftPhoto } from "@/app/draft-actions";
 import { DraftEditor } from "@/components/draft-editor";
-import { draftState, getDraft } from "@/lib/drafts";
+import { draftState, getDraft, publishedAs } from "@/lib/drafts";
 import { listFieldDefinitions } from "@/lib/field-definitions";
 import { isKey } from "@/lib/listings";
 import { LOCK_BOX_TYPES, PROPERTY_TYPES, SHOWING_CONTACT_TYPES, SHOWING_REQUIREMENTS } from "@/lib/lookups";
@@ -16,6 +16,8 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
   if (current.OsmlsRole !== "agent") redirect("/search");
   const { key } = await params;
   const found = await getDraft(current, key);
+  const listingKey = found ? null : await publishedAs(current, key);
+  if (listingKey) redirect(`/listings/${listingKey}`);
   // A new draft has an address before it has anything in it. Someone else's looks the same from here, and will not save.
   if (!found && !(isKey(key) && (await searchParams).new)) notFound();
   const fields = await listFieldDefinitions();

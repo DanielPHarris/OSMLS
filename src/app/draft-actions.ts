@@ -2,9 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { addDraftPhoto, deleteDraft, orderDraftPhotos, removeDraftPhoto } from "@/lib/drafts";
+import { addDraftPhoto, deleteDraft, orderDraftPhotos, publishDraft, removeDraftPhoto } from "@/lib/drafts";
 import { ListingError } from "@/lib/listings";
 import { keysFrom, ordersFrom } from "@/lib/photo-orders";
+import { withOneSettingsVersion } from "@/lib/market-time";
 import { getCurrentMember } from "@/lib/session";
 import type { FormState } from "./actions";
 
@@ -40,4 +41,14 @@ export async function deleteDraftPhoto(draftKey: string, photoKey: string): Prom
 
 export async function deleteDraftAction(draftKey: string): Promise<FormState> {
   return change((actor) => deleteDraft(actor, String(draftKey)));
+}
+
+/** Answers with the listing, and does not go to it: if the reply is lost the page is still there to ask again. */
+export async function publishDraftAction(draftKey: string, seal: string, status: string): Promise<FormState & { listingKey?: string }> {
+  let listingKey: string | undefined;
+  const result = await change(async (actor) => {
+    ({ listingKey } = await withOneSettingsVersion(() => publishDraft(actor, String(draftKey), String(seal), String(status))));
+  });
+  if (listingKey) revalidatePath("/", "layout");
+  return { ...result, listingKey };
 }

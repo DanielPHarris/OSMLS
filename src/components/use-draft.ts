@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Change, DraftState } from "@/lib/drafts";
 
 type Values = Record<string, string>;
-export type SaveStatus = "untouched" | "saving" | "saved" | "waiting" | "signed-out" | "gone" | "refused";
+export type SaveStatus = "untouched" | "saving" | "saved" | "waiting" | "signed-out" | "gone" | "published" | "refused";
 
 /** Longest that typing waits to be saved. */
 const SAVE_AFTER = 1000;
@@ -26,6 +26,8 @@ export function useDraft(draftKey: string, initial: DraftState, begun: boolean, 
   const [state, setState] = useState(initial);
   const [status, setStatus] = useState<SaveStatus>(begun ? "saved" : "untouched");
   const [message, setMessage] = useState<string | null>(null);
+  /** What it was published as, from another page or device, while it was open here. */
+  const [listingKey, setListingKey] = useState<string | null>(null);
   /** Answers changed here and elsewhere too, with what they are elsewhere. They wait for the agent to choose. */
   const [conflicts, setConflicts] = useState<Values>({});
 
@@ -71,7 +73,7 @@ export function useDraft(draftKey: string, initial: DraftState, begun: boolean, 
       if (any) setStatus((s) => (s === "waiting" || s === "signed-out" ? s : "saving"));
       const nth = sends.current + 1;
       let response: Response;
-      let content: DraftState & { conflicts: string[]; message?: string };
+      let content: DraftState & { conflicts: string[]; message?: string; listingKey?: string };
       try {
         response = await request(changes, { signal: AbortSignal.timeout(GIVE_UP_AFTER) });
         content = await response.json();
@@ -85,7 +87,8 @@ export function useDraft(draftKey: string, initial: DraftState, begun: boolean, 
         // Sending it again would be answered the same.
         now.current.stopped = true;
         setMessage(content.message ?? null);
-        setStatus(response.status === 404 ? "gone" : "refused");
+        setListingKey(content.listingKey ?? null);
+        setStatus(response.status === 404 ? "gone" : response.status === 409 ? "published" : "refused");
         return false;
       }
 
@@ -191,6 +194,7 @@ export function useDraft(draftKey: string, initial: DraftState, begun: boolean, 
     state,
     status,
     message,
+    listingKey,
     conflicts,
     change,
     choose,
