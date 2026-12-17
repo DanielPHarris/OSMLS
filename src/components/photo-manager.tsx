@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { deletePhoto, savePhotoOrder, uploadPhoto, type FormState } from "@/app/actions";
 import { MAX_PHOTOS_PER_LISTING, MAX_PHOTO_BYTES } from "@/lib/rules/local";
 
@@ -31,7 +31,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
   const [failed, setFailed] = useState<Failed[]>([]);
   // The order as arranged here and not yet saved. Null when it is the listing's own.
   const [arranged, setArranged] = useState<string[] | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, startSaving] = useTransition();
   const [result, setResult] = useState<FormState>({});
   const [dragged, setDragged] = useState<string | null>(null);
 
@@ -112,17 +112,16 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
     setArranged(keys);
   };
 
-  const save = async () => {
+  // A transition, so that the arrangement is let go only as the page shows the saved order, and never the old one between.
+  const save = () => {
     if (!hasReason()) return;
-    setSaving(true);
-    try {
-      const answer = await savePhotoOrder(listingKey, shown.map((p) => p.MediaKey), reason);
-      setResult(answer);
-      if (answer.ok) setArranged(null);
-    } catch {
-      setResult({ message: "The order could not be saved. Check your connection and try again." });
-    }
-    setSaving(false);
+    startSaving(async () => {
+      const answer = await savePhotoOrder(listingKey, shown.map((p) => p.MediaKey), reason).catch((): FormState => ({ message: "The order could not be saved. Check your connection and try again." }));
+      startSaving(() => {
+        setResult(answer);
+        if (answer.ok) setArranged(null);
+      });
+    });
   };
 
   const again = failed.filter((f) => f.again).map((f) => f.file);

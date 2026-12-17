@@ -100,9 +100,21 @@ test("photos are put in order by button and by dragging, and saved once", async 
   expect(asked).toHaveLength(2);
   expect(await shown(page)).toEqual([c, a, b]);
 
+  // Every order the page shows from here on is noted: it must not fall back to the old one on the way to saying it is saved.
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    const note = () => {
+      seen.add([...document.querySelectorAll('img[alt^="Photo "]')].map((i) => i.getAttribute("src")!.split("/").pop()).join());
+      requestAnimationFrame(note);
+    };
+    note();
+    (window as unknown as { seen: Set<string> }).seen = seen;
+  });
   await page.getByRole("button", { name: "Save photo order" }).click();
   await expect(page.getByText("Photo order saved.")).toBeVisible();
   await expect(page.getByText("not saved yet")).toHaveCount(0);
+  await expect(page.getByRole("img", { name: "Photo 1", exact: true })).toHaveAttribute("src", `/media/${c}`);
+  expect(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen])).toEqual([[c, a, b].join()]);
   expect(await stored()).toEqual([c, a, b]);
   await page.getByRole("link", { name: "Back to listing" }).click();
   await expect(page.getByRole("img", { name: /^Photo 1 of/ })).toHaveAttribute("src", `/media/${c}`);
