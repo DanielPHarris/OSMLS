@@ -6,6 +6,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { openAdmin } from "./admin-menu";
 import { Client } from "pg";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -95,7 +96,7 @@ test("staff add an office and move a signed-in agent into it; the agent's access
 
   // ---- 1. Staff create an office ----
   await signIn(page, STAFF);
-  await page.getByRole("link", { name: "Offices" }).click();
+  await openAdmin(page, "Offices");
   const add = page.getByTestId("add-office");
   await add.getByLabel("Office name").fill(NEW_OFFICE);
   await add.getByLabel("Office ID").fill(`NEW${run}`);

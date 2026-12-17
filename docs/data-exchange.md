@@ -20,7 +20,7 @@ What it carries is for the MLS to decide; these are OSMLS's starting choices.
 lists every resource and field the feed may carry, by hand. It is the only source
 for the feed's metadata, its Field and Lookup resources, its responses, and what
 a query may name. A column added to the database is not served until it is added
-there. **Data access** in the page header shows the list to staff.
+there. **Administration**, then **Data access**, shows the list to staff.
 
 | Resource | Carries |
 | --- | --- |
@@ -249,7 +249,7 @@ and an exact count of a search that was cut off.
 ## Importing new listings
 
 Staff who hold "Import listings"
-load new listings from a CSV file, at **Imports** in the page header.
+load new listings from a CSV file, at **Administration**, then **Imports**.
 
 **What it cannot do.** OSMLS can support evaluation and new listing entry, but
 this importer cannot migrate an existing MLS's historical records. It cannot bring

@@ -8,7 +8,7 @@ What MLS staff do in OSMLS: manage members and offices, hold separate permission
 
 MLS staff can add a member, change
 a member's details and role, and suspend or reinstate a member's access, at
-**Members** in the page header. Offices and brokerages, and staff permissions, are described below.
+**Administration**, then **Members**. Offices and brokerages, and staff permissions, are described below.
 
 - **Who may.** Staff who hold "Manage members", for agents; staff accounts take
   "Manage staff" (see staff permissions below). For anyone else these pages and
@@ -146,7 +146,7 @@ by individual staff accounts:
   until someone narrows it.
 
 **Market-time settings.** Staff who hold "Manage settings" change the six settings
-at **Settings** in the page header. No redeployment or restart is involved.
+at **Administration**, then **Settings**. No redeployment or restart is involved.
 
 - **Limits.** At least one status must gain days, chosen from the standard
   statuses other than Closed, Canceled, Expired and Withdrawn. The relisting gap
@@ -190,7 +190,7 @@ a description.
   If something needs correcting, staff correct it the ordinary way, with its own
   reason and history entry.
 - **Who handles them.** Staff who hold "Manage compliance" see every flag at
-  **Flags** in the page header, narrowed by state, category, and listing office,
+  **Administration**, then **Flags**, narrowed by state, category, and listing office,
   and close each as Resolved or Dismissed with a note. A closed flag is final; a
   new problem is a new flag.
 - **Who sees what.**

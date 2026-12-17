@@ -9,7 +9,7 @@ import { TickGuard } from "@/components/tick-guard";
 import { listFieldDefinitions } from "@/lib/field-definitions";
 import { formatDate, formatMoney } from "@/lib/format";
 import { answerAsText, answersOf, displayAnswer, retiredIn } from "@/lib/listing-fields";
-import { CLOSED_WITHIN, SEARCH_SORTS, countUnanswered, parseBounds, searchListings } from "@/lib/listings";
+import { CLOSED_WITHIN, SEARCH_SORTS, countUnanswered, hasListings, parseBounds, searchListings } from "@/lib/listings";
 import { PROPERTY_TYPES, STANDARD_STATUSES } from "@/lib/lookups";
 import { getMapConfig } from "@/lib/map-config";
 import { monthlyDues } from "@/lib/rules/field-relations";
@@ -84,12 +84,13 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
   const left = blank.questions.length === 1 ? `did not answer “${blank.questions[0].label}”` : "left one answer blank";
   const matches = unsorted === start ? "listing" : "matching listing";
+  const empty = total === 0 && !(await hasListings());
   const heading = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <div>
         <h1 className={mine ? "text-sm font-semibold text-muted" : "sr-only"}>{mine ? "My listings" : "Search listings"}</h1>
         <p role="status" className="text-xl font-bold" data-testid="result-count">
-          {showBlank ? `${count(total, "listing")} that ${left}` : total === 0 ? "No listings match" : count(total, matches)}
+          {showBlank ? `${count(total, "listing")} that ${left}` : empty ? "No listings yet" : total === 0 ? "No listings match" : count(total, matches)}
         </p>
         {showBlank && <p className="text-sm text-muted">{total === 1 ? "It fits" : "They fit"} everything else.</p>}
         {withoutLocation > 0 && (
@@ -131,8 +132,29 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     <TickGuard>
       {rows.length === 0 ? (
         <div className="card py-10 text-center">
-          <p className="font-semibold">No listings match</p>
-          <p className="mt-1 text-sm text-muted">Change or remove a filter above{blank.total > 0 ? `, or look at the ${blank.total.toLocaleString("en-US")} that ${left}` : ""}.</p>
+          {empty ? (
+            <>
+              <p className="font-semibold">There are no listings yet</p>
+              <p className="mt-1 text-sm text-muted">
+                {current.OsmlsRole === "agent" ? (
+                  <>
+                    Begin the first one with{" "}
+                    <Link href="/drafts/new" prefetch={false} className="text-brand underline">
+                      New listing
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  <>They appear here as agents publish them. A new MLS begins with its offices, and then its members, both under Administration.</>
+                )}
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold">No listings match</p>
+              <p className="mt-1 text-sm text-muted">Change or remove a filter above{blank.total > 0 ? `, or look at the ${blank.total.toLocaleString("en-US")} that ${left}` : ""}.</p>
+            </>
+          )}
         </div>
       ) : (
         <>

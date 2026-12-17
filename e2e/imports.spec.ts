@@ -6,6 +6,7 @@
  * creates nothing.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { adminLink, openAdmin } from "./admin-menu";
 import { results, typeInBox } from "./search-page";
 import { Client } from "pg";
 
@@ -39,7 +40,7 @@ test("staff preview an import, commit it, and the listing is an ordinary one und
   const listings = async () => (await db.query(`select "ListingKey", "ListingId" from "Property" where "StreetName" = $1 order by "StreetNumber"`, [STREET])).rows;
   try {
     await signIn(page, "morgan.ellis@osmls.example");
-    await page.getByRole("link", { name: "Imports" }).click();
+    await openAdmin(page, "Imports");
     await expect(page.getByRole("heading", { name: "Import listings" })).toBeVisible();
 
     // ---- A file with a valid row, an invalid row, and a repeated source identifier ----
@@ -76,7 +77,7 @@ test("staff preview an import, commit it, and the listing is an ordinary one und
     await expect(results(agent)).toHaveCount(1);
     await expect(results(agent)).toContainText(created.ListingId);
     // An agent has no import screens.
-    await expect(agent.getByRole("link", { name: "Imports" })).toHaveCount(0);
+    await expect(adminLink(agent, "Imports")).toHaveCount(0);
     expect((await agent.goto("/admin/imports"))?.status()).toBe(404);
 
     // ---- The same file again creates nothing ----

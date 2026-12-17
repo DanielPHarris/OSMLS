@@ -12,6 +12,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { adminLink, openAdmin } from "./admin-menu";
 import { Client } from "pg";
 
 const run = Date.now();
@@ -81,7 +82,7 @@ test("an overdue backup is emailed once, not again, and once more when a backup 
   scheduled();
   expect(await overdue()).toBe(0);
   expect(await received(0)).toEqual([]);
-  await page.getByRole("link", { name: "Operations" }).click();
+  await openAdmin(page, "Operations");
   await expect(page.getByTestId("conditions")).toContainText("Nothing is recorded as wrong.");
   await expect(page.getByTestId("readiness").getByText("Not OK")).toHaveCount(0);
   await expect(page.getByTestId("scheduled")).toContainText("Send alerts: done");
@@ -129,6 +130,6 @@ test("an overdue backup is emailed once, not again, and once more when a backup 
   // The screen does not exist for a member who does not manage settings.
   const other = await (await browser.newContext()).newPage();
   await signIn(other, AGENT);
-  await expect(other.getByRole("link", { name: "Operations" })).toHaveCount(0);
+  await expect(adminLink(other, "Operations")).toHaveCount(0);
   expect((await other.goto("/admin/operations"))!.status()).toBe(404);
 });

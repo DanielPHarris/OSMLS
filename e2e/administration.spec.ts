@@ -5,6 +5,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { adminLink, openAdmin } from "./admin-menu";
 import { Client } from "pg";
 
 const demoPassword = process.env.DEMO_PASSWORD!;
@@ -49,7 +50,7 @@ test("staff add a member, who sets a password and signs in; suspending them ends
   // ---- 1. Staff create a member ----
   await signIn(page, STAFF, demoPassword);
   await expect(page).toHaveURL(/\/search/);
-  await page.getByRole("link", { name: "Members" }).click();
+  await openAdmin(page, "Members");
   const add = page.getByTestId("add-member");
   await add.getByLabel("First name").fill("Newly");
   await add.getByLabel("Last name").fill(`Added${run}`);
@@ -113,7 +114,7 @@ test("staff add a member, who sets a password and signs in; suspending them ends
   await expect(member.getByText(`Newly Added${run} · Agent`)).toBeVisible();
   // An agent has no administration pages: they do not exist for them.
   expect((await theirs.request.get("/admin/members")).status()).toBe(404);
-  await expect(member.getByRole("link", { name: "Members" })).toHaveCount(0);
+  await expect(adminLink(member, "Members")).toHaveCount(0);
 
   // ---- 5. Staff suspend the member ----
   await row.getByRole("link", { name: `Newly Added${run}` }).click();

@@ -33,7 +33,8 @@ prints a link with which they choose their own password. It works once, for 24 h
 - **An image holds what was in the folder it was built from,** apart from what
   `.dockerignore` names. Settings, data and `*.local.md` notes are left out. Check before
   giving an image to anyone if you keep other private files there.
-- **First things to set,** once signed in: the time zone, under **Settings**, before the
+- **First things to set,** once signed in, all under **Administration**: the time zone,
+  under **Settings**, before the
   first listing is entered, since days on market are counted in it. Then offices, then
   agents.
 - **Demonstration data is never added** unless it is asked for, and not to an
