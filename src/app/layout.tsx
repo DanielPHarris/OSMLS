@@ -18,7 +18,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         { href: "/search", label: "Search" },
         { href: "/saved-searches", label: "Saved searches" },
         { href: "/collections", label: "Collections" },
-        ...(current.OsmlsRole === "agent" ? [{ href: "/search?mine=1&s=1", label: "My listings" }, { href: "/listings/new", label: "New listing" }] : []),
+        ...(current.OsmlsRole === "agent" ? [{ href: "/search?mine=1&s=1", label: "My listings" }, { href: "/drafts", label: "My drafts" }, { href: "/listings/new", label: "New listing" }] : []),
         ...(canSeeMembers(current) ? [{ href: "/admin/members", label: "Members" }] : []),
         ...(can(current, "offices") ? [{ href: "/admin/offices", label: "Offices" }] : []),
         ...(can(current, "compliance") ? [{ href: "/admin/flags", label: "Flags" }] : []),

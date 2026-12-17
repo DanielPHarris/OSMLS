@@ -24,7 +24,8 @@ pnpm db:migrate                                         # after a restore: bring
 ```
 
 **What is saved.** One backup is one folder: the database as one consistent
-snapshot; every photo and document file that snapshot refers to; and a manifest
+snapshot; every photo and document file that snapshot refers to, photos of private
+drafts included; and a manifest
 with the time, the application and schema versions, the number of records in each
 table, and each file's size and hash.
 

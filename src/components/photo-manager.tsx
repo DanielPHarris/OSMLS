@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
-import { deletePhoto, savePhotoOrder, uploadPhoto, type FormState } from "@/app/actions";
+import type { FormState } from "@/app/actions";
+import { newKey } from "@/lib/new-key";
 import { MAX_PHOTOS_PER_LISTING, MAX_PHOTO_BYTES } from "@/lib/rules/local";
+import { useLeaveGuard } from "./leave-guard";
 
-function RemoveButton({ mediaKey, order, reason }: { mediaKey: string; order: number; reason: string | null }) {
-  const [state, action, pending] = useActionState<FormState, FormData>(deletePhoto.bind(null, mediaKey), {});
+function RemoveButton({ remove, order, reason }: { remove: (prev: FormState, data: FormData) => Promise<FormState>; order: number; reason: string | null }) {
+  const [state, action, pending] = useActionState<FormState, FormData>(remove, {});
   return (
     <form action={action}>
       {reason !== null && <input type="hidden" name="correctionReason" value={reason} />}
@@ -20,21 +22,19 @@ function RemoveButton({ mediaKey, order, reason }: { mediaKey: string; order: nu
   );
 }
 
-type Photo = { MediaKey: string; Order: number };
+type Photo = { key: string; order: number; url: string };
+/** What is done with the photos, on the server: those of a listing, or those of a draft. */
+export type PhotoActions = {
+  add: (data: FormData) => Promise<FormState>;
+  order: (keys: string[], correctionReason: string) => Promise<FormState>;
+  remove: (key: string, prev: FormState, data: FormData) => Promise<FormState>;
+};
 /** A chosen photo, with the key it will have. Sent again under the same key, it is never added twice. */
 type Chosen = { file: File; key: string };
 /** A photo that was refused, or whose answer was lost: only that one is worth sending again. */
 type Failed = Chosen & { why: string; again: boolean };
 
-/** A random UUID. Browsers give crypto.randomUUID only to pages on HTTPS. */
-function newKey(): string {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
-}
-
-export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listingKey: string; photos: Photo[]; isStaffCorrection: boolean }) {
+export function PhotoManager({ photos, actions, isStaffCorrection = false, draft = false }: { photos: Photo[]; actions: PhotoActions; isStaffCorrection?: boolean; /** Seen by no one else, so its order is saved without being asked for. */ draft?: boolean }) {
   const [reason, setReason] = useState("");
   const [needsReason, setNeedsReason] = useState(false);
   const [sending, setSending] = useState<{ done: number; of: number } | null>(null);
@@ -47,35 +47,15 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
 
   // Photos added since something was moved go at the end; photos removed since are gone.
   const place = (p: Photo) => {
-    const i = arranged?.indexOf(p.MediaKey) ?? -1;
+    const i = arranged?.indexOf(p.key) ?? -1;
     return i < 0 ? Infinity : i;
   };
-  const shown = arranged ? [...photos].sort((a, b) => (place(a) === place(b) ? a.Order - b.Order : place(a) - place(b))) : photos;
+  const shown = arranged ? [...photos].sort((a, b) => (place(a) === place(b) ? a.order - b.order : place(a) - place(b))) : photos;
   const moved = shown.some((p, i) => p !== photos[i]);
 
-  // Leaving loses what is not saved, and the form above has its own save button, which leaves.
+  // Leaving loses what is not saved, and a listing's form has its own save button, which leaves.
   const section = useRef<HTMLElement>(null);
-  const warning = sending ? "Photos are still being added. Leave this page and stop?" : moved ? "The new photo order is not saved yet. Leave this page and lose it?" : null;
-  useEffect(() => {
-    if (!warning) return;
-    const unload = (e: BeforeUnloadEvent) => e.preventDefault();
-    const leaving = (e: Event) => {
-      const target = e.target as Element;
-      const aside = e instanceof MouseEvent && (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey);
-      if (section.current?.contains(target) || aside || (e.type === "click" && !target.closest("a[href]"))) return;
-      if (window.confirm(warning)) return;
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    window.addEventListener("beforeunload", unload);
-    document.addEventListener("click", leaving, true);
-    document.addEventListener("submit", leaving, true);
-    return () => {
-      window.removeEventListener("beforeunload", unload);
-      document.removeEventListener("click", leaving, true);
-      document.removeEventListener("submit", leaving, true);
-    };
-  }, [warning]);
+  useLeaveGuard(sending ? "Photos are still being added. Leave this page and stop?" : moved ? "The new photo order is not saved yet. Leave this page and lose it?" : null, section);
 
   const hasReason = () => {
     const missing = isStaffCorrection && !reason.trim();
@@ -105,7 +85,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
       data.set("key", key);
       data.set("correctionReason", reason);
       try {
-        const answer = await uploadPhoto(listingKey, data);
+        const answer = await actions.add(data);
         if (answer.ok) added++;
         else refused.push({ file, key, why: answer.errors?.correctionReason ?? answer.message ?? "It was not added.", again: false });
       } catch {
@@ -119,7 +99,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
   const move = (from: number, to: number) => {
     // What is being saved is what stays on screen until it is.
     if (saving || to < 0 || to >= shown.length || from === to) return;
-    const keys = shown.map((p) => p.MediaKey);
+    const keys = shown.map((p) => p.key);
     keys.splice(to, 0, ...keys.splice(from, 1));
     setResult({});
     setArranged(keys);
@@ -129,13 +109,25 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
   const save = () => {
     if (!hasReason()) return;
     startSaving(async () => {
-      const answer = await savePhotoOrder(listingKey, shown.map((p) => p.MediaKey), reason).catch((): FormState => ({ message: "The order could not be saved. Check your connection and try again." }));
+      const answer = await actions.order(shown.map((p) => p.key), reason).catch((): FormState => ({ message: "The order could not be saved. Check your connection and try again." }));
       startSaving(() => {
         setResult(answer);
         if (answer.ok) setArranged(null);
       });
     });
   };
+
+  // A draft's order is saved once the moving stops, and not again until something else is moved if that fails.
+  const waiting = draft && moved && !saving && !sending && !result.message;
+  const saveNow = useRef(save);
+  useEffect(() => {
+    saveNow.current = save;
+  });
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => saveNow.current(), 800);
+    return () => clearTimeout(timer);
+  }, [waiting, arranged]);
 
   const again = failed.filter((f) => f.again);
   const choose = (files: Iterable<File>) => add([...files].map((file) => ({ file, key: newKey() })));
@@ -144,7 +136,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
   return (
     <section
       ref={section}
-      className="card"
+      className={draft ? "" : "card"}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}
@@ -154,7 +146,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
         choose(e.dataTransfer.files);
       }}
     >
-      <h2 className="text-base font-semibold">Photos</h2>
+      {!draft && <h2 className="text-base font-semibold">Photos</h2>}
       {isStaffCorrection && (
         <label className="label mt-3">
           Reason for photo correction<span className="text-red-700"> *</span>
@@ -210,18 +202,18 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
         <>
           {shown.length > 1 && (
             <p className="mt-3 text-sm text-muted">
-              The first photo is the main one, shown in search results.<span className="max-md:hidden"> Drag photos to change their order.</span>
+              The first photo is the main one{draft ? "" : ", shown in search results"}.<span className="max-md:hidden"> Drag photos to change their order.</span>
             </p>
           )}
           <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {shown.map((p, i) => (
               <li
-                key={p.MediaKey}
+                key={p.key}
                 draggable={movable}
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = "move";
                   e.dataTransfer.setData("text/plain", "");
-                  setDragged(p.MediaKey);
+                  setDragged(p.key);
                 }}
                 onDragEnd={() => setDragged(null)}
                 onDragOver={(e) => {
@@ -230,34 +222,39 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
                 onDrop={(e) => {
                   if (!dragged) return;
                   e.preventDefault();
-                  move(shown.findIndex((x) => x.MediaKey === dragged), i);
+                  move(shown.findIndex((x) => x.key === dragged), i);
                   setDragged(null);
                 }}
-                className={`relative rounded-md border border-line p-1.5 ${movable ? "md:cursor-grab" : ""} ${dragged === p.MediaKey ? "opacity-40" : ""}`}
+                className={`relative rounded-md border border-line p-1.5 ${movable ? "md:cursor-grab" : ""} ${dragged === p.key ? "opacity-40" : ""}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/media/${p.MediaKey}`} alt={`Photo ${p.Order}`} draggable={false} className="aspect-[4/3] w-full rounded object-cover" />
+                <img src={p.url} alt={`Photo ${p.order}`} draggable={false} className="aspect-[4/3] w-full rounded object-cover" />
                 {i === 0 && <span className="absolute left-3 top-3 rounded bg-brand-dark px-2 py-0.5 text-xs font-semibold text-white">Main photo</span>}
                 {shown.length > 1 && (
                   <div className="mt-1.5 grid grid-cols-3 gap-1">
-                    <button type="button" className={small} disabled={saving || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move photo ${p.Order} earlier`}>
+                    <button type="button" className={small} disabled={saving || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move photo ${p.order} earlier`}>
                       ←
                     </button>
-                    <button type="button" className={small} disabled={saving || i === shown.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move photo ${p.Order} later`}>
+                    <button type="button" className={small} disabled={saving || i === shown.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move photo ${p.order} later`}>
                       →
                     </button>
-                    <button type="button" className={small} disabled={saving || i === 0} onClick={() => move(i, 0)} aria-label={`Make photo ${p.Order} the main photo`}>
+                    <button type="button" className={small} disabled={saving || i === 0} onClick={() => move(i, 0)} aria-label={`Make photo ${p.order} the main photo`}>
                       Main
                     </button>
                   </div>
                 )}
-                <RemoveButton mediaKey={p.MediaKey} order={p.Order} reason={isStaffCorrection ? reason : null} />
+                <RemoveButton remove={actions.remove.bind(null, p.key)} order={p.order} reason={isStaffCorrection ? reason : null} />
               </li>
             ))}
           </ul>
         </>
       )}
-      {moved && (
+      {draft && (waiting || saving) && (
+        <p role="status" className="mt-3 text-sm text-muted">
+          Saving the photo order…
+        </p>
+      )}
+      {moved && !waiting && !(draft && saving) && (
         <div className="sticky bottom-0 mt-3 flex flex-wrap items-center gap-3 rounded-md border border-line bg-white p-3 shadow-lg">
           <span className="text-sm font-medium">The new photo order is not saved yet.</span>
           <button type="button" className="btn" disabled={saving || !!sending} onClick={save}>
@@ -268,7 +265,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
           </button>
         </div>
       )}
-      {result.message && (
+      {result.message && !(draft && result.ok) && (
         <p role={result.ok ? "status" : "alert"} className={result.ok ? "mt-2 text-sm text-muted" : "error"}>
           {result.errors?.correctionReason ?? result.message}
         </p>

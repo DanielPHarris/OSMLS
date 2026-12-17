@@ -63,8 +63,13 @@ test("an agent answers described fields, members search them, and a new one need
   const pool = JSON.parse(readFileSync("fields/private-pool.json", "utf8"));
   loadField(pool);
   await page.goto(`${listingUrl}/edit`);
-  await expect(page.getByLabel("Private pool")).toHaveValue("");
-  await page.getByLabel("Private pool").selectOption("Yes");
+  const poolQuestion = page.getByRole("group", { name: "Private pool" });
+  // Neither yes nor no until it is answered, and an answer can be taken back.
+  await expect(poolQuestion.getByRole("button", { pressed: true })).toHaveCount(0);
+  await poolQuestion.getByRole("button", { name: "No" }).click();
+  await poolQuestion.getByRole("button", { name: "No" }).click();
+  await expect(poolQuestion.getByRole("button", { pressed: true })).toHaveCount(0);
+  await poolQuestion.getByRole("button", { name: "Yes" }).click();
   await page.getByLabel("Garage spaces").fill("2.5");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Changes saved.");

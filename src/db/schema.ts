@@ -137,6 +137,8 @@ export const fieldDefinition = pgTable(
     // Whether the search page offers it by itself. Not for a fee, which means nothing without how often it is paid.
     Searchable: boolean().notNull().default(true),
     Retired: boolean().notNull().default(false),
+    // The part of the entry form it is asked in: any name the MLS likes. Null is "More about the property".
+    Section: text(),
     // The order fields are asked in: the order they were added.
     Position: serial().notNull(),
     ModificationTimestamp: timestamptz().notNull().defaultNow(),
@@ -285,6 +287,48 @@ export const media = pgTable(
     ),
     index("Media_ResourceRecordKey_idx").on(t.ResourceRecordKey),
   ],
+);
+
+/*
+ * A listing an agent has begun and not published (src/lib/drafts.ts). Kept out
+ * of Property so that nothing that reads listings can find one. Only the member
+ * who started it may see it.
+ */
+export const listingDraft = pgTable(
+  "OsmlsListingDraft",
+  {
+    // Chosen by the page that starts the draft, so that a first save sent twice starts one draft.
+    DraftKey: uuid().primaryKey(),
+    MemberKey: uuid()
+      .notNull()
+      .references(() => member.MemberKey),
+    // What was typed, by field name, right or wrong. What was never answered is not here.
+    Answers: jsonb().$type<Record<string, string>>().notNull().default({}),
+    // Goes up by one with every change, photos included.
+    Revision: integer().notNull().default(1),
+    OriginalEntryTimestamp: timestamptz().notNull().defaultNow(),
+    ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [
+    check("OsmlsListingDraft_Answers_is_an_object", sql`jsonb_typeof(${t.Answers}) = 'object'`),
+    index("OsmlsListingDraft_MemberKey_idx").on(t.MemberKey, t.ModificationTimestamp),
+  ],
+);
+
+/** A draft's photos. The files are kept with listing photos, and src/lib/backup.ts counts both as in use. */
+export const draftPhoto = pgTable(
+  "OsmlsDraftPhoto",
+  {
+    PhotoKey: uuid().primaryKey(),
+    DraftKey: uuid()
+      .notNull()
+      .references(() => listingDraft.DraftKey, { onDelete: "cascade" }),
+    MediaType: text().notNull(),
+    Order: integer().notNull(),
+    OsmlsStoragePath: text().notNull(),
+    ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [index("OsmlsDraftPhoto_DraftKey_idx").on(t.DraftKey)],
 );
 
 /*

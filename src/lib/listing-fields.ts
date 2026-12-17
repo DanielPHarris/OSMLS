@@ -37,6 +37,8 @@ export type FieldDefinition = {
   searchable: boolean;
   /** No longer asked or offered. Answers already given are kept. */
   retired: boolean;
+  /** The part of the entry form it is asked in, by the MLS's own name for it. Null where none was given. */
+  section: string | null;
 };
 
 export type Answer = number | boolean | string;
@@ -226,7 +228,7 @@ export const retiredIn = (definitions: readonly FieldDefinition[], criteria: Fie
 export function readDefinition(raw: unknown): { definition: FieldDefinition } | { error: string } {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: "A description must be an object." };
   const r = raw as Record<string, unknown>;
-  const known = ["name", "label", "kind", "choices", "increment", "minimum", "maximum", "propertyTypes", "searchable", "retired"];
+  const known = ["name", "label", "kind", "choices", "increment", "minimum", "maximum", "propertyTypes", "searchable", "retired", "section"];
   const name = r.name;
   // A capital first, like the Data Dictionary. It also keeps a field apart from every other name a form or address carries.
   if (typeof name !== "string" || !/^[A-Z][A-Za-z0-9]{1,63}$/.test(name)) return { error: `"${String(name)}" is not a field name. Use the Data Dictionary's, such as GarageSpaces.` };
@@ -255,7 +257,8 @@ export function readDefinition(raw: unknown): { definition: FieldDefinition } | 
   if (!Array.isArray(types) || types.length === 0 || !types.every((t) => (PROPERTY_TYPES as readonly unknown[]).includes(t))) return bad(`propertyTypes must list at least one of: ${PROPERTY_TYPES.join(", ")}.`);
   if (r.searchable !== undefined && typeof r.searchable !== "boolean") return bad("searchable must be true or false.");
   if (r.retired !== undefined && typeof r.retired !== "boolean") return bad("retired must be true or false.");
+  if (r.section !== undefined && r.section !== null && (typeof r.section !== "string" || !r.section.trim() || r.section.length > 60)) return bad("section must be 1 to 60 characters.");
   return {
-    definition: { name, label: r.label.trim(), kind, choices: choices as string[], increment, minimum, maximum, propertyTypes: [...new Set(types as PropertyType[])], searchable: r.searchable !== false, retired: r.retired === true },
+    definition: { name, label: r.label.trim(), kind, choices: choices as string[], increment, minimum, maximum, propertyTypes: [...new Set(types as PropertyType[])], searchable: r.searchable !== false, retired: r.retired === true, section: typeof r.section === "string" ? r.section.trim() : null },
   };
 }

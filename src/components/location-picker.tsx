@@ -19,17 +19,24 @@ const fixed = (n: number) => n.toFixed(6);
  */
 export function LocationPicker({
   config,
-  initialLatitude,
-  initialLongitude,
+  latitude,
+  longitude,
+  onChange,
   errors,
+  ids,
 }: {
   config: MapConfig;
-  initialLatitude: string;
-  initialLongitude: string;
+  latitude: string;
+  longitude: string;
+  onChange: (latitude: string, longitude: string) => void;
   errors: { Latitude?: string; Longitude?: string };
+  ids: { Latitude: string; Longitude: string };
 }) {
-  const [latitude, setLatitude] = useState(initialLatitude);
-  const [longitude, setLongitude] = useState(initialLongitude);
+  // The map's own events are attached once, and always tell whoever is listening now.
+  const tell = useRef(onChange);
+  useEffect(() => {
+    tell.current = onChange;
+  });
   const lat = parse(latitude, 90);
   const lng = parse(longitude, 180);
   const hasPin = lat != null && lng != null;
@@ -45,8 +52,7 @@ export function LocationPicker({
   useEffect(() => {
     if (!map) return;
     const onClick = (e: { lngLat: { lat: number; lng: number } }) => {
-      setLatitude(fixed(e.lngLat.lat));
-      setLongitude(fixed(e.lngLat.lng));
+      tell.current(fixed(e.lngLat.lat), fixed(e.lngLat.lng));
     };
     map.on("click", onClick);
     return () => {
@@ -66,8 +72,7 @@ export function LocationPicker({
       const created = new lib.Marker({ draggable: true, color: "#14506e" });
       created.on("dragend", () => {
         const at = created.getLngLat();
-        setLatitude(fixed(at.lat));
-        setLongitude(fixed(at.lng));
+        tell.current(fixed(at.lat), fixed(at.lng));
       });
       marker.current = created.setLngLat([lng, lat]).addTo(map);
     } else {
@@ -88,6 +93,7 @@ export function LocationPicker({
     <label className="label">
       {name}
       <input
+        id={ids[name]}
         name={name}
         value={value}
         onChange={(e) => set(e.target.value)}
@@ -105,8 +111,8 @@ export function LocationPicker({
   );
 
   return (
-    <fieldset className="card">
-      <legend className="px-1 text-sm font-semibold">Map location</legend>
+    <fieldset>
+      <legend className="label">Map location</legend>
       <p className="text-sm text-muted">
         {status === "unavailable"
           ? "The map is unavailable right now. You can still type the coordinates, or leave them blank."
@@ -123,16 +129,13 @@ export function LocationPicker({
         />
       )}
       <div className="mt-3 grid items-end gap-4 sm:grid-cols-3">
-        {field("Latitude", latitude, setLatitude)}
-        {field("Longitude", longitude, setLongitude)}
+        {field("Latitude", latitude, (v) => onChange(v, longitude))}
+        {field("Longitude", longitude, (v) => onChange(latitude, v))}
         <button
           type="button"
           className="btn-secondary"
           disabled={latitude === "" && longitude === ""}
-          onClick={() => {
-            setLatitude("");
-            setLongitude("");
-          }}
+          onClick={() => onChange("", "")}
         >
           Remove location
         </button>

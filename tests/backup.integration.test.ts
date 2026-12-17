@@ -175,6 +175,34 @@ describe("the restore drill", () => {
   }, 60_000);
 });
 
+describe("a private draft's photos", () => {
+  it("are kept by the sweep, saved and restored, until the draft is deleted", async () => {
+    const [live, restored] = [`osmls_drill_drafts_${run}`, `osmls_drill_drafts_restored_${run}`];
+    for (const name of [live, restored]) await admin.query(`create database ${name}`);
+    const media = path.join(work, "draft-media");
+    const restoredMedia = path.join(work, "draft-restored-media");
+    try {
+      app("scripts/migrate.ts", live, media);
+      app("scripts/seed.ts", live, media);
+      const here = { databaseUrl: urlFor(live), mediaDir: media, backupDir: path.join(work, "draft-backups") };
+      await claimMediaFolder(here);
+      const draft = step("draft", live, media);
+      expect((await sweepUnreferencedFiles(here)).deleted).toEqual([]);
+      const made = await takeBackup(here, { applicationVersion: "drill" });
+      expect(made.manifest.files.map((f) => f.path)).toEqual([draft.file]);
+
+      step("delete-draft", live, media, draft);
+      expect((await sweepUnreferencedFiles(here)).deleted).toEqual([draft.file]);
+
+      await restoreBackup(made.dir, { databaseUrl: urlFor(restored), mediaDir: restoredMedia }, { knownMigrations: await knownMigrations() });
+      expect(existsSync(path.join(restoredMedia, draft.file))).toBe(true);
+      expect(await query(restored, `select d."Answers", p."OsmlsStoragePath" from "OsmlsListingDraft" d join "OsmlsDraftPhoto" p using ("DraftKey")`)).toEqual([{ Answers: { StreetName: "Unfinished Rd" }, OsmlsStoragePath: draft.file }]);
+    } finally {
+      for (const name of [live, restored]) await admin.query(`drop database if exists ${name} with (force)`);
+    }
+  }, 180_000);
+});
+
 describe("a backup that does not complete", () => {
   it("leaves no backup, is never listed, and causes nothing to be pruned", async () => {
     const scratch = `osmls_drill_failing_${run}`;

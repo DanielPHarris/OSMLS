@@ -27,6 +27,11 @@ body {
     appearance: none;
     background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%235b6878' stroke-width='1.6'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") right 0.65rem center / 0.7rem no-repeat;
   }
+  select.field {
+    @apply pr-8;
+    appearance: none;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%235b6878' stroke-width='1.6'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") right 0.65rem center / 0.7rem no-repeat;
+  }
   .label { @apply block text-sm font-medium text-ink; }
   .error { @apply mt-1 text-sm text-red-700; }
   .th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted; }
@@ -151,4 +156,24 @@ li.osmls-hot {
     border: 0;
     padding: 0;
   }
+}
+
+/* A part of the entry form that folds. The arrow is drawn, so that it looks the same in every browser. */
+.fold > summary {
+  list-style: none;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: solid var(--color-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.fold[open] > summary::before {
+  transform: rotate(45deg);
 }

@@ -7,7 +7,9 @@
 import { desc, eq, sql } from "drizzle-orm";
 import { db, pool } from "../src/db";
 import { historyTransactional, member, property } from "../src/db/schema";
+import { randomUUID } from "node:crypto";
 import { auth } from "../src/lib/auth";
+import { addDraftPhoto, deleteDraft, saveDraft } from "../src/lib/drafts";
 import { addDocument, removeDocument, replaceDocument } from "../src/lib/documents";
 import { addPhoto, createListing, removePhoto, updateListing } from "../src/lib/listings";
 
@@ -54,6 +56,14 @@ if (step === "load") {
   const created = await createListing(agent, fields("After The Restore Rd", "600000"));
   const [restored] = await db.select().from(property).where(eq(property.StreetName, "Drill Rd"));
   result = { signedIn, before, after: await highest(), newListingNumber: Number(created.ListingId.slice(2)), restoredListPrice: restored.ListPrice };
+} else if (step === "draft") {
+  // A draft with an address and a photo, as a member would begin one.
+  const draftKey = randomUUID();
+  await saveDraft(agent, draftKey, { StreetName: { was: [""], now: "Unfinished Rd" } }, false);
+  result = { draftKey, file: (await addDraftPhoto(agent, draftKey, png, randomUUID(), true)).OsmlsStoragePath };
+} else if (step === "delete-draft") {
+  await deleteDraft(agent, JSON.parse(argument).draftKey);
+  result = { deleted: true };
 } else if (step === "upload-photo") {
   // One more photo on the loaded listing, uploaded as a member would.
   const loaded = JSON.parse(argument);

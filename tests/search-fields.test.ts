@@ -7,7 +7,7 @@ import { isAsked, paramsOf, readDate, readNumber, sayFilter, searchFields } from
 
 const definition = (changes: Partial<FieldDefinition>): FieldDefinition => ({
   name: "GarageSpaces", label: "Garage spaces", kind: "number", choices: [], increment: 0.5, minimum: null, maximum: null,
-  propertyTypes: ["Residential"], searchable: true, retired: false, ...changes,
+  propertyTypes: ["Residential"], searchable: true, retired: false, section: null, ...changes,
 });
 const DEFINITIONS = [
   definition({}),

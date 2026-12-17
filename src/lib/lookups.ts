@@ -126,3 +126,6 @@ export type FlagState = (typeof FLAG_STATES)[number];
  */
 export const RELISTING_LINK_MODES = ["automatic", "none", "named"] as const;
 export type RelistingLinkMode = (typeof RELISTING_LINK_MODES)[number];
+
+/** Separates the chosen values of a multiple-choice field when it travels as one string. */
+export const MULTI_VALUE_SEPARATOR = "|";
