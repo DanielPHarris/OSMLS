@@ -2,13 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { FieldError } from "@/components/messages";
+import { mlsTimes } from "@/lib/market-time";
 import { canSeeMembers } from "@/lib/access";
-import { fieldLabel, formatDateTime } from "@/lib/format";
+import { fieldLabel } from "@/lib/format";
 import { getOfficeForAdmin, listMainOffices } from "@/lib/offices";
 import { requireMember } from "@/lib/session";
 import { setMainOfficeAction, setOfficeStatusAction, updateOfficeAction } from "../../../admin-actions";
 
 export default async function OfficePage({ params }: { params: Promise<{ key: string }> }) {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // Null for anyone who may not administer, and for an office that does not exist, alike.
   const found = await getOfficeForAdmin(current, (await params).key);

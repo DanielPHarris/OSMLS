@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SaysWhatWent } from "@/components/messages";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
-import { formatDateTime } from "@/lib/format";
+import { mlsTimes } from "@/lib/market-time";
 import { getImport } from "@/lib/imports";
 import { requireMember } from "@/lib/session";
 import { commitImportAction } from "../../../admin-actions";
@@ -10,6 +10,7 @@ import { commitImportAction } from "../../../admin-actions";
 const OUTCOME = { Accepted: "Would be created", Refused: "Refused", Duplicate: "Left out: possible duplicate" } as const;
 
 export default async function ImportPage({ params }: { params: Promise<{ key: string }> }) {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // Null for anyone who may not import, for an import that does not exist, and for a preview that has expired, alike.
   const found = await getImport(current, (await params).key);

@@ -2,13 +2,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { FieldError } from "@/components/messages";
-import { formatDateTime } from "@/lib/format";
+import { mlsTimes } from "@/lib/market-time";
 import { listImports } from "@/lib/imports";
 import { IMPORT_PREVIEW_HOURS, LISTING_COLUMNS, MAX_IMPORT_ROWS, REQUIRED_IMPORT_COLUMNS } from "@/lib/rules/imports";
 import { requireMember } from "@/lib/session";
 import { previewImportAction } from "../../admin-actions";
 
 export default async function ImportsPage() {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // Null for anyone who may not import: the page does not exist for them.
   const imports = await listImports(current);

@@ -1,6 +1,6 @@
 import { revokeShareAction, shareAction } from "@/app/share-actions";
 import { SaysWhatWent } from "@/components/messages";
-import { formatDateTime } from "@/lib/format";
+import { mlsTimes } from "@/lib/market-time";
 import { mailEnabled } from "@/lib/mail";
 import { DEFAULT_SHARE_EXPIRY_DAYS, MAX_SHARE_NOTE_LENGTH, SHARE_EXPIRY_DAYS } from "@/lib/rules/local";
 import { listShares, type ShareTarget } from "@/lib/shares";
@@ -19,6 +19,7 @@ export async function ShareSection({
   /** Why this cannot be shared right now, if it cannot. */
   refusal?: string;
 }) {
+  const formatDateTime = await mlsTimes();
   const shares = await listShares(viewer, target);
   const collection = "collection" in target;
   return (

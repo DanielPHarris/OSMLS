@@ -18,7 +18,9 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 # Settings come from the environment. Commands look for this file, and say so when it is missing.
 RUN touch .env
-RUN pnpm build
+# The installation's own settings are not here yet, and are not used. Without some, the
+# build complains of a missing secret, which would alarm whoever has just set theirs.
+RUN BETTER_AUTH_SECRET=for-the-build-only-and-never-kept-in-the-image BETTER_AUTH_URL=http://localhost:3000 pnpm build
 EXPOSE 3000
 # Apply migrations, then serve. Nothing is added: demonstration data is loaded only
 # where it is asked for, as docker-compose.demo.yml does.

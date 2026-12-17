@@ -3,8 +3,9 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { FieldError, SaysWhatWent } from "@/components/messages";
 import { PasswordLinkButton } from "@/components/password-link-button";
+import { mlsTimes } from "@/lib/market-time";
 import { can, capabilityOver } from "@/lib/access";
-import { fieldLabel, formatDateTime } from "@/lib/format";
+import { fieldLabel } from "@/lib/format";
 import { CAPABILITIES, CAPABILITY_LABELS } from "@/lib/lookups";
 import { mailEnabled } from "@/lib/mail";
 import { getMemberForAdmin, getMemberHistory, listOffices } from "@/lib/members";
@@ -13,6 +14,7 @@ import { requireMember } from "@/lib/session";
 import { changeMemberEmailAction, moveMemberAction, sendPasswordLinkAction, setCapabilitiesAction, setMemberStatusAction, updateMemberAction } from "../../../admin-actions";
 
 export default async function MemberPage({ params }: { params: Promise<{ key: string }> }) {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   const { key } = await params;
   // Null for anyone who may not administer, and for a member that does not exist, alike.

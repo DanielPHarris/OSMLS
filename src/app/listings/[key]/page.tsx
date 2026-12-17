@@ -7,7 +7,6 @@ import { StatusBadge } from "@/components/status-badge";
 import {
   fieldLabel,
   formatDate,
-  formatDateTime,
   formatFileSize,
   formatFileType,
   formatHistoryValue,
@@ -18,7 +17,7 @@ import { listFieldDefinitions } from "@/lib/field-definitions";
 import { displayAnswer } from "@/lib/listing-fields";
 import { canEdit, canViewHistory, getHistory, getListing } from "@/lib/listings";
 import { getMarketTimeline } from "@/lib/market-research";
-import { getMarketTime } from "@/lib/market-time";
+import { getMarketTime, mlsTimes } from "@/lib/market-time";
 import { collectionsForListing } from "@/lib/saved-work";
 import { addToCollectionAction, removeFromCollectionAction } from "../../saved-work-actions";
 import type { StandardStatus } from "@/lib/lookups";
@@ -45,6 +44,7 @@ export default async function ListingPage({
   params: Promise<{ key: string }>;
   searchParams: Promise<{ notice?: string }>;
 }) {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // getListing leaves out whatever this viewer may not see.
   const found = await getListing((await params).key, current);

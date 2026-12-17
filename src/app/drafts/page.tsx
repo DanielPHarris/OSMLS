@@ -3,13 +3,15 @@ import { SaysWhatWent } from "@/components/messages";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { DeleteDraft } from "@/components/delete-draft";
+import { mlsTimes } from "@/lib/market-time";
 import { draftAddress, listDrafts } from "@/lib/drafts";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { requireMember } from "@/lib/session";
 
 export const metadata: Metadata = { title: "My drafts · OSMLS" };
 
 export default async function DraftsPage() {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   if (current.OsmlsRole !== "agent") redirect("/search");
   const drafts = await listDrafts(current);

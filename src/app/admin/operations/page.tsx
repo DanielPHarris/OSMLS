@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { Message } from "@/components/messages";
 import type { JobRun } from "@/db/schema";
-import { formatDateTime } from "@/lib/format";
+import { mlsTimes } from "@/lib/market-time";
 import { CONDITIONS, getOperationsStatus, type Condition } from "@/lib/operations";
 import { requireMember } from "@/lib/session";
 
@@ -23,6 +23,7 @@ const Tasks = ({ run }: { run: JobRun }) => (
 );
 
 export default async function OperationsPage() {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // Null for anyone who does not manage settings: the screen does not exist for them.
   const status = await getOperationsStatus(current);

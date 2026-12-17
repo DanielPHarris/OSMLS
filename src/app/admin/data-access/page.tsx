@@ -2,13 +2,14 @@ import { notFound } from "next/navigation";
 import { SaysWhatWent } from "@/components/messages";
 import { ActionForm } from "@/components/action-form";
 import { DataConsumerForm } from "@/components/data-consumer-form";
+import { mlsTimes } from "@/lib/market-time";
 import { listDataConsumers, serviceRoot } from "@/lib/data-exchange";
-import { formatDateTime } from "@/lib/format";
 import { FEEDS, FEED_NAMES, feedView } from "@/lib/rules/data-exchange";
 import { requireMember } from "@/lib/session";
 import { createDataConsumerAction, revokeDataConsumerAction } from "../../admin-actions";
 
 export default async function DataAccessPage() {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // Null for anyone who does not manage data access: the page does not exist for them.
   const consumers = await listDataConsumers(current);

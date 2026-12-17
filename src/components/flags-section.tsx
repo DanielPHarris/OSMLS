@@ -1,8 +1,8 @@
 import { ActionForm } from "@/components/action-form";
 import { FieldError, SaysWhatWent } from "@/components/messages";
 import { closeFlagAction, raiseFlagAction, setRelistingLinkAction } from "@/app/compliance-actions";
+import { mlsTimes } from "@/lib/market-time";
 import type { FlagDetail, FlagSummary, RelistingLinkView } from "@/lib/compliance";
-import { formatDateTime } from "@/lib/format";
 import { FLAG_CATEGORIES } from "@/lib/lookups";
 import { MAX_FLAG_TEXT_LENGTH } from "@/lib/rules/local";
 
@@ -12,7 +12,7 @@ import { MAX_FLAG_TEXT_LENGTH } from "@/lib/rules/local";
  * only for compliance staff, and is the only thing here that says who raised a
  * flag.
  */
-export function FlagsSection({
+export async function FlagsSection({
   listingKey,
   flags,
   staffFlags,
@@ -23,6 +23,7 @@ export function FlagsSection({
   staffFlags: FlagDetail[] | null;
   listingSide: boolean;
 }) {
+  const formatDateTime = await mlsTimes();
   const shown: (FlagSummary & Partial<FlagDetail>)[] = staffFlags ?? flags;
   return (
     <section className="card space-y-4 print:hidden" aria-labelledby="flags-heading" data-testid="flags">

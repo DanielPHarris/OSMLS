@@ -4,10 +4,9 @@ import { db } from "../db";
 import { member, savedSearch, type Member, type SavedSearch } from "../db/schema";
 import { canUseSavedSearch } from "./access";
 import { latestSequence, listingsWithActivity } from "./activity";
-import { formatDateTime } from "./format";
 import { ListingError } from "./listings";
 import { MailError, appUrl, mailEnabled, sendMail, type Mail } from "./mail";
-import { withOneSettingsVersion } from "./market-time";
+import { mlsTimes, withOneSettingsVersion } from "./market-time";
 import { MAX_ACTIVITY_LISTINGS, MAX_ALERT_FAILURES, MAX_UNCERTAIN_ALERT_SENDS } from "./rules/local";
 import { LATEST_HISTORY_SEQUENCE } from "./saved-work";
 import { isOwnKey } from "./validation";
@@ -140,7 +139,7 @@ async function sendOne(key: string, send: Send, now: Date): Promise<AlertOutcome
       to: owner.MemberEmail,
       subject: `New activity for your saved search "${row.SavedSearchName}"`,
       text: [
-        `${count} new activity for your saved search "${row.SavedSearchName}" since ${formatDateTime(row.OsmlsAlertLastSentAt ?? row.OriginalEntryTimestamp)}.`,
+        `${count} new activity for your saved search "${row.SavedSearchName}" since ${(await mlsTimes())(row.OsmlsAlertLastSentAt ?? row.OriginalEntryTimestamp)}.`,
         "",
         `See it (sign-in required): ${appUrl()}/saved-searches/${key}/activity`,
         "",

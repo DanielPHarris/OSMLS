@@ -3,8 +3,9 @@ import { Message, SaysWhatWent } from "@/components/messages";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { RetiredFieldsNotice } from "@/components/described-fields";
+import { mlsTimes } from "@/lib/market-time";
 import { getActivity, type ActivityEvent, type ActivityListing } from "@/lib/activity";
-import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { MAX_ACTIVITY_LISTINGS } from "@/lib/rules/local";
 import { requireMember } from "@/lib/session";
 import { markActivitySeenAction } from "../../../saved-work-actions";
@@ -21,7 +22,8 @@ function describe(event: ActivityEvent, listing: ActivityListing): string {
   return `Status ${event.previous} → ${event.next}${closing}`;
 }
 
-function Listings({ listings, testId }: { listings: ActivityListing[]; testId: string }) {
+async function Listings({ listings, testId }: { listings: ActivityListing[]; testId: string }) {
+  const formatDateTime = await mlsTimes();
   return (
     <ul className="card divide-y divide-line !p-0" data-testid={testId}>
       {listings.map((listing) => (
@@ -56,6 +58,7 @@ function Listings({ listings, testId }: { listings: ActivityListing[]; testId: s
 }
 
 export default async function ActivityPage({ params }: { params: Promise<{ key: string }> }) {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   const { key } = await params;
   // Null for someone else's saved search and for one that does not exist alike.

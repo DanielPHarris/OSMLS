@@ -1,12 +1,13 @@
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { FieldError, Message } from "@/components/messages";
-import { formatDateTime } from "@/lib/format";
+import { mlsTimes } from "@/lib/market-time";
 import { requireMember } from "@/lib/session";
 import { ACCUMULATING_CHOICES, MAX_RELISTING_GAP_DAYS, SETTING_LABELS, getSettingsForAdmin, getSettingsHistory } from "@/lib/settings";
 import { saveSettingsAction } from "../../admin-actions";
 
 export default async function SettingsPage() {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // Null for anyone who does not manage settings: the screen does not exist for them.
   const settings = await getSettingsForAdmin(current);
