@@ -60,7 +60,7 @@ type Listed = Awaited<ReturnType<typeof listed>>;
 const WRITES: Record<string, (who: Member, l: Listed, reason?: string) => Promise<unknown>> = {
   "changing the price": (who, l, reason) => updateListing(who, l.listing.ListingKey, { ...l.fields, ListPrice: "480000" }, reason),
   "adding a photo": (who, l, reason) => addPhoto(who, l.listing.ListingKey, png(), reason),
-  "ordering photos": (who, l, reason) => orderPhotos(who, l.listing.ListingKey, [l.second.MediaKey, l.photo.MediaKey], reason),
+  "ordering photos": (who, l, reason) => orderPhotos(who, l.listing.ListingKey, [l.second.MediaKey, l.photo.MediaKey], [[l.photo.MediaKey, l.second.MediaKey]], reason),
   "removing a photo": (who, l, reason) => removePhoto(who, l.photo.MediaKey, reason),
   "adding a document": (who, l, reason) => addDocument(who, l.listing.ListingKey, { bytes: pdf("second"), name: "Second.pdf", permission: "Private" }, reason),
   "replacing a document": (who, l, reason) => replaceDocument(who, l.document.MediaKey, pdf("replacement"), reason),

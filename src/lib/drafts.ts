@@ -5,7 +5,7 @@ import { DRAFT_BUILT_IN, notFor, questionsFor } from "./entry-form";
 import { listFieldDefinitions } from "./field-definitions";
 import type { FieldDefinition } from "./listing-fields";
 import { parseListingInput } from "./listing-input";
-import { ListingError, actingNow, checkedAnswers, isKey, photoNotAdded, storePhoto, type Actor } from "./listings";
+import { ListingError, actingNow, canReorder, checkedAnswers, isKey, photoNotAdded, storePhoto, type Actor } from "./listings";
 import { MAX_PHOTOS_PER_LISTING } from "./rules/local";
 import { isOwnKey } from "./validation";
 
@@ -210,15 +210,12 @@ export async function addDraftPhoto(actor: Actor, draftKey: string, bytes: Uint8
   });
 }
 
-export async function orderDraftPhotos(actor: Actor, draftKey: string, photoKeys: readonly string[]): Promise<void> {
+export async function orderDraftPhotos(actor: Actor, draftKey: string, photoKeys: readonly string[], was: readonly (readonly string[])[]): Promise<void> {
   await db.transaction(async (tx) => {
     actor = await actingNow(tx, actor);
     await holdDraft(tx, actor, draftKey, true);
     const photos = await photosOf(tx, draftKey);
-    const known = new Set(photos.map((p) => p.PhotoKey));
-    if (photoKeys.length !== photos.length || new Set(photoKeys).size !== photos.length || !photoKeys.every((k) => known.has(k)))
-      throw new ListingError("The photos have changed on another page or device. Check the order.");
-    if (photoKeys.every((k, i) => k === photos[i].PhotoKey)) return;
+    if (!canReorder(photos.map((p) => p.PhotoKey), photoKeys, was)) return;
     for (const [i, key] of photoKeys.entries()) await tx.update(draftPhoto).set({ Order: i + 1, ModificationTimestamp: new Date() }).where(eq(draftPhoto.PhotoKey, key));
     await changed(tx, draftKey);
   });

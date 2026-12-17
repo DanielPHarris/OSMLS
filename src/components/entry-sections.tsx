@@ -64,11 +64,10 @@ export function useOpenSections(sections: Section[], needed: ReadonlySet<string>
   };
 }
 
-/** Finds a question by its words, in a form too long to look through. */
+/** Finds a question by its words. */
 export function FindQuestion({ sections, goTo }: { sections: Section[]; goTo: OpenSections["goTo"] }) {
   const [words, setWords] = useState("");
   const questions = sections.flatMap((s) => s.questions);
-  if (questions.length <= LONG_FORM) return null;
   const asked = words.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const found = asked.length ? questions.filter((q) => asked.every((w) => q.label.toLowerCase().split(/[^a-z0-9]+/).some((x) => x.startsWith(w)))).slice(0, 12) : [];
   return (

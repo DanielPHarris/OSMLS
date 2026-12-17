@@ -339,7 +339,7 @@ describe("reading listings with what belongs to them", () => {
     }
     // Put in another order, they are read in that order, and the photos that moved are reported as changed.
     const since = new Date().toISOString();
-    await orderPhotos(agent, listing.ListingKey, [second.MediaKey, first.MediaKey]);
+    await orderPhotos(agent, listing.ListingKey, [second.MediaKey, first.MediaKey], [[first.MediaKey, second.MediaKey]]);
     const reordered = await (await get(`/Property('${listing.ListingKey}')?$expand=Media`, token)).json();
     expect(reordered.Media.map((m: { MediaKey: string; Order: number }) => [m.MediaKey, m.Order])).toEqual([[second.MediaKey, 1], [first.MediaKey, 2]]);
     const polled = await (await get(`/Media?$filter=ResourceRecordKey eq '${listing.ListingKey}' and ModificationTimestamp ge ${since}`, token)).json();

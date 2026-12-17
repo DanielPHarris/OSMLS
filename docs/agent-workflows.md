@@ -26,8 +26,8 @@ Rules behind it:
 - Photos and listings are visible only to signed-in, active members.
 
 **The entry form** is one page in sections that fold. Each says how many answers it still
-needs. A form of more than 60 questions opens with only the sections that need something,
-and has a box to find a question by its words. An MLS names its own sections
+needs, and a box finds a question by its words. A form of more than 60 questions opens
+with only the sections that need something. An MLS names its own sections
 ([administration guide](administration.md#listing-fields)).
 
 **More about the property.** Some questions depend on the property type. A Residential
@@ -76,7 +76,8 @@ and is not built yet; until then a listing is entered under New listing.
   limits on photos.
 - **Nothing is filled in,** not even the property type or the contract date.
 - **Open in two places,** changes to different answers are both kept. If the same answer
-  was changed in both, neither is overwritten: the agent is shown the two and chooses.
+  was changed in both, neither is overwritten: the agent is shown the two and chooses. The
+  same goes for the order of the photos.
 - **Changing the property type loses nothing.** Answers the new type is not asked for are
   kept in the draft and named as not part of the listing.
 - **A draft stays until its agent deletes it.** It is then gone at once, and its photos'

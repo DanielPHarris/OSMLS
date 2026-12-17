@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { historyTransactional, media, member, property, type Member } from "../src/db/schema";
 import { addDocument } from "../src/lib/documents";
-import { addPhoto, createListing, getListing, mediaDir, orderPhotos, removePhoto, searchListings, updateListing } from "../src/lib/listings";
+import { addPhoto, createListing, getListing, mediaDir, orderPhotos as reorder, removePhoto, searchListings, updateListing } from "../src/lib/listings";
 import { MAX_PHOTOS_PER_LISTING } from "../src/lib/rules/local";
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -45,6 +45,8 @@ async function withPhotos(count: number) {
   return { key: listing.ListingKey, keys, form };
 }
 const orderNow = async (key: string) => (await getListing(key, agent))!.photos.map((p) => p.MediaKey);
+/** Orders them from a page that shows them as they are now. */
+const orderPhotos = async (actor: Member, key: string, keys: string[], reason?: string) => reorder(actor, key, keys, [await orderNow(key)], reason);
 const rows = (key: string) => db.select().from(media).where(eq(media.ResourceRecordKey, key)).orderBy(asc(media.Order));
 const history = async (key: string) =>
   (await db.select().from(historyTransactional).where(eq(historyTransactional.ResourceRecordKey, key)).orderBy(asc(historyTransactional.OsmlsSequence))).filter((h) => h.FieldName === "Media");
@@ -106,11 +108,22 @@ describe("an order that does not fit the listing's photos", () => {
     expect(await orderNow(key)).toEqual([a, b, late]);
   });
 
-  it("two saved together leave one of the two orders, never a mixture", async () => {
+  it("of two saved together from the same page, one is kept and the other is told, with nothing overwritten unseen", async () => {
     const { key, keys: [a, b, c] } = await withPhotos(3);
-    await Promise.all([orderPhotos(agent, key, [c, b, a]), orderPhotos(agent, key, [b, c, a])]);
-    expect([[c, b, a], [b, c, a]]).toContainEqual(await orderNow(key));
+    const tries = await Promise.allSettled([reorder(agent, key, [c, b, a], [[a, b, c]]), reorder(agent, key, [b, c, a], [[a, b, c]])]);
+    expect(tries.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(String((tries.find((r) => r.status === "rejected") as PromiseRejectedResult).reason)).toMatch(/another order on another page or device/);
+    expect(await orderNow(key)).toEqual(tries[0].status === "fulfilled" ? [c, b, a] : [b, c, a]);
     expect((await rows(key)).map((r) => r.Order)).toEqual([1, 2, 3]);
+  });
+
+  it("is taken from a page that may have left either of two orders, because a reply was lost", async () => {
+    const { key, keys: [a, b, c] } = await withPhotos(3);
+    await reorder(agent, key, [c, a, b], [[a, b, c]]);
+    // Sent again, it is already so. Put back, it is put back.
+    expect(await reorder(agent, key, [c, a, b], [[a, b, c]])).toEqual({ changed: false });
+    expect(await reorder(agent, key, [a, b, c], [[a, b, c], [c, a, b]])).toEqual({ changed: true });
+    expect(await orderNow(key)).toEqual([a, b, c]);
   });
 });
 

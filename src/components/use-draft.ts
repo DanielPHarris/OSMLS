@@ -14,8 +14,9 @@ const LONGEST_RETRY = 30_000;
 /**
  * Keeps a draft saved as it is typed, and never says it is when it is not.
  *
- * `saved` is what the server is known to hold. An answer that differs from it is
- * waiting, and is sent until the server says it has it. Each is sent with every
+ * `saved` is what the server last said it holds. An answer that differs from it is
+ * waiting, and is sent until the server says it has it. So is one that is the same
+ * but was sent as something else since, with no reply: the server may hold that. Each is sent with every
  * value this page could have left there, so that a save whose reply was lost is
  * not mistaken for someone else's change, and someone else's change is never
  * mistaken for this page's own.
@@ -37,9 +38,10 @@ export function useDraft(draftKey: string, initial: DraftState, begun: boolean, 
   const is = (v: Values, name: string) => (Object.hasOwn(v, name) ? v[name] : "");
   const waiting = (): Record<string, Change> => {
     const { values, saved, sent, conflicts } = now.current;
-    const names = new Set([...Object.keys(values), ...Object.keys(saved)]);
+    const names = new Set([...Object.keys(values), ...Object.keys(saved), ...Object.keys(sent)]);
+    const unsure = (n: string) => (sent[n] ?? []).some((s) => s.value !== is(values, n));
     return Object.fromEntries(
-      [...names].filter((n) => is(values, n) !== is(saved, n) && !Object.hasOwn(conflicts, n)).map((n) => [n, { was: [is(saved, n), ...new Set((sent[n] ?? []).map((s) => s.value))], now: is(values, n) }]),
+      [...names].filter((n) => (is(values, n) !== is(saved, n) || unsure(n)) && !Object.hasOwn(conflicts, n)).map((n) => [n, { was: [is(saved, n), ...new Set((sent[n] ?? []).map((s) => s.value))], now: is(values, n) }]),
     );
   };
   const show = (values: Values) => {

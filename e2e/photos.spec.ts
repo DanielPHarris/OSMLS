@@ -181,6 +181,31 @@ test("photos are put in order by button and by dragging, and saved once", async 
   await expect(page.getByRole("img", { name: /^Photo 1 of/ })).toHaveAttribute("src", `/media/${c}`);
 });
 
+test("an order whose reply was lost can be undone, and the listing is put back too", async ({ page }) => {
+  await openPhotos(page);
+  await page.getByLabel("Add photos").setInputFiles([jpeg("a.jpg", 0), jpeg("b.jpg", 1)]);
+  await expect(photos(page)).toHaveCount(2);
+  await expect(page.getByText(/Adding photo/)).toHaveCount(0);
+  const [a, b] = await stored();
+  let lose = true;
+  await page.route(`**/listings/${key}/edit`, async (route) => {
+    if (!lose || route.request().method() !== "POST") return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "Make photo 2 the main photo" }).click();
+  await page.getByRole("button", { name: "Save photo order" }).click();
+  await expect(page.getByText(/connection was lost/)).toBeVisible();
+  expect(await stored()).toEqual([b, a]);
+  lose = false;
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(await shown(page)).toEqual([a, b]);
+  // What is on screen is not what may have been saved, and the page does not pretend otherwise.
+  await page.getByRole("button", { name: "Save photo order" }).click();
+  await expect(page.getByText("Photo order saved.")).toBeVisible();
+  expect(await stored()).toEqual([a, b]);
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   test("photos are ordered by tapping, and nothing runs off the side", async ({ page }) => {

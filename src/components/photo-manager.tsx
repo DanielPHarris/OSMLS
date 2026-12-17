@@ -26,7 +26,8 @@ type Photo = { key: string; order: number; url: string };
 /** What is done with the photos, on the server: those of a listing, or those of a draft. */
 export type PhotoActions = {
   add: (data: FormData) => Promise<FormState>;
-  order: (keys: string[], correctionReason: string) => Promise<FormState>;
+  /** `was` is every order the photos may be in as far as this page knows: anything else is someone else's doing. */
+  order: (keys: string[], was: string[][], correctionReason: string) => Promise<FormState>;
   remove: (key: string, prev: FormState, data: FormData) => Promise<FormState>;
 };
 /** A chosen photo, with the key it will have. Sent again under the same key, it is never added twice. */
@@ -41,6 +42,14 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
   const [failed, setFailed] = useState<Failed[]>([]);
   // The order as arranged here and not yet saved. Null when it is the listing's own.
   const [arranged, setArranged] = useState<string[] | null>(null);
+  // Orders sent with no reply. One of them may be what is stored, so the order shown is not called saved until it is sent again.
+  const [unsure, setUnsure] = useState<string[][]>([]);
+  // Photos read from the server again settle it.
+  const [read, setRead] = useState(photos);
+  if (read !== photos) {
+    setRead(photos);
+    setUnsure([]);
+  }
   const [saving, startSaving] = useTransition();
   const [result, setResult] = useState<FormState>({});
   const [dragged, setDragged] = useState<string | null>(null);
@@ -51,7 +60,8 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
     return i < 0 ? Infinity : i;
   };
   const shown = arranged ? [...photos].sort((a, b) => (place(a) === place(b) ? a.order - b.order : place(a) - place(b))) : photos;
-  const moved = shown.some((p, i) => p !== photos[i]);
+  const keys = shown.map((p) => p.key);
+  const moved = shown.some((p, i) => p !== photos[i]) || unsure.some((sent) => sent.join() !== keys.join());
 
   // Leaving loses what is not saved, and a listing's form has its own save button, which leaves.
   const section = useRef<HTMLElement>(null);
@@ -99,19 +109,27 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
   const move = (from: number, to: number) => {
     // What is being saved is what stays on screen until it is.
     if (saving || to < 0 || to >= shown.length || from === to) return;
-    const keys = shown.map((p) => p.key);
-    keys.splice(to, 0, ...keys.splice(from, 1));
+    const next = [...keys];
+    next.splice(to, 0, ...next.splice(from, 1));
     setResult({});
-    setArranged(keys);
+    setArranged(next);
   };
 
   // A transition, so that the arrangement is let go only as the page shows the saved order, and never the old one between.
   const save = () => {
     if (!hasReason()) return;
     startSaving(async () => {
-      const answer = await actions.order(shown.map((p) => p.key), reason).catch((): FormState => ({ message: "The order could not be saved. Check your connection and try again." }));
+      let answer: FormState;
+      let heard = true;
+      try {
+        answer = await actions.order(keys, [photos.map((p) => p.key), ...unsure], reason);
+      } catch {
+        heard = false;
+        answer = { message: "The connection was lost, so this order may or may not be saved. Save again to be sure." };
+      }
       startSaving(() => {
         setResult(answer);
+        setUnsure(heard ? [] : [...unsure, keys]);
         if (answer.ok) setArranged(null);
       });
     });
@@ -256,11 +274,14 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
       )}
       {moved && !waiting && !(draft && saving) && (
         <div className="sticky bottom-0 mt-3 flex flex-wrap items-center gap-3 rounded-md border border-line bg-white p-3 shadow-lg">
-          <span className="text-sm font-medium">The new photo order is not saved yet.</span>
+          <span className="text-sm font-medium">{unsure.length > 0 ? "This photo order may not be saved." : "The new photo order is not saved yet."}</span>
           <button type="button" className="btn" disabled={saving || !!sending} onClick={save}>
             {saving ? "Saving…" : "Save photo order"}
           </button>
-          <button type="button" className="btn-secondary" disabled={saving} onClick={() => setArranged(null)}>
+          <button type="button" className="btn-secondary" disabled={saving} onClick={() => {
+              setArranged(null);
+              setResult({});
+            }}>
             Undo
           </button>
         </div>

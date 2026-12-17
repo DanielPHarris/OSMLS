@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { addDraftPhoto, deleteDraft, orderDraftPhotos, removeDraftPhoto } from "@/lib/drafts";
 import { ListingError } from "@/lib/listings";
+import { keysFrom, ordersFrom } from "@/lib/photo-orders";
 import { getCurrentMember } from "@/lib/session";
 import type { FormState } from "./actions";
 
@@ -29,8 +30,8 @@ export async function uploadDraftPhoto(draftKey: string, formData: FormData): Pr
   });
 }
 
-export async function saveDraftPhotoOrder(draftKey: string, photoKeys: string[]): Promise<FormState> {
-  return change((actor) => orderDraftPhotos(actor, String(draftKey), Array.isArray(photoKeys) ? photoKeys.map(String) : []));
+export async function saveDraftPhotoOrder(draftKey: string, photoKeys: string[], was: string[][]): Promise<FormState> {
+  return change((actor) => orderDraftPhotos(actor, String(draftKey), keysFrom(photoKeys), ordersFrom(was)));
 }
 
 export async function deleteDraftPhoto(draftKey: string, photoKey: string): Promise<FormState> {

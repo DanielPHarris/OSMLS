@@ -8,6 +8,7 @@ import { addDocument, removeDocument, replaceDocument, updateDocument } from "@/
 import type { FieldErrors } from "@/lib/listing-input";
 import { MULTI_VALUE_SEPARATOR } from "@/lib/lookups";
 import { ListingError, addPhoto, createListing, orderPhotos, removePhoto, updateListing } from "@/lib/listings";
+import { keysFrom, ordersFrom } from "@/lib/photo-orders";
 import { withOneSettingsVersion } from "@/lib/market-time";
 import { getCurrentMember } from "@/lib/session";
 import { signInWithPassword } from "@/lib/sign-in";
@@ -101,15 +102,13 @@ export async function uploadPhoto(listingKey: string, formData: FormData): Promi
   return { ok: true };
 }
 
-export async function savePhotoOrder(listingKey: string, mediaKeys: string[], correctionReason: string): Promise<FormState> {
+export async function savePhotoOrder(listingKey: string, mediaKeys: string[], was: string[][], correctionReason: string): Promise<FormState> {
   const actor = await getCurrentMember();
   if (!actor) redirect("/sign-in");
-  // Arguments come from the browser, whatever their types say.
-  const keys = Array.isArray(mediaKeys) ? mediaKeys.map(String) : [];
   // Refused or not, the page is shown the photos as they are now.
   revalidatePath("/", "layout");
   try {
-    await orderPhotos(actor, String(listingKey), keys, String(correctionReason ?? ""));
+    await orderPhotos(actor, String(listingKey), keysFrom(mediaKeys), ordersFrom(was), String(correctionReason ?? ""));
   } catch (err) {
     return failure(err);
   }

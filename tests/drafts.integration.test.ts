@@ -205,7 +205,7 @@ describe("whose a draft is", () => {
         () => saveDraft(other, k, fromBlank({ City: "Taken" }), true),
         () => deleteDraft(other, k),
         () => addDraftPhoto(other, k, png, randomUUID(), true),
-        () => orderDraftPhotos(other, k, [p]),
+        () => orderDraftPhotos(other, k, [p], [[p]]),
         () => removeDraftPhoto(other, k, p),
       ];
       // Refused in the words used for a draft that never was.
@@ -275,12 +275,14 @@ describe("a draft's photos", () => {
     const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
     for (const k of [a, b, c]) await addDraftPhoto(agent, key, png, k, true);
     const order = async () => (await getDraft(agent, key))!.photos.map((p) => p.PhotoKey);
-    await orderDraftPhotos(agent, key, [c, a, b]);
+    await orderDraftPhotos(agent, key, [c, a, b], [[a, b, c]]);
+    // Arranged from a page that does not know of that order.
+    await expect(orderDraftPhotos(agent, key, [b, a, c], [[a, b, c]])).rejects.toThrow(/another order on another page or device/);
     expect(await order()).toEqual([c, a, b]);
     await removeDraftPhoto(agent, key, a);
     await removeDraftPhoto(agent, key, a);
     expect(await order()).toEqual([c, b]);
-    for (const wrong of [[c, a, b], [c], [c, c], [c, randomUUID()]]) await expect(orderDraftPhotos(agent, key, wrong)).rejects.toThrow(/have changed/);
+    for (const wrong of [[c, a, b], [c], [c, c], [c, randomUUID()]]) await expect(orderDraftPhotos(agent, key, wrong, [[c, b]])).rejects.toThrow(/have changed/);
     expect(await order()).toEqual([c, b]);
   });
 

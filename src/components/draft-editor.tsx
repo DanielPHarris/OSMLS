@@ -114,7 +114,7 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
             ))}
           </div>
         )}
-        <div className="mt-2 empty:hidden">
+        <div className="mt-2">
           <FindQuestion sections={sections} goTo={open.goTo} />
         </div>
       </div>

@@ -174,6 +174,30 @@ test("a save whose reply was lost is not taken for someone else's change", async
   expect(await stored(key)).toEqual({ City: "Port Alder" });
 });
 
+test("an answer put back to what it was, after a save whose reply was lost, is put back on the server too", async ({ page }) => {
+  await signIn(page);
+  await start(page);
+  const key = keyOf(page);
+  await page.getByLabel("List price").fill("500000");
+  await saved(page);
+  let lose = true;
+  await page.route("**/save", async (route) => {
+    if (!lose) return route.continue();
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByLabel("List price").fill("525000");
+  await expect(status(page)).toContainText("Not saved");
+  expect((await stored(key)).ListPrice).toBe("525000");
+  // The page last heard 500000, and is asked for 500000. The server has something else.
+  await page.getByLabel("List price").fill("500000");
+  await page.waitForTimeout(1500);
+  await expect(status(page)).toContainText("Not saved");
+  lose = false;
+  await saved(page);
+  expect((await stored(key)).ListPrice).toBe("500000");
+});
+
 test("going to another app while a save is on its way, then typing on, is not taken for someone else's change", async ({ page }) => {
   await signIn(page);
   await start(page);
@@ -311,6 +335,41 @@ test("photos can begin a draft, keep their order, and are no one else's to see",
   expect((await page.request.post(`/drafts/${key}/save`, { headers: { origin: "https://elsewhere.example" }, data: { started: true, changes: { City: { was: [town], now: "Taken" } } } })).status()).toBe(403);
   expect((await (await browser.newContext()).request.get(first)).status()).toBe(401);
   expect(await stored(key)).toEqual({ City: town });
+});
+
+test("photos put in order on one device are not put in another order by the other unseen", async ({ page, browser }) => {
+  await signIn(page);
+  await start(page);
+  const key = keyOf(page);
+  await page.getByLabel("Add photos").setInputFiles([jpeg("a.jpg", 0), jpeg("b.jpg", 1), jpeg("c.jpg", 2)]);
+  const photos = (p: Page) => p.getByRole("img", { name: /^Photo \d+$/ });
+  const shown = (p: Page) => photos(p).evaluateAll((all) => all.map((i) => i.getAttribute("src")!.split("/").pop()!));
+  const order = async () => (await db.query(`select "PhotoKey" k from "OsmlsDraftPhoto" where "DraftKey" = $1 order by "Order"`, [key])).rows.map((r) => r.k);
+  await expect(photos(page)).toHaveCount(3);
+  await expect(page.getByText(/Adding photo/)).toHaveCount(0);
+  const [a, b, c] = await order();
+  const other = await elsewhere(browser, page);
+
+  await page.getByRole("button", { name: "Make photo 3 the main photo" }).click();
+  await expect.poll(order).toEqual([c, a, b]);
+  // The other still shows the first order.
+  await other.getByRole("button", { name: "Make photo 2 the main photo" }).click();
+  await expect(other.getByText(/put in another order on another page or device/)).toBeVisible();
+  expect(await order()).toEqual([c, a, b]);
+  await other.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => shown(other)).toEqual([c, a, b]);
+  // Having seen it, it can be changed.
+  await other.getByRole("button", { name: "Make photo 3 the main photo" }).click();
+  await expect.poll(order).toEqual([b, c, a]);
+
+  // Or the order here is kept on purpose.
+  await page.getByRole("button", { name: "Move photo 1 later" }).click();
+  await expect(page.getByText(/put in another order on another page or device/)).toBeVisible();
+  const mine = await shown(page);
+  expect(await order()).toEqual([b, c, a]);
+  await page.getByRole("button", { name: "Save photo order" }).click();
+  await expect.poll(order).toEqual(mine);
+  await other.context().close();
 });
 
 test.describe("on a phone", () => {

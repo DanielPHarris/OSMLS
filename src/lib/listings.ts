@@ -533,12 +533,29 @@ export async function removePhoto(actor: Actor, mediaKey: string, correctionReas
   return removed;
 }
 
+/** Told when the order a page was arranging is not the one there now. */
+const ARRANGED_ELSEWHERE = "The photos were put in another order on another page or device. Save to keep the order shown here, or Undo to see the other one.";
+
+/**
+ * Whether photos can be put in this order, and whether that changes anything.
+ * `keys` must name every photo there is, once. `was` is every order the page
+ * could have left them in: the one it showed, and any it has sent with no reply.
+ */
+export function canReorder(current: readonly string[], keys: readonly string[], was: readonly (readonly string[])[]): boolean {
+  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k, i) => k === b[i]);
+  if (keys.length !== current.length || new Set(keys).size !== current.length || !keys.every((k) => current.includes(k)))
+    throw new ListingError("The photos have changed since this page was opened. Check the order and save again.");
+  if (same(keys, current)) return false;
+  if (!was.some((w) => same(w, current))) throw new ListingError(ARRANGED_ELSEWHERE);
+  return true;
+}
+
 /**
  * Puts a listing's photos in the order given, the first being the main one. All
  * of them are named, as they were on the page that was arranged: if a photo has
- * been added or removed since, nothing is changed and the member is told.
+ * been added, removed or moved since, nothing is changed and the member is told.
  */
-export async function orderPhotos(actor: Actor, listingKey: string, mediaKeys: readonly string[], correctionReason?: string | null): Promise<{ changed: boolean }> {
+export async function orderPhotos(actor: Actor, listingKey: string, mediaKeys: readonly string[], was: readonly (readonly string[])[], correctionReason?: string | null): Promise<{ changed: boolean }> {
   return db.transaction(async (tx) => {
     actor = await actingNow(tx, actor);
     const listing = await lockListing(tx, listingKey);
@@ -549,9 +566,7 @@ export async function orderPhotos(actor: Actor, listingKey: string, mediaKeys: r
       .where(and(eq(media.ResourceRecordKey, listingKey), eq(media.MediaCategory, "Photo")))
       .orderBy(asc(media.Order));
     const orderOf = new Map(photos.map((p) => [p.MediaKey, p.Order]));
-    if (mediaKeys.length !== photos.length || new Set(mediaKeys).size !== photos.length || !mediaKeys.every((k) => orderOf.has(k)))
-      throw new ListingError("The photos have changed since this page was opened. Check the order and save again.");
-    if (mediaKeys.every((k, i) => k === photos[i].MediaKey)) return { changed: false };
+    if (!canReorder(photos.map((p) => p.MediaKey), mediaKeys, was)) return { changed: false };
 
     const now = new Date();
     for (const [i, key] of mediaKeys.entries()) {
