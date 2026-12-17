@@ -26,7 +26,8 @@ prints a link with which they choose their own password. It works once, for 24 h
   published in this repository, and no `BETTER_AUTH_URL`.
 - **It does not start with a secret anyone can read.** `pnpm start`, which the Docker
   setup uses, refuses the published sample or none at all, every time and not only on the
-  first day. Changing the secret signs everyone out and, less visibly, forgets which
+  first day. Only `OSMLS_DEMONSTRATION=yes`, which `docker-compose.demo.yml` sets, lets it
+  by: never set it on an installation of your own. Changing the secret signs everyone out and, less visibly, forgets which
   addresses asked not to be emailed ([below](#backup-and-recovery)). Running `next start`
   directly skips the check.
 - **An image holds what was in the folder it was built from,** apart from what

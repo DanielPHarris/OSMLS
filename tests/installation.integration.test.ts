@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pool } from "../src/db";
-import { isDemonstration, settingsToFix } from "../src/lib/installation";
+import { hasInventedPeople, isDeclaredDemonstration, settingsToFix } from "../src/lib/installation";
 import { mapView } from "../src/lib/map-config";
 
 const name = `osmls_first_${Date.now()}`;
@@ -112,10 +112,16 @@ describe("starting the application", () => {
     }
   }, 60_000);
 
-  it("is refused when there is nobody in it yet, or no telling", async () => {
-    const [kept] = await rows(`select count(*)::int as n from "Member"`);
-    expect(kept.n).toBe(1);
-    expect((await start({ BETTER_AUTH_SECRET: PUBLISHED, DATABASE_URL: "postgres://nobody:x@localhost:1/none" })).code).toBe(1);
+  it("is not allowed one by who its members are", async () => {
+    // The test database holds the demonstration's people. Nothing says that it is the demonstration.
+    expect((await start({ BETTER_AUTH_SECRET: PUBLISHED, DATABASE_URL: process.env.DATABASE_URL! })).code).toBe(1);
+    const [kept] = await rows(`select "MemberKey", "MemberEmail" from "Member"`);
+    await rows(`update "Member" set "MemberEmail" = 'alex.rivera@osmls.example'`);
+    try {
+      expect((await start({ BETTER_AUTH_SECRET: PUBLISHED })).code).toBe(1);
+    } finally {
+      await rows(`update "Member" set "MemberEmail" = '${kept.MemberEmail}'`);
+    }
   }, 60_000);
 
   it("goes ahead with a secret of its own, warning if it is short, and needs no database to say so", async () => {
@@ -127,8 +133,17 @@ describe("starting the application", () => {
     expect((await start({ DATABASE_URL: "postgres://nobody:x@localhost:1/none" })).code).toBe(0);
   }, 60_000);
 
-  it("goes ahead for the demonstration, whose secret is public", async () => {
-    expect((await start({ BETTER_AUTH_SECRET: PUBLISHED, DATABASE_URL: process.env.DATABASE_URL! })).code).toBe(0);
+  it("goes ahead with the published one only where it is said to be a demonstration", async () => {
+    expect((await start({ BETTER_AUTH_SECRET: PUBLISHED, OSMLS_DEMONSTRATION: "yes" })).code).toBe(0);
+    for (const unsure of ["", "no", "true", "1", "YES please"]) expect([unsure, (await start({ BETTER_AUTH_SECRET: PUBLISHED, OSMLS_DEMONSTRATION: unsure })).code]).toEqual([unsure, 1]);
+    // It is said in one place, and not where an installation of somebody's own is set up.
+    expect(readFileSync("docker-compose.demo.yml", "utf8")).toMatch(/OSMLS_DEMONSTRATION: "yes"/);
+    for (const file of ["docker-compose.yml", "installation.env.example", ".env.example", "Dockerfile"]) expect([file, readFileSync(file, "utf8").includes("OSMLS_DEMONSTRATION")]).toEqual([file, false]);
+  }, 60_000);
+
+  it("does not make the first administrator with the published one, demonstration or not", async () => {
+    const result = await create(PAT, { BETTER_AUTH_SECRET: PUBLISHED, OSMLS_DEMONSTRATION: "yes" });
+    expect(result.said).toMatch(/No administrator was made[\s\S]*sample published/);
   }, 60_000);
 
   it("is what `pnpm start` asks first", async () => {
@@ -138,8 +153,9 @@ describe("starting the application", () => {
 });
 
 describe("telling a demonstration from somebody's own", () => {
-  it("knows the demonstration by its people", async () => {
-    expect(await isDemonstration()).toBe(true);
+  it("knows invented people when it says so on the page, which decides nothing else", async () => {
+    expect(await hasInventedPeople()).toBe(true);
+    expect(isDeclaredDemonstration({})).toBe(false);
   });
   it("accepts settings of its own", () => {
     expect(settingsToFix({ BETTER_AUTH_SECRET: SECRET, BETTER_AUTH_URL: "https://mls.example.org" })).toEqual([]);

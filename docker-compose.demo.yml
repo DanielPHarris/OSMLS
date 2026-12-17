@@ -40,6 +40,8 @@ services:
       BETTER_AUTH_URL: http://localhost:${OSMLS_PORT:-3000}
       MEDIA_DIR: /data/media
       DEMO_PASSWORD: osmls-demo-password
+      # Says that this is a demonstration, which alone lets it run with a public secret.
+      OSMLS_DEMONSTRATION: "yes"
       SMTP_URL: smtp://mail:1025
       MAIL_FROM: OSMLS demo <no-reply@osmls.example>
       # Monitoring. The same three values go to the scheduled command below, so

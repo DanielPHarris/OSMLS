@@ -12,12 +12,14 @@ const PUBLISHED_SECRETS: readonly string[] = ["dev-only-secret-change-me-before-
 const SHORTEST_SECRET = 32;
 
 /**
- * Why an installation that is not the demonstration must not start, or null.
- * With a secret anyone can read, anyone can sign in as anyone.
- *
- * One that is merely short is let by, with a warning where it starts: it is
- * still secret, and an installation that runs today is not to stop for it.
+ * Whether whoever runs this installation has said that it is a demonstration,
+ * as docker-compose.demo.yml does. Only this lets a published secret be used.
+ * Nothing in the database does: who the members are, which staff can change,
+ * never decides how an installation is protected.
  */
+export const isDeclaredDemonstration = (env: Readonly<Record<string, string | undefined>> = process.env): boolean => env.OSMLS_DEMONSTRATION?.trim() === "yes";
+
+/** What is wrong with the secret, for anything but a demonstration, or null. With a secret anyone can read, anyone can sign in as anyone. */
 export function unsafeSecret(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
   const secret = env.BETTER_AUTH_SECRET?.trim() ?? "";
   if (!secret) return "BETTER_AUTH_SECRET is not set.";
@@ -38,23 +40,24 @@ export function settingsToFix(env: Readonly<Record<string, string | undefined>> 
 }
 
 /**
- * Whether this installation holds the demonstration's people. Their addresses
- * end in a name that is reserved and can never be anyone's, so an installation
- * does not have to say what it is, and one made before this asked is known too.
+ * Whether the demonstration's people are here, for the notice that says the data
+ * is invented, and for nothing else. Their addresses end in a name that is
+ * reserved and can never be anyone's, so one made before this asked is known too.
  */
-export const isDemonstration = cache(async (): Promise<boolean> => {
+export const hasInventedPeople = cache(async (): Promise<boolean> => {
   const [found] = await db.select({ key: member.MemberKey }).from(member).where(sql`${member.MemberEmail} like '%@osmls.example'`).limit(1);
   return found !== undefined;
 });
 
-/** Asked by `pnpm start` before anything is served. Says why not to start, or what to warn of, or nothing. */
-export async function beforeStarting(env: Readonly<Record<string, string | undefined>> = process.env): Promise<{ refuse: string } | { warn: string } | null> {
+/**
+ * Asked by `pnpm start` before anything is served. Says why not to start, or what
+ * to warn of, or nothing. A secret that is merely short is let by with a warning:
+ * it is still secret, and an installation that runs today is not to stop for it.
+ */
+export function beforeStarting(env: Readonly<Record<string, string | undefined>> = process.env): { refuse: string } | { warn: string } | null {
+  if (isDeclaredDemonstration(env)) return null;
   const unsafe = unsafeSecret(env);
-  if (unsafe) {
-    // The demonstration is public by design. If that cannot be found out, it is not assumed.
-    const demonstration = await isDemonstration().catch(() => false);
-    return demonstration ? null : { refuse: unsafe };
-  }
+  if (unsafe) return { refuse: unsafe };
   const short = shortSecret(env);
-  return short && !(await isDemonstration().catch(() => false)) ? { warn: short } : null;
+  return short ? { warn: short } : null;
 }
