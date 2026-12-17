@@ -3,6 +3,7 @@
  * by the operator, and nothing from the demonstration is there.
  */
 import { execFile } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { promisify } from "node:util";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -18,7 +19,7 @@ const SECRET = "a-secret-of-this-tests-own-0123456789abcdef";
 
 const run = async (script: string, args: string[] = [], env: Record<string, string> = {}) =>
   promisify(execFile)("pnpm", ["exec", "tsx", script, ...args], { env: { ...process.env, DATABASE_URL: urlOf(name), BETTER_AUTH_SECRET: SECRET, BETTER_AUTH_URL: "https://mls.example.org", SMTP_URL: "smtp://localhost:1", MAIL_FROM: "x@example.org", ...env } })
-    .then(({ stdout }) => ({ code: 0, said: stdout }), (e: { code: number; stdout: string; stderr: string }) => ({ code: e.code, said: e.stdout + e.stderr }));
+    .then(({ stdout, stderr }) => ({ code: 0, said: stdout + stderr }), (e: { code: number; stdout: string; stderr: string }) => ({ code: e.code, said: e.stdout + e.stderr }));
 const PAT = ["--first", "Pat", "--last", "Lee", "--email", "Pat@Example.org"];
 const create = (args = PAT, env = {}) => run("scripts/create-administrator.ts", args, env);
 async function rows(query: string) {
@@ -96,6 +97,44 @@ describe("a new installation", () => {
     expect((await run("scripts/seed.ts")).said).toContain("seed skipped");
     expect(await rows(`select count(*)::int as n from "Office"`)).toEqual([{ n: 0 }]);
   }, 60_000);
+});
+
+describe("starting the application", () => {
+  const PUBLISHED = "dev-only-secret-change-me-before-any-real-use";
+  const start = (env: Record<string, string>) => run("scripts/check-start.ts", [], env);
+
+  it("is refused to somebody's own installation with a published secret or none, every time", async () => {
+    for (const secret of [PUBLISHED, ` ${PUBLISHED} `, "", "   "]) {
+      const result = await start({ BETTER_AUTH_SECRET: secret });
+      expect([secret, result.code]).toEqual([secret, 1]);
+      expect(result.said).toMatch(/OSMLS did not start/);
+      expect(result.said).not.toContain(PUBLISHED);
+    }
+  }, 60_000);
+
+  it("is refused when there is nobody in it yet, or no telling", async () => {
+    const [kept] = await rows(`select count(*)::int as n from "Member"`);
+    expect(kept.n).toBe(1);
+    expect((await start({ BETTER_AUTH_SECRET: PUBLISHED, DATABASE_URL: "postgres://nobody:x@localhost:1/none" })).code).toBe(1);
+  }, 60_000);
+
+  it("goes ahead with a secret of its own, warning if it is short, and needs no database to say so", async () => {
+    expect(await start({})).toMatchObject({ code: 0 });
+    expect((await start({})).said).not.toMatch(/Warning/);
+    const short = await start({ BETTER_AUTH_SECRET: "short-but-its-own" });
+    expect(short.code).toBe(0);
+    expect(short.said).toMatch(/Warning: BETTER_AUTH_SECRET is shorter/);
+    expect((await start({ DATABASE_URL: "postgres://nobody:x@localhost:1/none" })).code).toBe(0);
+  }, 60_000);
+
+  it("goes ahead for the demonstration, whose secret is public", async () => {
+    expect((await start({ BETTER_AUTH_SECRET: PUBLISHED, DATABASE_URL: process.env.DATABASE_URL! })).code).toBe(0);
+  }, 60_000);
+
+  it("is what `pnpm start` asks first", async () => {
+    const { scripts } = JSON.parse(readFileSync("package.json", "utf8"));
+    expect(scripts.start).toMatch(/check-start\.ts && next start$/);
+  });
 });
 
 describe("telling a demonstration from somebody's own", () => {

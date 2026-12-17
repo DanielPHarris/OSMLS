@@ -24,6 +24,14 @@ prints a link with which they choose their own password. It works once, for 24 h
   ([administration guide](administration.md)).
 - **It refuses weak settings:** no `BETTER_AUTH_SECRET`, a short one, or the sample
   published in this repository, and no `BETTER_AUTH_URL`.
+- **It does not start with a secret anyone can read.** `pnpm start`, which the Docker
+  setup uses, refuses the published sample or none at all, every time and not only on the
+  first day. Changing the secret signs everyone out and, less visibly, forgets which
+  addresses asked not to be emailed ([below](#backup-and-recovery)). Running `next start`
+  directly skips the check.
+- **An image holds what was in the folder it was built from,** apart from what
+  `.dockerignore` names. Settings, data and `*.local.md` notes are left out. Check before
+  giving an image to anyone if you keep other private files there.
 - **First things to set,** once signed in: the time zone, under **Settings**, before the
   first listing is entered, since days on market are counted in it. Then offices, then
   agents.

@@ -11,12 +11,28 @@ import { member } from "../db/schema";
 const PUBLISHED_SECRETS: readonly string[] = ["dev-only-secret-change-me-before-any-real-use"];
 const SHORTEST_SECRET = 32;
 
+/**
+ * Why an installation that is not the demonstration must not start, or null.
+ * With a secret anyone can read, anyone can sign in as anyone.
+ *
+ * One that is merely short is let by, with a warning where it starts: it is
+ * still secret, and an installation that runs today is not to stop for it.
+ */
+export function unsafeSecret(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
+  const secret = env.BETTER_AUTH_SECRET?.trim() ?? "";
+  if (!secret) return "BETTER_AUTH_SECRET is not set.";
+  return PUBLISHED_SECRETS.includes(secret) ? "BETTER_AUTH_SECRET is the sample published with OSMLS, which anyone can read." : null;
+}
+
+const shortSecret = (env: Readonly<Record<string, string | undefined>>): string | null =>
+  (env.BETTER_AUTH_SECRET?.trim().length ?? 0) < SHORTEST_SECRET ? `BETTER_AUTH_SECRET is shorter than ${SHORTEST_SECRET} characters.` : null;
+
 /** What has to be put right before a real installation is given its first administrator. Empty when nothing does. */
 export function settingsToFix(env: Readonly<Record<string, string | undefined>> = process.env): string[] {
-  const secret = env.BETTER_AUTH_SECRET?.trim() ?? "";
   const url = env.BETTER_AUTH_URL?.trim() ?? "";
+  const secret = unsafeSecret(env) ?? shortSecret(env);
   return [
-    ...(!secret ? ["BETTER_AUTH_SECRET is not set."] : PUBLISHED_SECRETS.includes(secret) ? ["BETTER_AUTH_SECRET is the sample published with OSMLS, which anyone can read."] : secret.length < SHORTEST_SECRET ? [`BETTER_AUTH_SECRET is shorter than ${SHORTEST_SECRET} characters.`] : []),
+    ...(secret ? [secret] : []),
     ...(!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol) ? ["BETTER_AUTH_URL is not set to this installation's address, such as https://mls.example.org."] : []),
   ];
 }
@@ -30,3 +46,15 @@ export const isDemonstration = cache(async (): Promise<boolean> => {
   const [found] = await db.select({ key: member.MemberKey }).from(member).where(sql`${member.MemberEmail} like '%@osmls.example'`).limit(1);
   return found !== undefined;
 });
+
+/** Asked by `pnpm start` before anything is served. Says why not to start, or what to warn of, or nothing. */
+export async function beforeStarting(env: Readonly<Record<string, string | undefined>> = process.env): Promise<{ refuse: string } | { warn: string } | null> {
+  const unsafe = unsafeSecret(env);
+  if (unsafe) {
+    // The demonstration is public by design. If that cannot be found out, it is not assumed.
+    const demonstration = await isDemonstration().catch(() => false);
+    return demonstration ? null : { refuse: unsafe };
+  }
+  const short = shortSecret(env);
+  return short && !(await isDemonstration().catch(() => false)) ? { warn: short } : null;
+}
