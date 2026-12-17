@@ -423,12 +423,19 @@ export function sniffImageType(bytes: Uint8Array): { mime: string; ext: string }
   return null;
 }
 
+/**
+ * Adds a photo. `mediaKey` is the key its sender gave it, if any: sent again
+ * because the first answer was lost, the photo already there is the answer, and
+ * it is not added twice.
+ */
 export async function addPhoto(
   actor: Actor,
   listingKey: string,
   bytes: Uint8Array,
   correctionReason?: string | null,
+  mediaKey: string = randomUUID(),
 ) {
+  if (!/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(mediaKey)) throw new ListingError("That photo could not be added. Choose it again.");
   if (bytes.length === 0) throw new ListingError("Choose a photo to upload.");
   if (bytes.length > MAX_PHOTO_BYTES) throw new ListingError("That photo is larger than 8 MB.");
   const type = sniffImageType(bytes);
@@ -436,7 +443,7 @@ export async function addPhoto(
 
   const fileName = `${randomUUID()}.${type.ext}`;
   try {
-    return await db.transaction(async (tx) => {
+    const photo = await db.transaction(async (tx) => {
       actor = await actingNow(tx, actor);
       // Held until the record is committed, so the sweep never mistakes this file for one nothing refers to.
       await holdFilesShared(tx);
@@ -444,6 +451,11 @@ export async function addPhoto(
       await writeFile(path.join(mediaDir(), fileName), bytes);
       const listing = await lockListing(tx, listingKey);
       const correction = authorizeChange(actor, listing, correctionReason);
+      const [already] = await tx.select().from(media).where(eq(media.MediaKey, mediaKey));
+      if (already) {
+        if (already.ResourceRecordKey === listingKey && already.MediaCategory === "Photo") return already;
+        throw new ListingError("That photo could not be added. Choose it again.");
+      }
       const existing = await tx
         .select({ Order: media.Order })
         .from(media)
@@ -453,7 +465,7 @@ export async function addPhoto(
       const order = Math.max(0, ...existing.map((m) => m.Order)) + 1;
       const [created] = await tx
         .insert(media)
-        .values({ ResourceRecordKey: listingKey, MediaType: type.mime, Order: order, OsmlsStoragePath: fileName })
+        .values({ MediaKey: mediaKey, ResourceRecordKey: listingKey, MediaType: type.mime, Order: order, OsmlsStoragePath: fileName })
         .returning();
       await tx.insert(historyTransactional).values({
         ResourceRecordKey: listing.ListingKey,
@@ -469,6 +481,9 @@ export async function addPhoto(
       await tx.update(property).set({ ModificationTimestamp: new Date() }).where(eq(property.ListingKey, listingKey));
       return created;
     });
+    // It was already there, under the file it came with the first time.
+    if (photo.OsmlsStoragePath !== fileName) await unlink(path.join(mediaDir(), fileName)).catch(() => {});
+    return photo;
   } catch (err) {
     await unlink(path.join(mediaDir(), fileName)).catch(() => {});
     throw err;

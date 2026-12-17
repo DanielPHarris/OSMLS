@@ -92,7 +92,7 @@ export async function uploadPhoto(listingKey: string, formData: FormData): Promi
   const file = formData.get("photo");
   try {
     if (!(file instanceof File)) throw new ListingError("Choose a photo to upload.");
-    await addPhoto(actor, listingKey, new Uint8Array(await file.arrayBuffer()), String(formData.get("correctionReason") ?? ""));
+    await addPhoto(actor, listingKey, new Uint8Array(await file.arrayBuffer()), String(formData.get("correctionReason") ?? ""), String(formData.get("key") ?? ""));
   } catch (err) {
     return failure(err);
   }

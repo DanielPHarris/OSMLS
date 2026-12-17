@@ -21,8 +21,18 @@ function RemoveButton({ mediaKey, order, reason }: { mediaKey: string; order: nu
 }
 
 type Photo = { MediaKey: string; Order: number };
-/** A photo that was not added, and why. One that never reached the server can be sent again. */
-type Failed = { file: File; why: string; again: boolean };
+/** A chosen photo, with the key it will have. Sent again under the same key, it is never added twice. */
+type Chosen = { file: File; key: string };
+/** A photo that was refused, or whose answer was lost: only that one is worth sending again. */
+type Failed = Chosen & { why: string; again: boolean };
+
+/** A random UUID. Browsers give crypto.randomUUID only to pages on HTTPS. */
+function newKey(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  return [...b].map((x) => x.toString(16).padStart(2, "0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+}
 
 export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listingKey: string; photos: Photo[]; isStaffCorrection: boolean }) {
   const [reason, setReason] = useState("");
@@ -73,31 +83,32 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
     return !missing;
   };
 
-  const add = async (files: File[]) => {
-    if (!files.length || sending || !hasReason()) return;
+  const add = async (chosen: Chosen[]) => {
+    if (!chosen.length || sending || !hasReason()) return;
     const refused: Failed[] = [];
     let added = 0;
     setFailed([]);
-    for (const [done, file] of files.entries()) {
-      setSending({ done, of: files.length });
+    for (const [done, { file, key }] of chosen.entries()) {
+      setSending({ done, of: chosen.length });
       // Said here so that a photo sure to be refused is not sent first. The server checks again.
       if (photos.length + added >= MAX_PHOTOS_PER_LISTING) {
-        refused.push({ file, why: `A listing can have at most ${MAX_PHOTOS_PER_LISTING} photos.`, again: false });
+        refused.push({ file, key, why: `A listing can have at most ${MAX_PHOTOS_PER_LISTING} photos.`, again: false });
         continue;
       }
       if (file.size > MAX_PHOTO_BYTES) {
-        refused.push({ file, why: "That photo is larger than 8 MB.", again: false });
+        refused.push({ file, key, why: "That photo is larger than 8 MB.", again: false });
         continue;
       }
       const data = new FormData();
       data.set("photo", file);
+      data.set("key", key);
       data.set("correctionReason", reason);
       try {
         const answer = await uploadPhoto(listingKey, data);
         if (answer.ok) added++;
-        else refused.push({ file, why: answer.errors?.correctionReason ?? answer.message ?? "It was not added.", again: false });
+        else refused.push({ file, key, why: answer.errors?.correctionReason ?? answer.message ?? "It was not added.", again: false });
       } catch {
-        refused.push({ file, why: "It may not have been sent. Check your connection.", again: true });
+        refused.push({ file, key, why: "The connection was lost. Try again: it will not be added twice.", again: true });
       }
     }
     setFailed(refused);
@@ -105,7 +116,8 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
   };
 
   const move = (from: number, to: number) => {
-    if (to < 0 || to >= shown.length || from === to) return;
+    // What is being saved is what stays on screen until it is.
+    if (saving || to < 0 || to >= shown.length || from === to) return;
     const keys = shown.map((p) => p.MediaKey);
     keys.splice(to, 0, ...keys.splice(from, 1));
     setResult({});
@@ -124,7 +136,9 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
     });
   };
 
-  const again = failed.filter((f) => f.again).map((f) => f.file);
+  const again = failed.filter((f) => f.again);
+  const choose = (files: Iterable<File>) => add([...files].map((file) => ({ file, key: newKey() })));
+  const movable = shown.length > 1 && !saving;
   const small = "btn-secondary !px-0 !py-2 disabled:opacity-40";
   return (
     <section
@@ -136,7 +150,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
       onDrop={(e) => {
         if (!e.dataTransfer.files.length) return;
         e.preventDefault();
-        add([...e.dataTransfer.files]);
+        choose(e.dataTransfer.files);
       }}
     >
       <h2 className="text-base font-semibold">Photos</h2>
@@ -161,7 +175,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
               const files = [...(e.target.files ?? [])];
               // Cleared so that choosing the same file again is noticed.
               e.target.value = "";
-              add(files);
+              choose(files);
             }}
           />
         </label>
@@ -174,7 +188,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
       </p>
       {failed.length > 0 && (
         <div role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-800">
-          <p className="font-medium">{failed.length === 1 ? "1 photo was not added:" : `${failed.length} photos were not added:`}</p>
+          <p className="font-medium">{failed.length === 1 ? "1 photo" : `${failed.length} photos`} {again.length > 0 ? "may not have been" : failed.length === 1 ? "was not" : "were not"} added:</p>
           <ul className="mt-1 list-disc pl-5">
             {failed.map((f, i) => (
               <li key={i} className="break-words">
@@ -202,7 +216,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
             {shown.map((p, i) => (
               <li
                 key={p.MediaKey}
-                draggable={shown.length > 1}
+                draggable={movable}
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = "move";
                   e.dataTransfer.setData("text/plain", "");
@@ -218,20 +232,20 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
                   move(shown.findIndex((x) => x.MediaKey === dragged), i);
                   setDragged(null);
                 }}
-                className={`relative rounded-md border border-line p-1.5 ${shown.length > 1 ? "md:cursor-grab" : ""} ${dragged === p.MediaKey ? "opacity-40" : ""}`}
+                className={`relative rounded-md border border-line p-1.5 ${movable ? "md:cursor-grab" : ""} ${dragged === p.MediaKey ? "opacity-40" : ""}`}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={`/media/${p.MediaKey}`} alt={`Photo ${p.Order}`} draggable={false} className="aspect-[4/3] w-full rounded object-cover" />
                 {i === 0 && <span className="absolute left-3 top-3 rounded bg-brand-dark px-2 py-0.5 text-xs font-semibold text-white">Main photo</span>}
                 {shown.length > 1 && (
                   <div className="mt-1.5 grid grid-cols-3 gap-1">
-                    <button type="button" className={small} disabled={i === 0} onClick={() => move(i, i - 1)} aria-label={`Move photo ${p.Order} earlier`}>
+                    <button type="button" className={small} disabled={saving || i === 0} onClick={() => move(i, i - 1)} aria-label={`Move photo ${p.Order} earlier`}>
                       ←
                     </button>
-                    <button type="button" className={small} disabled={i === shown.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move photo ${p.Order} later`}>
+                    <button type="button" className={small} disabled={saving || i === shown.length - 1} onClick={() => move(i, i + 1)} aria-label={`Move photo ${p.Order} later`}>
                       →
                     </button>
-                    <button type="button" className={small} disabled={i === 0} onClick={() => move(i, 0)} aria-label={`Make photo ${p.Order} the main photo`}>
+                    <button type="button" className={small} disabled={saving || i === 0} onClick={() => move(i, 0)} aria-label={`Make photo ${p.Order} the main photo`}>
                       Main
                     </button>
                   </div>

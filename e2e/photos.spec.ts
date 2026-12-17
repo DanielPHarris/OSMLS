@@ -64,11 +64,53 @@ test("a photo the connection lost can be sent again", async ({ page }) => {
   let lose = true;
   await page.route(`**/listings/${key}/edit`, (route) => (lose && route.request().method() === "POST" ? route.abort() : route.continue()));
   await page.getByLabel("Add photos").setInputFiles([jpeg("front.jpg", 0), jpeg("room.jpg", 1)]);
-  await expect(page.getByText("2 photos were not added")).toBeVisible();
+  await expect(page.getByText("2 photos may not have been added")).toBeVisible();
   lose = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(photos(page)).toHaveCount(2);
-  await expect(page.getByText("not added")).toHaveCount(0);
+  await expect(page.getByText("have been added")).toHaveCount(0);
+});
+
+test("a photo that was added, though the answer was lost, is not added twice by trying again", async ({ page }) => {
+  await openPhotos(page);
+  let lose = true;
+  await page.route(`**/listings/${key}/edit`, async (route) => {
+    if (!lose || route.request().method() !== "POST") return route.continue();
+    await route.fetch(); // It reaches the server, which adds the photo.
+    await route.abort();
+  });
+  await page.getByLabel("Add photos").setInputFiles([jpeg("front.jpg", 0), jpeg("room.jpg", 1)]);
+  await expect(page.getByText("2 photos may not have been added")).toBeVisible();
+  expect(await stored()).toHaveLength(2);
+  lose = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("have been added")).toHaveCount(0);
+  await expect(page.getByText(/Adding photo/)).toHaveCount(0);
+  await expect(photos(page)).toHaveCount(2);
+  expect(await stored()).toHaveLength(2);
+});
+
+test("photos cannot be moved while an order is being saved, so a later arrangement is never thrown away", async ({ page }) => {
+  await openPhotos(page);
+  await page.getByLabel("Add photos").setInputFiles([jpeg("a.jpg", 0), jpeg("b.jpg", 1), jpeg("c.jpg", 2)]);
+  await expect(photos(page)).toHaveCount(3);
+  await expect(page.getByText(/Adding photo/)).toHaveCount(0);
+  const [a, b, c] = await stored();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`**/listings/${key}/edit`, async (route) => {
+    if (route.request().method() === "POST") await held;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Make photo 3 the main photo" }).click();
+  await page.getByRole("button", { name: "Save photo order" }).click();
+  await expect(page.getByRole("button", { name: "Saving…" })).toBeVisible();
+  for (const name of ["Move photo 1 later", "Move photo 2 earlier", "Make photo 2 the main photo"]) await expect(page.getByRole("button", { name })).toBeDisabled();
+  await expect(page.getByRole("listitem").filter({ has: photos(page) }).first()).toHaveAttribute("draggable", "false");
+  answer();
+  await expect(page.getByText("Photo order saved.")).toBeVisible();
+  expect(await shown(page)).toEqual([c, a, b]);
+  await expect(page.getByRole("button", { name: "Move photo 1 later" })).toBeEnabled();
 });
 
 test("photos are put in order by button and by dragging, and saved once", async ({ page }) => {

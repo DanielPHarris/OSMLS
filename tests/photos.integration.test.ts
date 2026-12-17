@@ -2,16 +2,23 @@
  * The order of a listing's photos, and which is the main one: who may change it,
  * what is recorded, and that everything showing photos follows it.
  */
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { historyTransactional, media, member, property, type Member } from "../src/db/schema";
 import { addDocument } from "../src/lib/documents";
-import { addPhoto, createListing, getListing, orderPhotos, removePhoto, searchListings, updateListing } from "../src/lib/listings";
+import { addPhoto, createListing, getListing, mediaDir, orderPhotos, removePhoto, searchListings, updateListing } from "../src/lib/listings";
 import { MAX_PHOTOS_PER_LISTING } from "../src/lib/rules/local";
 
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const run = Date.now();
+// A folder of its own, so that the files in it can be counted.
+const folder = mkdtempSync(path.join(tmpdir(), "osmls-photos-"));
+process.env.MEDIA_DIR = folder;
 let agent: Member, colleague: Member, staff: Member;
 let made = 0;
 
@@ -21,7 +28,10 @@ beforeAll(async () => {
   [agent, staff] = [find("AG1001"), find("ST0001")];
   colleague = members.find((m) => m.OfficeKey === agent.OfficeKey && m.MemberKey !== agent.MemberKey && m.OsmlsRole === "agent" && m.MemberStatus === "Active")!;
 });
-afterAll(() => pool.end());
+afterAll(async () => {
+  await pool.end();
+  rmSync(folder, { recursive: true, force: true });
+});
 
 const fields = () => ({
   StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", StreetNumber: String(++made),
@@ -118,6 +128,41 @@ describe("who may order photos", () => {
     const { key, keys: [a, b], form } = await withPhotos(2);
     await updateListing(agent, key, { ...form, StandardStatus: "Canceled" });
     await expect(orderPhotos(agent, key, [b, a])).rejects.toThrow(/can only be changed by MLS staff/);
+  });
+});
+
+describe("a photo sent twice because the first answer was lost", () => {
+  it("is added once, however the two arrive, and recorded once", async () => {
+    const { key } = await withPhotos(0);
+    const once = randomUUID();
+    const first = await addPhoto(agent, key, png, null, once);
+    expect(first.MediaKey).toBe(once);
+    const files = readdirSync(mediaDir()).length;
+    expect(await addPhoto(agent, key, png, null, once)).toEqual(first);
+    expect(existsSync(path.join(mediaDir(), first.OsmlsStoragePath))).toBe(true);
+    expect(readdirSync(mediaDir())).toHaveLength(files);
+    const together = randomUUID();
+    await Promise.all([addPhoto(agent, key, png, null, together), addPhoto(agent, key, png, null, together)]);
+    expect(await orderNow(key)).toEqual([once, together]);
+    expect(await history(key)).toHaveLength(2);
+  });
+
+  it("is still recognised when it was the last one allowed", async () => {
+    const { key } = await withPhotos(MAX_PHOTOS_PER_LISTING - 1);
+    const last = randomUUID();
+    await addPhoto(agent, key, png, null, last);
+    expect((await addPhoto(agent, key, png, null, last)).MediaKey).toBe(last);
+    await expect(addPhoto(agent, key, png, null, randomUUID())).rejects.toThrow(/at most/);
+  });
+
+  it("gives nobody a way to another listing's photo, or past the permission check", async () => {
+    const mine = await withPhotos(1);
+    const other = await withPhotos(1);
+    await expect(addPhoto(agent, other.key, png, null, mine.keys[0])).rejects.toThrow(/could not be added/);
+    await expect(addPhoto(colleague, mine.key, png, null, mine.keys[0])).rejects.toThrow(/Only the listing agent/);
+    await expect(addPhoto(agent, mine.key, png, null, "not-a-key")).rejects.toThrow(/could not be added/);
+    expect(await orderNow(mine.key)).toEqual(mine.keys);
+    expect(await orderNow(other.key)).toEqual(other.keys);
   });
 });
 
