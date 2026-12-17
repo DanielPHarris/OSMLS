@@ -37,6 +37,13 @@ export class DraftPublished extends ListingError {
   }
 }
 
+/** What the agent reviewed is not what there is now. The screen says what differs. */
+export class ReviewChanged extends ListingError {
+  constructor() {
+    super("Not published yet. This draft changed after you opened this page. Check the latest version, then publish again.");
+  }
+}
+
 /** Longer than any answer the form takes. It limits what is stored, not what is valid. */
 const MAX_ANSWER_LENGTH = 20_000;
 
@@ -339,7 +346,7 @@ export async function publishDraft(actor: Actor, draftKey: string, seal: string,
       throw err;
     }
     const { shown, read, photos } = await reviewOf(tx, actor.MemberKey, draft);
-    if (shown.seal !== seal) throw new ListingError("Something changed since you opened this review, so nothing was published. This is how it is now. Look it over, then publish.");
+    if (shown.seal !== seal) throw new ReviewChanged();
     if (shown.problems.length > 0) throw new ListingError("Some things are left to finish before this can be published.");
     if (!(INITIAL_STATUSES as readonly string[]).includes(status)) throw new ListingError(`Choose ${INITIAL_STATUSES.join(" or ")}.`);
 

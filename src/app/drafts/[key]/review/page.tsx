@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { ListingDetails, ListingPhotos, ShowingDetails } from "@/components/listing-details";
 import { PublishDraft } from "@/components/publish-draft";
 import { publishedAs, reviewDraft } from "@/lib/drafts";
+import { labelOf } from "@/lib/entry-form";
 import { formatMoney } from "@/lib/format";
 import { INITIAL_STATUSES } from "@/lib/rules/status";
 import { requireMember } from "@/lib/session";
@@ -25,6 +26,16 @@ export default async function ReviewPage({ params }: { params: Promise<{ key: st
   const { asListing, problems, photoKeys } = found;
   const address = found.address ?? "No address yet";
   const left = problems.length;
+  // The same, by the names an agent knows it by, so that if it changes they can be told what did.
+  const { OsmlsLocalFields, ...builtIn } = asListing;
+  const named = [
+    ...Object.entries(builtIn).map(([name, value]) => [labelOf([], name), value]),
+    ...found.definitions.map((d) => [d.label, OsmlsLocalFields[d.name] ?? null]),
+    ["Photos", photoKeys],
+    ["Listing agent", found.agent],
+    ["Office", found.office],
+  ];
+  const parts = Object.fromEntries(named.map(([label, value]) => [label, JSON.stringify(value)]));
   return (
     <div className="space-y-6">
       <div>
@@ -83,7 +94,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ key: st
         <p className="text-muted">{found.blank.length === 0 ? "Every question has an answer." : found.blank.length > 15 ? `${found.blank.length} optional questions were left blank. They are shown as blank or not answered, never as zero or no.` : `Left blank: ${found.blank.join(", ")}.`}</p>
       </section>
 
-      <PublishDraft draftKey={key} seal={found.seal} statuses={INITIAL_STATUSES} left={left} />
+      <PublishDraft draftKey={key} seal={found.seal} parts={parts} statuses={INITIAL_STATUSES} left={left} />
     </div>
   );
 }

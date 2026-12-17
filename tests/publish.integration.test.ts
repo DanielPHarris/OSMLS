@@ -149,7 +149,7 @@ describe("anything but what was reviewed", () => {
     expect(await listingsAt(answers)).toEqual([]);
     expect(await getDraft(agent, key)).not.toBeNull();
   };
-  const CHANGED = /Something changed since you opened this review/;
+  const CHANGED = /Not published yet/;
 
   it("is not published: an answer, a photo or the order of them changed since", async () => {
     const what: ((d: Awaited<ReturnType<typeof drafted>>) => Promise<unknown>)[] = [

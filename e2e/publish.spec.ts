@@ -89,7 +89,8 @@ test("changed on another device while it is being looked over, it is shown again
 
   await page.getByRole("radio", { name: /^Active/ }).check();
   await page.getByRole("button", { name: "Publish as Active" }).click();
-  await expect(page.getByText("Something changed since you opened this review")).toBeVisible();
+  const said = page.getByRole("alert").filter({ hasText: "Not published yet" });
+  await expect(said).toContainText("List price changed after you opened this page. The latest version is shown above. Check it, then publish again.");
   await expect(page.getByTestId("review-listing")).toContainText("$499,000");
   expect(await listingsOn(street)).toEqual([]);
   // The status is to be chosen again, having looked again.

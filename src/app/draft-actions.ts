@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { addDraftPhoto, deleteDraft, orderDraftPhotos, publishDraft, removeDraftPhoto } from "@/lib/drafts";
+import { ReviewChanged, addDraftPhoto, deleteDraft, orderDraftPhotos, publishDraft, removeDraftPhoto } from "@/lib/drafts";
 import { ListingError } from "@/lib/listings";
 import { keysFrom, ordersFrom } from "@/lib/photo-orders";
 import { withOneSettingsVersion } from "@/lib/market-time";
@@ -44,11 +44,17 @@ export async function deleteDraftAction(draftKey: string): Promise<FormState> {
 }
 
 /** Answers with the listing, and does not go to it: if the reply is lost the page is still there to ask again. */
-export async function publishDraftAction(draftKey: string, seal: string, status: string): Promise<FormState & { listingKey?: string }> {
+export async function publishDraftAction(draftKey: string, seal: string, status: string): Promise<FormState & { listingKey?: string; changed?: boolean }> {
   let listingKey: string | undefined;
+  let changed = false;
   const result = await change(async (actor) => {
-    ({ listingKey } = await withOneSettingsVersion(() => publishDraft(actor, String(draftKey), String(seal), String(status))));
+    try {
+      ({ listingKey } = await withOneSettingsVersion(() => publishDraft(actor, String(draftKey), String(seal), String(status))));
+    } catch (err) {
+      changed = err instanceof ReviewChanged;
+      throw err;
+    }
   });
   if (listingKey) revalidatePath("/", "layout");
-  return { ...result, listingKey };
+  return { ...result, listingKey, changed };
 }

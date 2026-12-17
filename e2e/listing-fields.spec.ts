@@ -166,7 +166,7 @@ test("a field called something else since a review was opened is shown again und
   loadField({ ...covered, label: "Carport" });
   await page.getByRole("radio", { name: /^Active/ }).check();
   await page.getByRole("button", { name: "Publish as Active" }).click();
-  await expect(page.getByText("Something changed since you opened this review")).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Not published yet" })).toContainText("These changed after you opened this page: Covered spaces, Carport.");
   await expect(page.getByTestId("review-listing")).toContainText("Carport");
   await expect(page.getByTestId("review-listing")).not.toContainText("Covered spaces");
   await publish(page);

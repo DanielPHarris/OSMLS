@@ -9,12 +9,18 @@ const MEANS: Record<string, string> = {
   "Coming Soon": "Members can see it, but it is not on the market yet.",
 };
 
-/** The one place a draft is published. `seal` stands for what this page showed. */
-export function PublishDraft({ draftKey, seal, statuses, left }: { draftKey: string; seal: string; statuses: readonly string[]; left: number }) {
+/** What differs between two showings of a review, by the names on the screen. */
+export const differences = (before: Record<string, string>, now: Record<string, string>): string[] =>
+  [...new Set([...Object.keys(before), ...Object.keys(now)])].filter((name) => before[name] !== now[name]);
+
+/** The one place a draft is published. `seal` stands for what this page showed, and `parts` is that by name, to say what changed. */
+export function PublishDraft({ draftKey, seal, parts, statuses, left }: { draftKey: string; seal: string; parts: Record<string, string>; statuses: readonly string[]; left: number }) {
   const router = useRouter();
   // Chosen each time, never assumed.
   const [status, setStatus] = useState("");
   const [message, setMessage] = useState<string | null>(null);
+  // What this page showed when the agent went to publish it, if it has changed since.
+  const [before, setBefore] = useState<Record<string, string> | null>(null);
   const [published, setPublished] = useState(false);
   const [pending, start] = useTransition();
   const busy = pending || published;
@@ -22,6 +28,7 @@ export function PublishDraft({ draftKey, seal, statuses, left }: { draftKey: str
   const publish = () => {
     if (busy || !status || left > 0) return;
     setMessage(null);
+    setBefore(null);
     start(async () => {
       try {
         const answer = await publishDraftAction(draftKey, seal, status);
@@ -30,7 +37,8 @@ export function PublishDraft({ draftKey, seal, statuses, left }: { draftKey: str
           // In place of this page, so that Back does not come here again.
           router.replace(`/listings/${answer.listingKey}?notice=published`);
         } else {
-          setMessage(answer.message ?? "It was not published.");
+          if (answer.changed) setBefore(parts);
+          else setMessage(answer.message ?? "It was not published.");
           // To be chosen again, having looked again.
           setStatus("");
         }
@@ -40,6 +48,7 @@ export function PublishDraft({ draftKey, seal, statuses, left }: { draftKey: str
     });
   };
 
+  const changed = before ? differences(before, parts) : [];
   return (
     <section className="card" aria-labelledby="publish-heading">
       <h2 id="publish-heading" className="text-base font-semibold">
@@ -59,6 +68,19 @@ export function PublishDraft({ draftKey, seal, statuses, left }: { draftKey: str
         ))}
       </fieldset>
       <p className="mt-3 text-sm text-muted">Time in a draft never counts toward days on market. Once it is published, your MLS&apos;s rules apply.</p>
+      {before && (
+        <div role="alert" className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <p className="font-semibold">Not published yet</p>
+          <p className="mt-1">
+            {changed.length === 0
+              ? "This draft changed after you opened this page."
+              : changed.length === 1
+                ? `${changed[0]} changed after you opened this page.`
+                : `These changed after you opened this page: ${changed.join(", ")}.`}{" "}
+            The latest version is shown above. Check it, then publish again.
+          </p>
+        </div>
+      )}
       {message && (
         <p role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-800">
           {message}
