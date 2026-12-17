@@ -16,7 +16,10 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
+# Settings come from the environment. Commands look for this file, and say so when it is missing.
+RUN touch .env
 RUN pnpm build
 EXPOSE 3000
-# Apply migrations, load synthetic data if the database is empty, then serve.
-CMD ["sh", "-c", "pnpm db:migrate && pnpm db:seed && pnpm start"]
+# Apply migrations, then serve. Nothing is added: demonstration data is loaded only
+# where it is asked for, as docker-compose.demo.yml does.
+CMD ["sh", "-c", "pnpm db:migrate && pnpm start"]

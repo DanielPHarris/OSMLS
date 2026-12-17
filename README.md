@@ -27,7 +27,7 @@ You need [Docker](https://docs.docker.com/get-docker/) and
 ```bash
 git clone https://github.com/DanielPHarris/OSMLS.git
 cd OSMLS
-docker compose up --build
+docker compose -f docker-compose.demo.yml up --build
 ```
 
 Open http://localhost:3000 and sign in with a demo account. The password for all of
@@ -42,14 +42,17 @@ them is the `DEMO_PASSWORD` value in [.env.example](.env.example).
 | `riley.chen@osmls.example` | Suspended agent: can sign in, but is refused everything |
 
 - **Ports.** If port 3000 is taken, use another:
-  `OSMLS_PORT=3300 docker compose up --build`. The database is published on port
+  `OSMLS_PORT=3300 docker compose -f docker-compose.demo.yml up --build`. The database is published on port
   5433; change that with `OSMLS_DB_PORT`, and match it in `.env` if you develop
   locally.
 - **Email.** What the demo "sends" is caught, not delivered. Read it at
   http://localhost:8025 (`OSMLS_MAIL_PORT` and `OSMLS_SMTP_PORT` move the mail
   catcher's ports).
-- **Secrets.** The ones in `docker-compose.yml` and `.env.example` are for local
+- **Secrets.** The ones in `docker-compose.demo.yml` and `.env.example` are for local
   demos only.
+
+- **An MLS of your own.** `docker-compose.yml` starts empty, with none of this data: see
+  [starting an installation](docs/operations.md#starting-an-installation).
 
 ### A five-minute walkthrough
 
@@ -194,7 +197,7 @@ You need Node.js 22 or later, [pnpm](https://pnpm.io/), and Docker.
 ```bash
 cp .env.example .env
 pnpm install
-docker compose up -d db mail   # PostgreSQL on localhost:5433, mail catcher on 1025 (read it at :8025)
+docker compose -f docker-compose.demo.yml up -d db mail   # PostgreSQL on localhost:5433, mail catcher on 1025 (read it at :8025)
 pnpm db:migrate
 pnpm db:seed
 pnpm dev

@@ -166,7 +166,7 @@ async function issuePasswordLink(
   why: "welcome" | "reset",
   inside?: (tx: Tx, target: Member) => Promise<void>,
 ): Promise<PasswordLink> {
-  const token = randomBytes(32).toString("base64url");
+  let link = "";
   const target = await db.transaction(async (tx) => {
     // The authority turn first, then the member's row, as everywhere else. Without
     // the turn, a link asked for while a revocation was under way could pass its
@@ -179,14 +179,9 @@ async function issuePasswordLink(
     // writes are made outside this transaction while it holds the member's lock.
     // If the step fails between them, the member is left with no link, never two.
     await db.delete(verification).where(eq(verification.value, row.OsmlsUserId));
-    await (await auth.$context).internalAdapter.createVerificationValue({
-      value: row.OsmlsUserId,
-      identifier: `reset-password:${token}`,
-      expiresAt: new Date(Date.now() + PASSWORD_LINK_HOURS * 60 * 60 * 1000),
-    });
+    link = await storePasswordLink(row.OsmlsUserId);
     return row;
   });
-  const link = `${appUrl()}/set-password/${token}`;
   if (!mailEnabled()) return { emailedTo: null, link };
   try {
     await sendMail({
@@ -208,6 +203,49 @@ async function issuePasswordLink(
     return { emailedTo: null, link };
   }
   return { emailedTo: target.MemberEmail, link: null };
+}
+
+/** Stores a one-time password link for a sign-in account, as a hash, and gives its address. */
+async function storePasswordLink(userId: string): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await (await auth.$context).internalAdapter.createVerificationValue({
+    value: userId,
+    identifier: `reset-password:${token}`,
+    expiresAt: new Date(Date.now() + PASSWORD_LINK_HOURS * 60 * 60 * 1000),
+  });
+  return `${appUrl()}/set-password/${token}`;
+}
+
+/**
+ * Makes the first member of a new installation: a staff account that holds every
+ * capability, with a one-time link to set its password. The link is always
+ * handed back and never emailed, since email may not be set up yet.
+ *
+ * This is the one way to become an administrator without being made one by
+ * another, so it works only while there is no member of any kind. It is for the
+ * operator's command (scripts/create-administrator.ts): nothing a browser can
+ * reach calls it.
+ */
+export async function createFirstAdministrator(input: unknown): Promise<{ member: Member; link: string }> {
+  const v = parsed(memberInput.omit({ role: true, officeKey: true }), input);
+  const name = `${v.firstName} ${v.lastName}`;
+  return db.transaction(async (tx) => {
+    // In the turn every change of authority takes, so that of two run at once only one finds nobody here.
+    await takeAuthorityTurn(tx);
+    const [someone] = await tx.select({ key: member.MemberKey }).from(member).limit(1);
+    if (someone) throw new ListingError("This installation already has members, so the first administrator has been made. An administrator who can sign in adds others under Members.");
+    const [account] = await tx.insert(user).values({ id: randomUUID(), name, email: v.email }).returning();
+    const [row] = await tx
+      .insert(member)
+      .values({
+        MemberMlsId: v.memberId, MemberFirstName: v.firstName, MemberLastName: v.lastName, MemberFullName: name, MemberEmail: v.email, MemberDirectPhone: v.phone || null,
+        OfficeKey: null, OsmlsRole: "staff", OsmlsCapabilities: [...CAPABILITIES], OsmlsUserId: account.id,
+      })
+      .returning();
+    await record(tx, row, row, [{ field: "MemberStatus", previous: null, next: "Active", type: "First Administrator", reason: "Made by the operator's command when the installation was set up." }]);
+    // Before anything is committed, so that there is never an administrator no one was given a way in to.
+    return { member: row, link: await storePasswordLink(account.id) };
+  });
 }
 
 /** Adds a member and sends them a link to set their password. */

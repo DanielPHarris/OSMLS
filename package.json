@@ -13,6 +13,7 @@
     "db:seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
     "db:seed:las-vegas": "tsx --env-file-if-exists=.env scripts/seed-las-vegas.ts",
     "feed:fixtures": "tsx --env-file-if-exists=.env scripts/feed-fixtures.ts",
+    "admin:create": "tsx --env-file-if-exists=.env scripts/create-administrator.ts",
     "fields:load": "tsx --env-file-if-exists=.env scripts/load-fields.ts",
     "alerts:send": "tsx --env-file-if-exists=.env scripts/send-alerts.ts",
     "backup": "tsx --env-file-if-exists=.env scripts/backup.ts",

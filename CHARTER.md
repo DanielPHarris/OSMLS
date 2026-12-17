@@ -865,6 +865,35 @@ The maintainer has since added one phase:
    them is kept in [private listing drafts](docs/proposals/private-listing-drafts.md) and
    [assisted listing entry](docs/proposals/assisted-listing-entry.md).
 
+9. Independent installation. Someone who has never spoken to the maintainer can download
+   OSMLS, install it and begin setting up their own MLS.
+
+   Approved by the maintainer on 2026-12-17. Three steps on one branch, reviewed after
+   each, with one pull request for the phase. The phase is complete only when all are.
+
+   | Step | Delivers | Status |
+   | --- | --- | --- |
+   | 1 | A clean start: no demonstration data unless it is asked for, and a command that makes the first administrator | Built 2026-12-17, in review |
+   | 2 | Getting back in: "forgot password" by email for members, and a separate command for the operator to restore an administrator without email | Not started |
+   | 3 | The installation guide, followed from the beginning on an empty system, and a tested upgrade | Not started |
+
+   Rules across the phase:
+   - **The first administrator is made once.** When there is any member, the command
+     refuses. Restoring access works only on an administrator's account that exists, never
+     makes one of an agent, and leaves a record.
+   - **No password is typed into a command.** Each gives a link that works once.
+   - **OSMLS still works without email.** Staff can pass a password link on by hand.
+   - **"Forgot password" tells nobody who has an account,** limits repeated requests, and
+     never restores a suspended member.
+   - **Existing installations keep their members, listings, settings and files.**
+   - **Nothing from the demonstration shows in a real installation.**
+
+   This makes OSMLS independently installable. It does not make it ready for an MLS to
+   depend on.
+
+   Not included: two-step sign-in, a screen for staff to manage fields, broker access,
+   backups kept elsewhere, and migration.
+
 Nothing else is planned here until the maintainer sets a new scope. Other ideas are
 kept in [docs/proposals](docs/proposals/README.md) and are not commitments.
 

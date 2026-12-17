@@ -59,7 +59,7 @@ async function insertListing(status: string, number: string): Promise<Listing> {
 }
 
 test.beforeAll(async () => {
-  if (!mailpit) throw new Error("MAILPIT_URL is not set. Copy it from .env.example into .env and run `docker compose up -d mail`.");
+  if (!mailpit) throw new Error("MAILPIT_URL is not set. Copy it from .env.example into .env and run `docker compose -f docker-compose.demo.yml up -d mail`.");
   db = new Client({ connectionString: process.env.TEST_DATABASE_URL });
   await db.connect();
   const { rows: [alex] } = await db.query(`select "MemberKey", "MemberMlsId", "OfficeKey" from "Member" where "MemberEmail" = $1`, [ALEX]);

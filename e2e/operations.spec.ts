@@ -32,7 +32,7 @@ async function signIn(page: Page, email: string) {
 }
 
 test.beforeAll(async () => {
-  if (!mailpit) throw new Error("MAILPIT_URL is not set. Copy it from .env.example into .env and run `docker compose up -d mail`.");
+  if (!mailpit) throw new Error("MAILPIT_URL is not set. Copy it from .env.example into .env and run `docker compose -f docker-compose.demo.yml up -d mail`.");
   db = new Client({ connectionString: process.env.TEST_DATABASE_URL });
   await db.connect();
   // Earlier tests leave photo and document records that never had a file. A real backup rightly refuses

@@ -1,8 +1,34 @@
 # Operations
 
-Running an OSMLS installation: backup and recovery, monitoring, and what committing listing changes one at a time was measured to cost.
+Running an OSMLS installation: starting one, backup and recovery, monitoring, and what committing listing changes one at a time was measured to cost.
 
 [Back to the README](../README.md)
+
+## Starting an installation
+
+An installation of your own starts empty: no members, offices, listings or
+demonstration data. This is the short form, for someone who runs servers. It needs
+Docker, and something in front that provides HTTPS before anyone else uses it.
+
+```bash
+cp installation.env.example .env        # then fill in the three values at the top
+docker compose up -d --build
+docker compose exec app pnpm admin:create --first Pat --last Lee --email pat@example.org
+```
+
+The last command makes the first administrator, who holds every staff permission, and
+prints a link with which they choose their own password. It works once, for 24 hours.
+
+- **Only the first.** When there is any member, of any kind, the command changes
+  nothing. An administrator adds everyone else under **Members**
+  ([administration guide](administration.md)).
+- **It refuses weak settings:** no `BETTER_AUTH_SECRET`, a short one, or the sample
+  published in this repository, and no `BETTER_AUTH_URL`.
+- **First things to set,** once signed in: the time zone, under **Settings**, before the
+  first listing is entered, since days on market are counted in it. Then offices, then
+  agents.
+- **Demonstration data is never added** unless it is asked for, and not to an
+  installation that has a member. `docker-compose.demo.yml` is the demonstration.
 
 ## Backup and recovery
 

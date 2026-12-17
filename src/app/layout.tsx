@@ -3,6 +3,7 @@ import Link from "next/link";
 import { signOut } from "./actions";
 import { PhoneMenu, type MenuLink } from "@/components/phone-menu";
 import { can, canSeeMembers } from "@/lib/access";
+import { isDemonstration } from "@/lib/installation";
 import { getCurrentMember } from "@/lib/session";
 import "./globals.css";
 
@@ -60,7 +61,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </header>
         <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
         <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs text-muted print:hidden">
-          OSMLS 0.1 development build. All people, offices, and listings are synthetic demo data.
+          OSMLS 0.1 development build.{(await isDemonstration()) && " All people, offices, and listings are synthetic demo data."}
         </footer>
       </body>
     </html>

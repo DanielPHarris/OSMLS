@@ -1,6 +1,6 @@
 /*
  * Runs against the test database, which `pnpm test` creates and seeds. Needs the
- * PostgreSQL server (docker compose up -d db). Each test creates its own listing.
+ * PostgreSQL server (docker compose -f docker-compose.demo.yml up -d db). Each test creates its own listing.
  */
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
