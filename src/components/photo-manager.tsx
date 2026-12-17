@@ -83,15 +83,16 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
     return !missing;
   };
 
-  const add = async (chosen: Chosen[]) => {
+  const add = async (chosen: Chosen[], retry = false) => {
     if (!chosen.length || sending || !hasReason()) return;
     const refused: Failed[] = [];
     let added = 0;
     setFailed([]);
     for (const [done, { file, key }] of chosen.entries()) {
       setSending({ done, of: chosen.length });
-      // Said here so that a photo sure to be refused is not sent first. The server checks again.
-      if (photos.length + added >= MAX_PHOTOS_PER_LISTING) {
+      // Said here so that a photo sure to be refused is not sent first. The server checks again, and it
+      // alone knows whether one being sent again is already among those counted.
+      if (!retry && photos.length + added >= MAX_PHOTOS_PER_LISTING) {
         refused.push({ file, key, why: `A listing can have at most ${MAX_PHOTOS_PER_LISTING} photos.`, again: false });
         continue;
       }
@@ -197,7 +198,7 @@ export function PhotoManager({ listingKey, photos, isStaffCorrection }: { listin
             ))}
           </ul>
           {again.length > 0 && (
-            <button type="button" className="btn-secondary mt-2" onClick={() => add(again)}>
+            <button type="button" className="btn-secondary mt-2" onClick={() => add(again, true)}>
               Try again
             </button>
           )}

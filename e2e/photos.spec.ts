@@ -90,6 +90,25 @@ test("a photo that was added, though the answer was lost, is not added twice by 
   expect(await stored()).toHaveLength(2);
 });
 
+test("a photo whose answer was lost is recognised on trying again, though the listing is now full", async ({ page }) => {
+  await db.query(`insert into "Media" ("ResourceRecordKey", "MediaType", "Order", "OsmlsStoragePath") select $1, 'image/jpeg', i, 'none-' || i || '.jpg' from generate_series(1, 28) i`, [key]);
+  await openPhotos(page);
+  let sent = 0;
+  await page.route(`**/listings/${key}/edit`, async (route) => {
+    if (route.request().method() !== "POST" || ++sent > 1) return route.continue();
+    await route.fetch(); // The first is added, and its answer lost. The second then takes the last place.
+    await route.abort();
+  });
+  await page.getByLabel("Add photos").setInputFiles([jpeg("front.jpg", 0), jpeg("room.jpg", 1)]);
+  await expect(page.getByText("1 photo may not have been added")).toBeVisible();
+  await expect(photos(page)).toHaveCount(30);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => sent).toBe(3);
+  await expect(page.getByText(/Adding photo/)).toHaveCount(0);
+  await expect(page.getByText(/been added|not added/)).toHaveCount(0);
+  expect(await stored()).toHaveLength(30);
+});
+
 test("photos cannot be moved while an order is being saved, so a later arrangement is never thrown away", async ({ page }) => {
   await openPhotos(page);
   await page.getByLabel("Add photos").setInputFiles([jpeg("a.jpg", 0), jpeg("b.jpg", 1), jpeg("c.jpg", 2)]);
