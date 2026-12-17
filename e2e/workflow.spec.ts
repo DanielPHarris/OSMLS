@@ -4,6 +4,7 @@
  * Runs on the test database, which `pnpm test:e2e` creates and seeds.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { publish } from "./entry";
 import { openFilter, openSearch, closeFilter, setRange, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -33,12 +34,17 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await signIn(page, "alex.rivera@osmls.example");
   await page.getByRole("link", { name: "New listing" }).click();
 
-  // Required fields and validation are enforced.
-  await page.getByRole("button", { name: "Create listing" }).click();
-  await expect(page.getByText("Some fields need attention.")).toBeVisible();
-  await expect(page.getByText("Street name is required.")).toBeVisible();
-
+  // What is needed is said, and nothing can be published without it.
+  await page.getByLabel("Property type").selectOption("Residential");
   await page.getByLabel("List price").fill("525000");
+  await page.getByRole("link", { name: "Review", exact: true }).first().click();
+  await expect(page.getByTestId("review-left")).toContainText("Street name");
+  await page.getByRole("radio", { name: /^Active/ }).check();
+  await expect(page.getByRole("button", { name: /^Finish \d+ things to publish/ })).toBeDisabled();
+  await page.getByTestId("review-left").getByRole("link", { name: "Street name" }).click();
+  await expect(page.getByLabel("Street name")).toBeFocused();
+
+  await page.getByLabel("Listing contract date").fill("2026-01-05");
   await page.getByLabel("Street number").fill("42");
   await page.getByLabel("Street name").fill(street);
   await page.getByLabel("City").fill("Port Alder");
@@ -47,9 +53,7 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await page.getByLabel("Bedrooms").fill("3");
   await page.getByLabel("Bathrooms").fill("2");
   await page.getByLabel("Public remarks").fill("Synthetic listing created by the automated workflow test.");
-  await page.getByRole("button", { name: "Create listing" }).click();
-
-  await expect(page.getByRole("status")).toContainText("Listing created.");
+  await publish(page);
   const listingId = await page.getByTestId("listing-id").innerText();
   expect(listingId).toMatch(/^OS\d+$/);
   // The listing agent does not see the staff-only history.
@@ -57,8 +61,7 @@ test("agent creates a listing, another agent finds it, staff inspect its history
 
   // Add a photo, then change the price.
   await page.getByRole("link", { name: "Edit listing" }).click();
-  await page.getByLabel("Add a photo").setInputFiles({ name: "front.png", mimeType: "image/png", buffer: photo });
-  await page.getByRole("button", { name: "Upload" }).click();
+  await page.getByLabel("Add photos").setInputFiles({ name: "front.png", mimeType: "image/png", buffer: photo });
   await expect(page.getByRole("img", { name: "Photo 1" })).toBeVisible();
 
   // Only permitted status changes are offered: an active listing cannot jump to Closed.

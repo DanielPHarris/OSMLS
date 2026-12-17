@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   LOCK_BOX_TYPES,
+  MULTI_VALUE_SEPARATOR,
   PROPERTY_TYPES,
   SHOWING_CONTACT_TYPES,
   SHOWING_REQUIREMENTS,
@@ -26,9 +27,6 @@ const isoDate = (label: string) =>
     .regex(/^\d{4}-\d{2}-\d{2}$/, `${label} must be a date.`)
     .refine(isCalendarDate, `${label} must be a real date.`);
 const today = () => new Date().toISOString().slice(0, 10);
-
-/** Separates the chosen values of a multiple-choice field when it travels as one string. */
-export const MULTI_VALUE_SEPARATOR = "|";
 
 const multiChoice = (label: string, allowed: readonly string[]) =>
   z.preprocess(

@@ -11,7 +11,7 @@ covers, and what has and has not been done. "Maintainer" means Daniel P. Harris.
 production-ready.** No real MLS uses it, it has had no security review, and it is not
 RESO certified.
 
-Everything on the roadmap (section 10) up to phase 7 is delivered. What follows is a
+Everything on the roadmap (section 10) up to phase 8 is delivered. What follows is a
 record in the order things were built, and each entry was true when it was written. The
 first five are about version 0.1 as it was released on 2026-11-18. Since then OSMLS has
 gained a Web API endpoint and runs of RESO's certification tool, phone layouts for the
@@ -813,6 +813,57 @@ The maintainer has since added one phase:
 
    Not included: plain-language search, drawing on the map, searching by distance, new
    listing fields, and a screen for staff to manage fields.
+
+8. Private drafts and photos. An agent starts a listing with whatever is known, finishes
+   it over time in private, and publishes it deliberately with its photos in place.
+
+   Approved by the maintainer on 2026-12-16, after trying a clickable prototype with
+   today's questions and with 176. Three steps on one branch, reviewed after each, with
+   one pull request for the phase. The phase is complete only when all three are.
+
+   | Step | Delivers | Status |
+   | --- | --- | --- |
+   | 1 | Photos on a listing: several added at once, put in order, and the main one chosen | Done 2026-12-16 |
+   | 2 | Drafts: saved automatically, listed under My drafts, showing what is left to finish, with their own photos; and the entry form as one page of sections that fold, with a way to find a question | Done 2026-12-16 |
+   | 3 | A review screen, and publishing as Coming Soon or Active. From here every listing entered by hand begins as a draft | Done 2026-12-17 |
+
+   Rules across the phase:
+   - **A draft is private.** Only the agent who started it can see it, its photos
+     included. It appears nowhere a listing appears.
+   - **A draft can begin with anything:** an address, a parcel number, a photo, one fact.
+     Nothing is filled in for the agent, the property type and contract date included.
+   - **Saving does not refuse a fact.** An incomplete or mistyped one is kept and marked.
+     Authorization and the limits on files still apply. The page always says whether the
+     work is saved, and a second window cannot silently overwrite the first.
+   - **Publishing uses the rules of the day,** waits for photos still being added, and
+     cannot create two listings from one draft. Only the version that was reviewed is
+     published: a draft changed since, on any device, has to be reviewed again.
+   - **Time in a draft never counts as market time.** Once published, the MLS's own
+     market-time settings apply.
+   - **Sections belong to the MLS.** A field's description can name its section, and a new
+     name needs no programming.
+   - **A listing already published keeps its Save button,** because members see each
+     change at once.
+   - **A draft stays until its agent deletes it.** It records when it was made and last
+     changed. Its photos' files are then removed by the sweep that follows a backup, and
+     until then neither the sweep nor a backup may lose them.
+   - **Room is left for other sources of facts.** Each answer can be saved without the
+     others, and where it came from and whether the agent confirmed it can be recorded
+     beside it later. What an agent typed is the agent's, and no later source may replace
+     it silently.
+
+   All three steps are done, so this phase is complete. The maintainer tried each on a Mac
+   and an iPhone, the last of them from a draft changed on one while it was being reviewed
+   on the other to the listing found by an agent of another brokerage. The automated
+   browser tests use Chromium only. One limit is known: if a phone closes the page while it
+   has no connection, what was typed since the last save is lost, though the page says it
+   is not saved.
+
+   Not included: deleting old drafts automatically, expiration dates, captions, documents
+   in drafts, access to drafts for brokers or staff, new listing fields, connections to
+   outside data, where each value came from, and anything with AI. What was worked out for
+   them is kept in [private listing drafts](docs/proposals/private-listing-drafts.md) and
+   [assisted listing entry](docs/proposals/assisted-listing-entry.md).
 
 Nothing else is planned here until the maintainer sets a new scope. Other ideas are
 kept in [docs/proposals](docs/proposals/README.md) and are not commitments.

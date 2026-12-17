@@ -23,13 +23,14 @@ only when the maintainer adds it to that roadmap.
 
 | Proposal | Area | Status | Depends on |
 | --- | --- | --- | --- |
-| [Private listing drafts](private-listing-drafts.md) | Listing management | Proposed | Nothing |
+| [Private listing drafts](private-listing-drafts.md) | Listing management | Implemented in part (charter, phase 8) | Nothing |
 | [Additional listing fields](additional-listing-fields.md) | Listing management | Implemented in part: garage spaces, stories, bathrooms by type, association fees and a private pool (charter, phase 6) | Nothing |
 | [Assisted listing entry](assisted-listing-entry.md) | Listing management, with an outside AI assistant | Feasibility tested | Private listing drafts; more useful with additional fields |
 | [Configurable listing fields](configurable-listing-fields.md) | Administration | Proposed | Additional listing fields |
 | [Data Dictionary catalog](reso-dictionary-catalog.md) | Administration, standards | Proposed | Configurable listing fields; a licensing question |
 | Help preparing standards proposals (below) | Standards | Concept | Nothing |
-| Optional property-data enrichment (below) | Integration | Concept | Assisted listing entry |
+| Optional property-data enrichment (below) | Integration | Concept | Private listing drafts |
+| Suggestions from photos (below) | Listing management, with AI | Concept | Private listing drafts |
 | [Concepts](concepts.md): about fifty shorter ideas, grouped | All areas | Concept | Varies |
 
 Some of these touch the charter's deferred list. Assisted listing entry involves an AI
@@ -60,7 +61,12 @@ proposal-assistance resources before duplicating them.
 ### Optional property-data enrichment
 
 An installation could connect a commercial property-data provider so that listing
-entry starts with more facts filled in.
+entry starts with more facts filled in. It needs no AI: an address or parcel number is
+looked up, and what comes back is put in the agent's private draft for them to check.
+
+The aim behind it, kept as an idea and not yet part of the charter's philosophy: an agent
+should never have to enter information that OSMLS can reliably obtain from an authorized
+source, and the agent always controls what is published.
 
 Decisions already made by the maintainer:
 
@@ -78,8 +84,22 @@ approved.
 
 Not evaluated: any provider's actual coverage, cost or terms. The feasibility test of
 assisted listing entry found that an assistant's own research filled nine fields for
-one property with no data service, which is the baseline any provider would have to
-improve on.
+one property with no data service. That is one comparison and not the measure of a provider:
+accuracy, consistency, reliability, licensing and the authority of the source may matter
+more than how many fields it fills.
+
+### Suggestions from photos
+
+An agent adds the photos first, and an AI service proposes answers from what they show:
+a private pool, a kitchen island, a fireplace. Each suggestion shows the photos it came
+from. Deferred with the charter's other AI assistants.
+
+- Always a suggestion. Nothing is answered until the agent confirms it, and nothing the
+  agent has entered is replaced.
+- What photos do not show is unknown, never "no".
+- Known ways to be wrong: one bathroom photographed twice, a community pool taken for a
+  private one, a virtually staged room.
+- Optional, replaceable and paid for by whoever turns it on, like any outside service.
 
 ## Adding or changing a proposal
 

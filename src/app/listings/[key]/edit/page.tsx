@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ListingForm } from "@/components/listing-form";
+import { deletePhoto, savePhotoOrder, uploadPhoto } from "@/app/actions";
 import { DocumentManager } from "@/components/document-manager";
 import { PhotoManager } from "@/components/photo-manager";
 import { listFieldDefinitions } from "@/lib/field-definitions";
@@ -75,8 +76,8 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
         isStaffCorrection={isStaff}
       />
       <PhotoManager
-        listingKey={listing.ListingKey}
-        photos={photos.map((p) => ({ MediaKey: p.MediaKey, Order: p.Order }))}
+        photos={photos.map((p) => ({ key: p.MediaKey, order: p.Order, url: `/media/${p.MediaKey}` }))}
+        actions={{ add: uploadPhoto.bind(null, listing.ListingKey), order: savePhotoOrder.bind(null, listing.ListingKey), remove: deletePhoto }}
         isStaffCorrection={isStaff}
       />
     </div>

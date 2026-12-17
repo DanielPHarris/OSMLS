@@ -108,8 +108,7 @@ test("a listing emailed to a client opens signed out, carries only the client co
   test.setTimeout(120_000);
   await signIn(page, ALEX);
   await page.goto(`/listings/${listing.ListingKey}/edit`);
-  await page.getByLabel("Add a photo").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo });
-  await page.getByRole("button", { name: "Upload" }).click();
+  await page.getByLabel("Add photos").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: photo });
   await expect(page.getByRole("img", { name: "Photo 1", exact: true })).toBeVisible();
 
   // ---- 1. The member shares the listing by email ----

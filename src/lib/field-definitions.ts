@@ -24,6 +24,7 @@ export async function listFieldDefinitions(read: Tx | typeof db = db): Promise<F
     propertyTypes: r.PropertyTypes as FieldDefinition["propertyTypes"],
     searchable: r.Searchable,
     retired: r.Retired,
+    section: r.Section,
   }));
 }
 
@@ -64,6 +65,7 @@ export async function loadFieldDefinitions(raw: unknown): Promise<{ name: string
         PropertyTypes: d.propertyTypes,
         Searchable: d.searchable,
         Retired: d.retired,
+        Section: d.section,
       };
       if (!was) {
         await tx.insert(fieldDefinition).values({ FieldName: d.name, Kind: d.kind, ...values });

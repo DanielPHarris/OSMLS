@@ -53,7 +53,7 @@ them is the `DEMO_PASSWORD` value in [.env.example](.env.example).
 
 ### A five-minute walkthrough
 
-1. Sign in as **Alex Rivera**. Choose **New listing**, fill it in, and create it.
+1. Sign in as **Alex Rivera**. Choose **New listing**, fill it in, choose **Review**, and publish it.
    Then choose **Edit listing**, upload a photo, and change the price. Note the
    listing number.
 2. Sign out and sign in as **Sam Whitfield**. Search for the listing number and open
@@ -92,7 +92,9 @@ demo you start above has simpler data.*
 
 - **Enter and maintain listings.** Required fields and formats are validated, only
   permitted status changes are allowed, and every change is recorded.
-- **Attach photos and documents**, with showing instructions, and choose who may see
+- **Start with whatever you have.** A new listing is a private draft, saved as you type,
+  that you can begin on one device and finish on another, look over, and then publish.
+- **Attach photos and documents**, put photos in order, with showing instructions, and choose who may see
   each document.
 - **Search** with one box for an address, city, ZIP code or listing number, and any
   filter your MLS offers, in a list, on a map, or both. Listings that left one of your

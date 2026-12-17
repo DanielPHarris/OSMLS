@@ -200,7 +200,7 @@ export function validatedNewListing(raw: Record<string, unknown>, alsoWrong: Fie
 }
 
 /** Answers to described fields, checked one by one and then against each other. */
-function checkedAnswers(definitions: readonly FieldDefinition[], propertyType: string, raw: Record<string, unknown>, current?: { propertyType: string; answers: Answers }) {
+export function checkedAnswers(definitions: readonly FieldDefinition[], propertyType: string, raw: Record<string, unknown>, current?: { propertyType: string; answers: Answers }) {
   const { answers, errors } = checkAnswers(definitions, propertyType, raw, current);
   const typed = raw.BathroomsTotalInteger;
   const total = typed == null || String(typed).trim() === "" || !Number.isFinite(Number(typed)) ? null : Number(typed);
@@ -409,6 +409,8 @@ export async function updateListing(
 
 // ---- Photos ----
 
+export const isKey = (key: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(key);
+
 /** Identify an image by its leading bytes rather than trusting the browser. */
 export function sniffImageType(bytes: Uint8Array): { mime: string; ext: string } | null {
   const b = bytes;
@@ -423,56 +425,80 @@ export function sniffImageType(bytes: Uint8Array): { mime: string; ext: string }
   return null;
 }
 
-export async function addPhoto(
+/** What is wrong with a photo its sender says it has already sent, when it is not theirs to say so. */
+export const photoNotAdded = () => new ListingError("That photo could not be added. Choose it again.");
+
+/**
+ * Stores a photo's file and, in the same transaction, the record of it that
+ * `record` makes. The file is removed again if there is no record of it: because
+ * the photo was refused, or because it was already there under another file.
+ */
+export async function storePhoto<T extends { OsmlsStoragePath: string }>(
   actor: Actor,
-  listingKey: string,
+  photoKey: string,
   bytes: Uint8Array,
-  correctionReason?: string | null,
-) {
+  record: (tx: Tx, actor: Actor, file: { MediaType: string; OsmlsStoragePath: string }) => Promise<T>,
+): Promise<T> {
+  if (!isKey(photoKey)) throw photoNotAdded();
   if (bytes.length === 0) throw new ListingError("Choose a photo to upload.");
   if (bytes.length > MAX_PHOTO_BYTES) throw new ListingError("That photo is larger than 8 MB.");
   const type = sniffImageType(bytes);
   if (!type) throw new ListingError("Photos must be JPEG, PNG, or WebP images.");
 
   const fileName = `${randomUUID()}.${type.ext}`;
+  const discard = () => unlink(path.join(mediaDir(), fileName)).catch(() => {});
   try {
-    return await db.transaction(async (tx) => {
-      actor = await actingNow(tx, actor);
+    const photo = await db.transaction(async (tx) => {
+      const now = await actingNow(tx, actor);
       // Held until the record is committed, so the sweep never mistakes this file for one nothing refers to.
       await holdFilesShared(tx);
       await mkdir(mediaDir(), { recursive: true });
       await writeFile(path.join(mediaDir(), fileName), bytes);
-      const listing = await lockListing(tx, listingKey);
-      const correction = authorizeChange(actor, listing, correctionReason);
-      const existing = await tx
-        .select({ Order: media.Order })
-        .from(media)
-        .where(and(eq(media.ResourceRecordKey, listingKey), eq(media.MediaCategory, "Photo")));
-      if (existing.length >= MAX_PHOTOS_PER_LISTING)
-        throw new ListingError(`A listing can have at most ${MAX_PHOTOS_PER_LISTING} photos.`);
-      const order = Math.max(0, ...existing.map((m) => m.Order)) + 1;
-      const [created] = await tx
-        .insert(media)
-        .values({ ResourceRecordKey: listingKey, MediaType: type.mime, Order: order, OsmlsStoragePath: fileName })
-        .returning();
-      await tx.insert(historyTransactional).values({
-        ResourceRecordKey: listing.ListingKey,
-        ResourceRecordID: listing.ListingId,
-        ClassName: listing.PropertyType,
-        FieldName: "Media",
-        PreviousValue: null,
-        NewValue: `Photo ${order} added`,
-        ChangedByMemberKey: actor.MemberKey,
-        ChangedByMemberID: actor.MemberMlsId,
-        ...correction,
-      });
-      await tx.update(property).set({ ModificationTimestamp: new Date() }).where(eq(property.ListingKey, listingKey));
-      return created;
+      return record(tx, now, { MediaType: type.mime, OsmlsStoragePath: fileName });
     });
+    if (photo.OsmlsStoragePath !== fileName) await discard();
+    return photo;
   } catch (err) {
-    await unlink(path.join(mediaDir(), fileName)).catch(() => {});
+    await discard();
     throw err;
   }
+}
+
+/**
+ * Adds a photo. `mediaKey` is the key its sender gave it, if any: sent again
+ * because the first answer was lost, the photo already there is the answer, and
+ * it is not added twice.
+ */
+export async function addPhoto(actor: Actor, listingKey: string, bytes: Uint8Array, correctionReason?: string | null, mediaKey: string = randomUUID()) {
+  return storePhoto(actor, mediaKey, bytes, async (tx, actor, file) => {
+    const listing = await lockListing(tx, listingKey);
+    const correction = authorizeChange(actor, listing, correctionReason);
+    const [already] = await tx.select().from(media).where(eq(media.MediaKey, mediaKey));
+    if (already) {
+      if (already.ResourceRecordKey === listingKey && already.MediaCategory === "Photo") return already;
+      throw photoNotAdded();
+    }
+    const existing = await tx
+      .select({ Order: media.Order })
+      .from(media)
+      .where(and(eq(media.ResourceRecordKey, listingKey), eq(media.MediaCategory, "Photo")));
+    if (existing.length >= MAX_PHOTOS_PER_LISTING) throw new ListingError(`A listing can have at most ${MAX_PHOTOS_PER_LISTING} photos.`);
+    const order = Math.max(0, ...existing.map((m) => m.Order)) + 1;
+    const [created] = await tx.insert(media).values({ MediaKey: mediaKey, ResourceRecordKey: listingKey, Order: order, ...file }).returning();
+    await tx.insert(historyTransactional).values({
+      ResourceRecordKey: listing.ListingKey,
+      ResourceRecordID: listing.ListingId,
+      ClassName: listing.PropertyType,
+      FieldName: "Media",
+      PreviousValue: null,
+      NewValue: `Photo ${order} added`,
+      ChangedByMemberKey: actor.MemberKey,
+      ChangedByMemberID: actor.MemberMlsId,
+      ...correction,
+    });
+    await tx.update(property).set({ ModificationTimestamp: new Date() }).where(eq(property.ListingKey, listingKey));
+    return created;
+  });
 }
 
 export async function removePhoto(actor: Actor, mediaKey: string, correctionReason?: string | null) {
@@ -505,6 +531,65 @@ export async function removePhoto(actor: Actor, mediaKey: string, correctionReas
   // The photo's file is not deleted here. A backup being taken may refer to it;
   // files no record refers to are deleted by the sweep in src/lib/backup.ts.
   return removed;
+}
+
+/** Told when the order a page was arranging is not the one there now. */
+const ARRANGED_ELSEWHERE = "The photos were put in another order on another page or device. Save to keep the order shown here, or Undo to see the other one.";
+
+/**
+ * Whether photos can be put in this order, and whether that changes anything.
+ * `keys` must name every photo there is, once. `was` is every order the page
+ * could have left them in: the one it showed, and any it has sent with no reply.
+ */
+export function canReorder(current: readonly string[], keys: readonly string[], was: readonly (readonly string[])[]): boolean {
+  const same = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((k, i) => k === b[i]);
+  if (keys.length !== current.length || new Set(keys).size !== current.length || !keys.every((k) => current.includes(k)))
+    throw new ListingError("The photos have changed since this page was opened. Check the order and save again.");
+  if (same(keys, current)) return false;
+  if (!was.some((w) => same(w, current))) throw new ListingError(ARRANGED_ELSEWHERE);
+  return true;
+}
+
+/**
+ * Puts a listing's photos in the order given, the first being the main one. All
+ * of them are named, as they were on the page that was arranged: if a photo has
+ * been added, removed or moved since, nothing is changed and the member is told.
+ */
+export async function orderPhotos(actor: Actor, listingKey: string, mediaKeys: readonly string[], was: readonly (readonly string[])[], correctionReason?: string | null): Promise<{ changed: boolean }> {
+  return db.transaction(async (tx) => {
+    actor = await actingNow(tx, actor);
+    const listing = await lockListing(tx, listingKey);
+    const correction = authorizeChange(actor, listing, correctionReason);
+    const photos = await tx
+      .select({ MediaKey: media.MediaKey, Order: media.Order })
+      .from(media)
+      .where(and(eq(media.ResourceRecordKey, listingKey), eq(media.MediaCategory, "Photo")))
+      .orderBy(asc(media.Order));
+    const orderOf = new Map(photos.map((p) => [p.MediaKey, p.Order]));
+    if (!canReorder(photos.map((p) => p.MediaKey), mediaKeys, was)) return { changed: false };
+
+    const now = new Date();
+    for (const [i, key] of mediaKeys.entries()) {
+      // Only a photo that moved has changed, for whoever is following the data feed.
+      if (orderOf.get(key) !== i + 1) await tx.update(media).set({ Order: i + 1, ModificationTimestamp: now }).where(eq(media.MediaKey, key));
+    }
+    const numbers = (keys: readonly string[]) => keys.map((k) => orderOf.get(k)).join(", ");
+    await tx.insert(historyTransactional).values({
+      ResourceRecordKey: listing.ListingKey,
+      ResourceRecordID: listing.ListingId,
+      ClassName: listing.PropertyType,
+      FieldName: "Media",
+      // Both by the numbers the photos had before, so the two can be compared.
+      PreviousValue: `Photo order ${numbers(photos.map((p) => p.MediaKey))}`,
+      NewValue: `Photo order ${numbers(mediaKeys)}`,
+      ChangedByMemberKey: actor.MemberKey,
+      ChangedByMemberID: actor.MemberMlsId,
+      ModificationTimestamp: now,
+      ...correction,
+    });
+    await tx.update(property).set({ ModificationTimestamp: now }).where(eq(property.ListingKey, listingKey));
+    return { changed: true };
+  });
 }
 
 // ---- Reading ----

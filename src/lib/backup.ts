@@ -185,8 +185,14 @@ const serverMajorOf = async (client: Client) => Math.floor(Number((await client.
 const filePathOf = (record: { MediaCategory: string; OsmlsStoragePath: string }) =>
   record.MediaCategory === "Document" ? path.join("documents", path.basename(record.OsmlsStoragePath)) : path.basename(record.OsmlsStoragePath);
 
+/** Every file a record refers to: photos and documents of listings, and photos of drafts. A file left out here is one the sweep deletes. */
 async function referencedFiles(client: Client) {
-  const { rows } = await client.query(`select "MediaCategory", "OsmlsStoragePath", "OsmlsFileHash" from "Media" where "OsmlsStoragePath" is not null order by "MediaKey"`);
+  // A backup made before drafts existed has no table for them.
+  const [{ drafts }] = (await client.query(`select to_regclass('public."OsmlsDraftPhoto"') is not null as drafts`)).rows as { drafts: boolean }[];
+  const { rows } = await client.query(`
+    select "MediaCategory", "OsmlsStoragePath", "OsmlsFileHash" from "Media" where "OsmlsStoragePath" is not null
+    ${drafts ? `union all select 'Photo', "OsmlsStoragePath", null from "OsmlsDraftPhoto"` : ""}
+    order by 2`);
   return rows as { MediaCategory: string; OsmlsStoragePath: string; OsmlsFileHash: string | null }[];
 }
 

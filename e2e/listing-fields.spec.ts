@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { newListing, publish } from "./entry";
 import { closeFilter, openFilter, openSearch, saveSearchAs, setRange, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -36,6 +37,7 @@ test("an agent answers described fields, members search them, and a new one need
   await expect(page.getByRole("heading", { level: 1, name: "New listing" })).toBeVisible();
 
   // ---- The questions follow the property type ----
+  await page.getByLabel("Property type").selectOption("Residential");
   await expect(page.getByLabel("Garage spaces")).toBeVisible();
   await page.getByLabel("Property type").selectOption("Land");
   await expect(page.getByLabel("Garage spaces")).toHaveCount(0);
@@ -43,17 +45,16 @@ test("an agent answers described fields, members search them, and a new one need
   await expect(page.getByLabel("First association fee")).toBeVisible();
   await page.getByLabel("Property type").selectOption("Residential");
 
-  for (const [label, value] of [["List price", "525000"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
+  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
     await page.getByLabel(label).fill(value);
 
-  // ---- A wrong answer is refused by the server, next to the question, and nothing typed is lost ----
+  // ---- A wrong answer is marked, next to the question, and nothing typed is lost ----
   await page.getByLabel("Garage spaces").fill("two");
-  await page.getByRole("button", { name: "Create listing" }).click();
-  await expect(page.getByText("Garage spaces must be a number in steps of 0.5.")).toBeVisible();
+  await page.getByLabel("Garage spaces").blur();
+  await expect(page.getByText("Garage spaces must be a number in steps of 0.5.").first()).toBeVisible();
   await expect(page.getByLabel("Street name")).toHaveValue(street);
   await page.getByLabel("Garage spaces").fill("0");
-  await page.getByRole("button", { name: "Create listing" }).click();
-  await expect(page.getByRole("status")).toContainText("Listing created.");
+  await publish(page);
   const listingUrl = page.url().split("?")[0];
   // Zero is an answer. A blank is not.
   await expect(fact(page, "Garage spaces")).toHaveText("0");
@@ -63,8 +64,13 @@ test("an agent answers described fields, members search them, and a new one need
   const pool = JSON.parse(readFileSync("fields/private-pool.json", "utf8"));
   loadField(pool);
   await page.goto(`${listingUrl}/edit`);
-  await expect(page.getByLabel("Private pool")).toHaveValue("");
-  await page.getByLabel("Private pool").selectOption("Yes");
+  const poolQuestion = page.getByRole("group", { name: "Private pool" });
+  // Neither yes nor no until it is answered, and an answer can be taken back.
+  await expect(poolQuestion.getByRole("button", { pressed: true })).toHaveCount(0);
+  await poolQuestion.getByRole("button", { name: "No" }).click();
+  await poolQuestion.getByRole("button", { name: "No" }).click();
+  await expect(poolQuestion.getByRole("button", { pressed: true })).toHaveCount(0);
+  await poolQuestion.getByRole("button", { name: "Yes" }).click();
   await page.getByLabel("Garage spaces").fill("2.5");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Changes saved.");
@@ -142,4 +148,28 @@ test("an agent answers described fields, members search them, and a new one need
   // Answered, then removed when the home became land, although the field was retired by then.
   await expect(rows.filter({ hasText: "Private pool" })).toHaveText([/Private pool\s*Yes\s*Not answered/, /Private pool\s*Not answered\s*Yes/]);
   await expect(rows.filter({ hasText: "Garage spaces" })).toHaveCount(2);
+});
+
+test("a field called something else since a review was opened is shown again under its new name", async ({ page }) => {
+  const street = `Renamed Field Ln ${Date.now()}`;
+  const covered = { name: "TestCovered", label: "Covered spaces", kind: "boolean", propertyTypes: ["Residential"], searchable: false };
+  loadField(covered);
+  await signIn(page, "alex.rivera@osmls.example");
+  await newListing(page);
+  await page.getByLabel("Property type").selectOption("Residential");
+  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
+    await page.getByLabel(label).fill(value);
+  await page.getByRole("group", { name: "Covered spaces" }).getByRole("button", { name: "Yes" }).click();
+  await page.getByRole("link", { name: "Review", exact: true }).first().click();
+  await expect(page.getByTestId("review-listing")).toContainText("Covered spaces");
+
+  loadField({ ...covered, label: "Carport" });
+  await page.getByRole("radio", { name: /^Active/ }).check();
+  await page.getByRole("button", { name: "Publish as Active" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Not published yet" })).toContainText("These changed after you opened this page: Covered spaces, Carport.");
+  await expect(page.getByTestId("review-listing")).toContainText("Carport");
+  await expect(page.getByTestId("review-listing")).not.toContainText("Covered spaces");
+  await publish(page);
+  await expect(fact(page, "Carport")).toHaveText("Yes");
+  loadField({ ...covered, label: "Carport", retired: true });
 });

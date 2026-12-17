@@ -289,6 +289,7 @@ anyone opens.
 | `propertyTypes` | Which property types are asked |
 | `searchable` | Whether it is offered among the search page's filters. `false` to leave it out, for a field that means nothing by itself. One that can be searched stays so |
 | `retired` | `true` to stop asking |
+| `section` | The part of the entry form it is asked in: one that is there already, such as `Property` or `Association`, or any name you choose, such as `Water and irrigation`, which then appears. Left out, it is asked under "More about the property" |
 
 - **All or nothing.** If anything in the file is wrong, nothing in it is loaded and the
   command says why.

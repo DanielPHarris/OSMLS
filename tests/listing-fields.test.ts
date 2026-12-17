@@ -1,3 +1,4 @@
+import { questionsFor, sectionsOf } from "../src/lib/entry-form";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { changedAnswers, checkAnswers, displayAnswer, readDefinition, retiredIn, type FieldDefinition } from "../src/lib/listing-fields";
@@ -5,7 +6,7 @@ import { monthlyDues, relationErrors } from "../src/lib/rules/field-relations";
 import { DEFAULT_CRITERIA, criteriaFromParams, criteriaFromStored, criteriaToParams, describeCriteria } from "../src/lib/search-criteria";
 
 const field = (d: Partial<FieldDefinition> & Pick<FieldDefinition, "name" | "kind">): FieldDefinition => ({
-  label: d.name, choices: [], increment: d.kind === "number" ? 1 : null, minimum: null, maximum: null, propertyTypes: ["Residential"], searchable: true, retired: false, ...d,
+  label: d.name, choices: [], increment: d.kind === "number" ? 1 : null, minimum: null, maximum: null, propertyTypes: ["Residential"], searchable: true, retired: false, section: null, ...d,
 });
 const stories = field({ name: "Stories", label: "Stories", kind: "number", minimum: 1 });
 const garage = field({ name: "GarageSpaces", label: "Garage spaces", kind: "number", increment: 0.5, minimum: 0, maximum: 99 });
@@ -155,6 +156,11 @@ describe("reading a description", () => {
     for (const one of Array.isArray(raw) ? raw : [raw]) expect(readDefinition(one)).toHaveProperty("definition");
   });
 
+  it("takes any section an MLS names, and needs none", () => {
+    expect(readDefinition({ ...good, section: " Water and irrigation " })).toMatchObject({ definition: { section: "Water and irrigation" } });
+    expect(readDefinition(good)).toMatchObject({ definition: { section: null } });
+  });
+
   it("takes a number as whole unless it says otherwise", () => {
     const number = { name: "Rooms", label: "Rooms", kind: "number", propertyTypes: ["Residential"] };
     expect(readDefinition(number)).toMatchObject({ definition: { increment: 1 } });
@@ -168,9 +174,32 @@ describe("reading a description", () => {
     ["limits the wrong way round", { kind: "number", minimum: 5, maximum: 1 }, /above/], ["no property type", { propertyTypes: [] }, /at least one/],
     ["an increment on a yes or no", { increment: 1 }, /only a number has an increment/], ["no increment at all", { kind: "number", increment: 0 }, /above zero/], ["an increment too fine", { kind: "number", increment: 0.00001 }, /four decimal/],
     ["an unknown property type", { propertyTypes: ["Castle"] }, /at least one/], ["a part it does not know", { colour: "red" }, /not part of a description/],
+    ["a section with no name", { section: " " }, /section must be/], ["a section that is not words", { section: 3 }, /section must be/],
   ];
   for (const [what, change, why] of bad)
     it(`refuses ${what}`, () => expect(readDefinition({ ...good, ...change })).toMatchObject({ error: expect.stringMatching(why) }));
+});
+
+describe("the sections of the entry form", () => {
+  const names = (definitions: FieldDefinition[], type = "Residential") => sectionsOf(questionsFor(definitions, type, true), true).map((s) => s.name);
+  it("are the same for every MLS until a field names another, which then has its place with no programming", () => {
+    expect(names([])).toEqual(["Address and location", "Listing agreement and price", "Property", "Photos", "Remarks", "Showing"]);
+    const well = field({ name: "Well", kind: "boolean", section: "Water and irrigation", propertyTypes: ["Residential"] });
+    const view = field({ name: "View", kind: "boolean" });
+    const hint = field({ name: "Hint", kind: "boolean", section: "Showing" });
+    const sections = sectionsOf(questionsFor([well, view, hint], "Residential", true), true);
+    expect(sections.map((s) => s.name)).toEqual(["Address and location", "Listing agreement and price", "Property", "More about the property", "Water and irrigation", "Photos", "Remarks", "Showing"]);
+    expect(sections.find((s) => s.name === "Showing")!.questions.at(-1)!.name).toBe("Hint");
+    // A section with nothing to ask of this type of property is not there.
+    expect(names([well], "Land")).not.toContain("Water and irrigation");
+  });
+  it("ask every question once, and a draft for no status or sale", () => {
+    const listing = questionsFor([], "Residential", false).map((q) => q.name);
+    const draft = questionsFor([], "Residential", true).map((q) => q.name);
+    expect(new Set(listing).size).toBe(listing.length);
+    expect(listing.filter((n) => !draft.includes(n))).toEqual(["StandardStatus", "ClosePrice", "CloseDate"]);
+    expect(sectionsOf(questionsFor([], "Residential", false), false).flatMap((s) => s.questions)).toHaveLength(listing.length);
+  });
 });
 
 describe("rules between fields", () => {

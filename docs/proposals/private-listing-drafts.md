@@ -1,7 +1,23 @@
 # Private listing drafts
 
-**Status: Proposed.** Not on the roadmap. Written 2026-12-13 from a proposal reviewed
-against the repository at commit `78a66a8`.
+**Status: Implemented in part.** The core of it is phase 8 of the
+[charter's roadmap](../../CHARTER.md#10-roadmap), approved 2026-12-16 and built, and the
+charter says what that phase delivers. See the
+[guide](../agent-workflows.md#private-drafts) and `src/lib/drafts.ts`. Written 2026-12-13 from a proposal reviewed against the
+repository at commit `78a66a8`.
+
+**Kept here for later, and not part of phase 8:** the source of each value and whether it
+is confirmed, competing values, unsupported facts, draft documents, edited and staged
+photos, and deleting old drafts automatically (below). Phase 8 stores drafts so that
+these can be added without rebuilding them.
+
+**Changed since this was written:**
+
+- The entry form no longer turns a blank bedroom or bathroom count into zero.
+- Descriptive fields are data (phase 6), so a draft keeps answers by field name and a
+  field added later works in drafts with no change to how they are stored.
+- Saving does not refuse a value of the wrong type. It is kept as typed and marked, and
+  only publishing is refused.
 
 ## The problem
 
@@ -133,14 +149,27 @@ handling until publication.
 
 | Question | Whose | Recommended default |
 | --- | --- | --- |
-| May staff, or anyone but the originating agent, read or edit a draft? | Maintainer | Nobody, until a policy is written |
-| How long is an idle draft kept? | Maintainer | A fixed period in `src/lib/rules/local.ts`, cleaned up the way import previews are |
+| May staff, or anyone but the originating agent, read or edit a draft? | Maintainer | Decided for phase 8: nobody. Reconsider with broker access |
+| How long is an idle draft kept? | Maintainer | Decided 2026-12-16: until its agent deletes it. See below for later |
 | After publication, does the listing keep per-value sources, or only a link to its draft? | Whoever designs it | A link to the draft, so there is one store |
 | How are sensitive source documents handled? | Maintainer | Undecided |
 
+## Deleting old drafts, if an MLS asks for it
+
+Left out of phase 8 on purpose: it is the one part that would destroy an agent's work,
+and there are no abandoned drafts yet. If it is built, it is the MLS's policy and not a
+rule of OSMLS:
+
+- 180 days without a change as the default, counted from the last change and not from
+  when the draft was started. An MLS can shorten it, lengthen it or turn it off.
+- The agent is warned 30 days and 7 days before. Changing the draft, or choosing to keep
+  it, starts the count again.
+- Shortening the period deletes nothing at once. No draft goes until its agent has had at
+  least 30 days' warning.
+
 ## Evidence it works
 
-Nothing is built. Acceptance would need at least: a partial draft saved and resumed; a
+Nothing beyond phase 8's own tests is built. Acceptance would need at least: a partial draft saved and resumed; a
 missing price never replaced by a placeholder; stale edits, a suspended agent and a
 repeated request each unable to publish or duplicate; and drafts absent from every
 path listed under Access. Privacy and retries can be shown through the web form or a

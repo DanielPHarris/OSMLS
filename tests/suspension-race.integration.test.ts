@@ -12,7 +12,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { historyTransactional, media, member, property, type Member } from "../src/db/schema";
 import { addDocument, removeDocument, replaceDocument, updateDocument } from "../src/lib/documents";
-import { addPhoto, createListing, removePhoto, updateListing } from "../src/lib/listings";
+import { addPhoto, createListing, orderPhotos, removePhoto, updateListing } from "../src/lib/listings";
 import { overlapping } from "./overlap";
 
 const run = Date.now();
@@ -52,13 +52,15 @@ async function listed() {
   const listing = await createListing(agent, fields);
   const photo = await addPhoto(agent, listing.ListingKey, png());
   const document = await addDocument(agent, listing.ListingKey, { bytes: pdf("first"), name: "Disclosure.pdf", permission: "Private" });
-  return { fields, listing, photo, document };
+  const second = await addPhoto(agent, listing.ListingKey, png());
+  return { fields, listing, photo, second, document };
 }
 type Listed = Awaited<ReturnType<typeof listed>>;
 
 const WRITES: Record<string, (who: Member, l: Listed, reason?: string) => Promise<unknown>> = {
   "changing the price": (who, l, reason) => updateListing(who, l.listing.ListingKey, { ...l.fields, ListPrice: "480000" }, reason),
   "adding a photo": (who, l, reason) => addPhoto(who, l.listing.ListingKey, png(), reason),
+  "ordering photos": (who, l, reason) => orderPhotos(who, l.listing.ListingKey, [l.second.MediaKey, l.photo.MediaKey], [[l.photo.MediaKey, l.second.MediaKey]], reason),
   "removing a photo": (who, l, reason) => removePhoto(who, l.photo.MediaKey, reason),
   "adding a document": (who, l, reason) => addDocument(who, l.listing.ListingKey, { bytes: pdf("second"), name: "Second.pdf", permission: "Private" }, reason),
   "replacing a document": (who, l, reason) => replaceDocument(who, l.document.MediaKey, pdf("replacement"), reason),
