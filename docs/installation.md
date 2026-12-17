@@ -22,6 +22,8 @@ people and listings, and needs none of this.
 - [Go back to the version before](#go-back-to-the-version-before)
 - [Restore a backup](#restore-a-backup)
 - [When something goes wrong](#when-something-goes-wrong)
+- [What has been tried](#what-has-been-tried)
+- [If you ran OSMLS before this guide existed](#if-you-ran-osmls-before-this-guide-existed)
 
 ## What you need
 
@@ -85,7 +87,8 @@ backups, and you need it to restore one.
 docker compose up -d --build
 ```
 
-The first time, this downloads and builds everything, which can take several minutes. It
+The first time, this downloads and builds everything: about two minutes on a fast laptop,
+and longer on a small server. It
 is finished when you have your prompt back. Then:
 
 ```bash
@@ -272,7 +275,8 @@ docker compose build
 docker compose run --rm -v "$PWD/../osmls-backups:/from:ro" app pnpm restore /from/backup-20261217T220000Z-ab12cd
 ```
 
-It should say `Restored the backup of`, with how many files and records.
+It should say `Restored the backup of`, with how many files and records. It also says to run
+`pnpm db:migrate`; the next step does that for you.
 
 **4. Start it.**
 
@@ -298,9 +302,10 @@ docker compose logs app --tail 50
 | `port is already allocated` or `address already in use` | Something else uses port 3000. Take the `#` from `OSMLS_PORT` in `.env` and choose another, such as `3300`. Use it in the web server's settings too, and in `BETTER_AUTH_URL` if that is a `localhost` address |
 | `OSMLS did not start`, about `BETTER_AUTH_SECRET` | Put a secret of your own in `.env`, then `docker compose up -d` |
 | `password authentication failed for user "osmls"` in the log | `OSMLS_DB_PASSWORD` was changed after the first start. Put the first one back |
-| The build stops with `Killed` or `exit code 137` | Too little memory. Give Docker at least 4 GB, in Docker Desktop's settings under Resources |
-| You sign in, and are shown the sign-in page again | The address you typed is not the one in `BETTER_AUTH_URL`. Use exactly that one, `https` included |
+| The build stops with `Killed` or `exit code 137` | Too little memory. Building fails with 1 GB and works with 2 GB. Give Docker 4 GB: in Docker Desktop, that is in its settings, under Resources |
+| You sign in, and are soon asked to sign in again | The address you typed is not the one in `BETTER_AUTH_URL`. Use exactly that one, `https` included |
 | An administrator cannot sign in | Another administrator can send them a link, under **Members**. Otherwise run the command below |
+| After an upgrade, `dependency failed to start` and `app` is `Restarting` | The new version could not start. The log above says why. [Go back](#go-back-to-the-version-before): your data has not been changed if the log speaks of a failed query or migration |
 | The map is blank | The browser cannot reach the map service. Search and the list still work. `MAP_STYLE_URL` can name another |
 
 **To let an administrator back in:**
@@ -319,6 +324,19 @@ your files and the backups.
 Still stuck? [Open an issue](https://github.com/DanielPHarris/OSMLS/issues) with the
 command you ran and what it printed. Take out addresses, names, links and anything from
 `.env` first.
+
+## What has been tried
+
+On 2026-12-17 this guide was followed on one Mac, with Docker Desktop, in empty folders, by
+those who wrote it: installing, setting up an office and an agent, HTTPS through Caddy with a
+certificate made for the test, email to a test mailbox, and the rows above about settings,
+secrets, ports and memory. An older version holding members, listings, photos, a document and
+changed settings was upgraded, and every record and file was compared before and after. So
+were a failed upgrade, going back from a finished one, and the move described below.
+
+**Not yet tried:** a Linux server, a real web address and certificate, and anyone
+following this who did not write it. If you do, please
+[say how it went](https://github.com/DanielPHarris/OSMLS/issues).
 
 ## If you ran OSMLS before this guide existed
 

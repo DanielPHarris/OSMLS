@@ -6,7 +6,9 @@ How OSMLS is built, how to run it for development, how it is tested, and its dat
 
 ## Run it for development
 
-You need Node.js 22 or later, [pnpm](https://pnpm.io/), and Docker.
+You need Node.js 22 or later, Docker, and [pnpm](https://pnpm.io/) 10.20.0. Node's own
+`corepack enable` gives you that version. An older one may stop with only
+`packages field missing or empty`.
 
 ```bash
 cp .env.example .env

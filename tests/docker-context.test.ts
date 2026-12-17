@@ -34,3 +34,15 @@ describe("what goes into an image", () => {
     for (const path of ["package.json", "pnpm-lock.yaml", "src/app/layout.tsx", "src/lib/installation.ts", "scripts/create-administrator.ts", "scripts/check-start.ts", "drizzle/meta/_journal.json", "public/blank-map-style.json", "fields/private-pool.json", "next.config.ts"]) expect([path, isLeftOut(path)]).toEqual([path, false]);
   });
 });
+
+describe("the installation guide", () => {
+  it("names the volumes this installation has, since it says which to delete before restoring", () => {
+    const compose = readFileSync("docker-compose.yml", "utf8");
+    const guide = readFileSync("docs/installation.md", "utf8");
+    const name = /^name: (\S+)$/m.exec(compose)![1];
+    const volumes = [...compose.slice(compose.lastIndexOf("\nvolumes:")).matchAll(/^ {2}(\w+):$/gm)].map((m) => `${name}_${m[1]}`);
+    expect(volumes).toEqual([`${name}_database`, `${name}_files`, `${name}_backups`]);
+    // Never the backups.
+    expect(/^docker volume rm (.+)$/m.exec(guide)![1].split(" ")).toEqual(volumes.slice(0, 2));
+  });
+});

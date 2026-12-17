@@ -14,7 +14,7 @@ if (found && "refuse" in found) {
       `OSMLS did not start. ${found.refuse}`,
       "Anyone who knows the secret can sign in as any member.",
       "Make one with: openssl rand -hex 32",
-      "Set it, keep a copy, and start again. Changing it signs everyone out. See docs/operations.md.",
+      "Set it, keep a copy, and start again. Changing it signs everyone out. See docs/installation.md.",
     ].join("\n"),
   );
   process.exit(1);

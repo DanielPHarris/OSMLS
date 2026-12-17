@@ -874,8 +874,8 @@ The maintainer has since added one phase:
    | Step | Delivers | Status |
    | --- | --- | --- |
    | 1 | A clean start: no demonstration data unless it is asked for, and a command that makes the first administrator | Built 2026-12-17 and reviewed |
-   | 2 | Getting back in: "forgot password" by email for members, and a separate command for the operator to restore an administrator without email | Built 2026-12-17, in review |
-   | 3 | The installation guide, followed from the beginning on an empty system, and a tested upgrade | Not started |
+   | 2 | Getting back in: "forgot password" by email for members, and a separate command for the operator to restore an administrator without email | Built 2026-12-17 and reviewed |
+   | 3 | The installation guide, followed from the beginning on an empty system, and a tested upgrade | Built 2026-12-17, in review |
 
    Rules across the phase:
    - **The first administrator is made once.** When there is any member, the command
@@ -890,7 +890,7 @@ The maintainer has since added one phase:
 
    Added by the maintainer on 2026-12-17, after trying steps 1 and 2: every screen says what
    happened in one consistent way, and a form that is refused keeps what was typed. Built
-   2026-12-17, in review.
+   2026-12-17 and reviewed.
 
    This makes OSMLS independently installable. It does not make it ready for an MLS to
    depend on.

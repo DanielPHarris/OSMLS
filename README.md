@@ -51,8 +51,8 @@ them is the `DEMO_PASSWORD` value in [.env.example](.env.example).
 - **Secrets.** The ones in `docker-compose.demo.yml` and `.env.example` are for local
   demos only.
 
-- **An MLS of your own.** `docker-compose.yml` starts empty, with none of this data: see
-  [starting an installation](docs/operations.md#starting-an-installation).
+- **An MLS of your own.** The [installation guide](docs/installation.md) sets up an empty one,
+  with none of this data.
 
 ### A five-minute walkthrough
 
@@ -171,7 +171,7 @@ It is **not production-ready**.
   results and limits given in the [data exchange guide](docs/data-exchange.md). A
   local run is not a certification.
 - **Not built.** Client accounts and scheduled email to clients, brokerage-wide
-  access, self-service password reset, migrating an existing MLS's historical
+  access, two-step sign-in, migrating an existing MLS's historical
   records, and fair-housing checks on remarks.
 
 [CHARTER.md](CHARTER.md) records the project's purpose, its decisions and scope, and
@@ -181,6 +181,7 @@ what is deferred.
 
 | Guide | Covers |
 | --- | --- |
+| [Installation](docs/installation.md) | Setting up an MLS of your own, HTTPS and email, upgrading, going back, restoring a backup |
 | [Agent workflows](docs/agent-workflows.md) | Listings, search and maps, documents, market research, saved work, reports, sharing and alerts |
 | [Administration](docs/administration.md) | Members, offices, staff permissions, market-time settings, compliance flags |
 | [Data exchange](docs/data-exchange.md) | The RESO Web API feed, file export, importing new listings |
@@ -192,7 +193,9 @@ Each guide states the limits of what it describes, beside the feature they apply
 
 ## Develop
 
-You need Node.js 22 or later, [pnpm](https://pnpm.io/), and Docker.
+You need Node.js 22 or later, Docker, and [pnpm](https://pnpm.io/) 10.20.0. Node's own
+`corepack enable` gives you that version. An older one may stop with only
+`packages field missing or empty`.
 
 ```bash
 cp .env.example .env
