@@ -11,7 +11,7 @@ covers, and what has and has not been done. "Maintainer" means Daniel P. Harris.
 production-ready.** No real MLS uses it, it has had no security review, and it is not
 RESO certified.
 
-Everything on the roadmap (section 10) up to phase 7 is delivered. What follows is a
+Everything on the roadmap (section 10) up to phase 8 is delivered. What follows is a
 record in the order things were built, and each entry was true when it was written. The
 first five are about version 0.1 as it was released on 2026-11-18. Since then OSMLS has
 gained a Web API endpoint and runs of RESO's certification tool, phone layouts for the
@@ -825,7 +825,7 @@ The maintainer has since added one phase:
    | --- | --- | --- |
    | 1 | Photos on a listing: several added at once, put in order, and the main one chosen | Done 2026-12-16 |
    | 2 | Drafts: saved automatically, listed under My drafts, showing what is left to finish, with their own photos; and the entry form as one page of sections that fold, with a way to find a question | Done 2026-12-16 |
-   | 3 | A review screen, and publishing as Coming Soon or Active. From here every listing entered by hand begins as a draft | Built 2026-12-17, in review |
+   | 3 | A review screen, and publishing as Coming Soon or Active. From here every listing entered by hand begins as a draft | Done 2026-12-17 |
 
    Rules across the phase:
    - **A draft is private.** Only the agent who started it can see it, its photos
@@ -851,6 +851,13 @@ The maintainer has since added one phase:
      others, and where it came from and whether the agent confirmed it can be recorded
      beside it later. What an agent typed is the agent's, and no later source may replace
      it silently.
+
+   All three steps are done, so this phase is complete. The maintainer tried each on a Mac
+   and an iPhone, the last of them from a draft changed on one while it was being reviewed
+   on the other to the listing found by an agent of another brokerage. The automated
+   browser tests use Chromium only. One limit is known: if a phone closes the page while it
+   has no connection, what was typed since the last save is lost, though the page says it
+   is not saved.
 
    Not included: deleting old drafts automatically, expiration dates, captions, documents
    in drafts, access to drafts for brokers or staff, new listing fields, connections to

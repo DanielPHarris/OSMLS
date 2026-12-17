@@ -23,7 +23,7 @@ only when the maintainer adds it to that roadmap.
 
 | Proposal | Area | Status | Depends on |
 | --- | --- | --- | --- |
-| [Private listing drafts](private-listing-drafts.md) | Listing management | Approved in part (charter, phase 8) | Nothing |
+| [Private listing drafts](private-listing-drafts.md) | Listing management | Implemented in part (charter, phase 8) | Nothing |
 | [Additional listing fields](additional-listing-fields.md) | Listing management | Implemented in part: garage spaces, stories, bathrooms by type, association fees and a private pool (charter, phase 6) | Nothing |
 | [Assisted listing entry](assisted-listing-entry.md) | Listing management, with an outside AI assistant | Feasibility tested | Private listing drafts; more useful with additional fields |
 | [Configurable listing fields](configurable-listing-fields.md) | Administration | Proposed | Additional listing fields |

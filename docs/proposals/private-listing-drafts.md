@@ -1,8 +1,9 @@
 # Private listing drafts
 
-**Status: Approved in part.** The core of it is phase 8 of the
-[charter's roadmap](../../CHARTER.md#10-roadmap), approved 2026-12-16, and the charter
-says what that phase delivers. Written 2026-12-13 from a proposal reviewed against the
+**Status: Implemented in part.** The core of it is phase 8 of the
+[charter's roadmap](../../CHARTER.md#10-roadmap), approved 2026-12-16 and built, and the
+charter says what that phase delivers. See the
+[guide](../agent-workflows.md#private-drafts) and `src/lib/drafts.ts`. Written 2026-12-13 from a proposal reviewed against the
 repository at commit `78a66a8`.
 
 **Kept here for later, and not part of phase 8:** the source of each value and whether it
