@@ -26,7 +26,7 @@ export function ListingPhotos({ photos, address }: { photos: { url: string; orde
   );
 }
 
-export function ListingDetails({ listing, definitions, agent, office, more = [] }: { listing: Shown; definitions: readonly FieldDefinition[]; agent: Member; office: Office; /** Facts only a listing has, not a draft. */ more?: [string, string][] }) {
+export function ListingDetails({ listing, definitions, agent, office, more = [] }: { listing: Shown; definitions: readonly (Pick<FieldDefinition, "name" | "label" | "kind" | "retired"> & { propertyTypes: readonly string[] })[]; agent: Pick<Member, "MemberFullName" | "MemberMlsId" | "MemberEmail" | "MemberDirectPhone">; office: Pick<Office, "OfficeName" | "OfficeMlsId">; /** Facts only a listing has, not a draft. */ more?: [string, string][] }) {
   const answers = answersOf(listing);
   const asked = fieldsFor(definitions, listing.PropertyType ?? "");
   // What this type of property is asked, answered or not, and any other answer the listing still has.

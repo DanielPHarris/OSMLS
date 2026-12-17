@@ -19,8 +19,10 @@ export default defineConfig({
   // every other test depend on, and the compliance test changes one of those
   // figures, so each runs alone, after the rest have finished.
   projects: [
-    { name: "main", testIgnore: /(permissions|compliance|long-form|operations)\.spec\.ts/ },
-    { name: "settings", testMatch: /permissions\.spec\.ts/, dependencies: ["main"] },
+    { name: "main", testIgnore: /(listing-fields|permissions|compliance|long-form|operations)\.spec\.ts/ },
+    // Describing or renaming a field changes every form, and every review of a draft that is open.
+    { name: "fields", testMatch: /listing-fields\.spec\.ts/, dependencies: ["main"] },
+    { name: "settings", testMatch: /permissions\.spec\.ts/, dependencies: ["fields"] },
     { name: "compliance", testMatch: /compliance\.spec\.ts/, dependencies: ["settings"] },
     // The long-form test describes over a hundred fields, which every form then asks, and takes them away again.
     { name: "long form", testMatch: /long-form\.spec\.ts/, dependencies: ["compliance"] },

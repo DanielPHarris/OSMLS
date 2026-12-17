@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { publish } from "./entry";
+import { newListing, publish } from "./entry";
 import { closeFilter, openFilter, openSearch, saveSearchAs, setRange, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -148,4 +148,28 @@ test("an agent answers described fields, members search them, and a new one need
   // Answered, then removed when the home became land, although the field was retired by then.
   await expect(rows.filter({ hasText: "Private pool" })).toHaveText([/Private pool\s*Yes\s*Not answered/, /Private pool\s*Not answered\s*Yes/]);
   await expect(rows.filter({ hasText: "Garage spaces" })).toHaveCount(2);
+});
+
+test("a field called something else since a review was opened is shown again under its new name", async ({ page }) => {
+  const street = `Renamed Field Ln ${Date.now()}`;
+  const covered = { name: "TestCovered", label: "Covered spaces", kind: "boolean", propertyTypes: ["Residential"], searchable: false };
+  loadField(covered);
+  await signIn(page, "alex.rivera@osmls.example");
+  await newListing(page);
+  await page.getByLabel("Property type").selectOption("Residential");
+  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
+    await page.getByLabel(label).fill(value);
+  await page.getByRole("group", { name: "Covered spaces" }).getByRole("button", { name: "Yes" }).click();
+  await page.getByRole("link", { name: "Review", exact: true }).first().click();
+  await expect(page.getByTestId("review-listing")).toContainText("Covered spaces");
+
+  loadField({ ...covered, label: "Carport" });
+  await page.getByRole("radio", { name: /^Active/ }).check();
+  await page.getByRole("button", { name: "Publish as Active" }).click();
+  await expect(page.getByText("Something changed since you opened this review")).toBeVisible();
+  await expect(page.getByTestId("review-listing")).toContainText("Carport");
+  await expect(page.getByTestId("review-listing")).not.toContainText("Covered spaces");
+  await publish(page);
+  await expect(fact(page, "Carport")).toHaveText("Yes");
+  loadField({ ...covered, label: "Carport", retired: true });
 });

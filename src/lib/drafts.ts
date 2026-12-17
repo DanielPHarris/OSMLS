@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "../db";
-import { draftPhoto, historyTransactional, listingDraft, media, office, type Member, type Property } from "../db/schema";
+import { draftPhoto, historyTransactional, listingDraft, media, member, office, type Member, type Property } from "../db/schema";
 import { DRAFT_BUILT_IN, notFor, questionsFor } from "./entry-form";
 import { listFieldDefinitions } from "./field-definitions";
-import type { Answers, FieldDefinition } from "./listing-fields";
+import { fieldsFor, type Answers, type FieldDefinition } from "./listing-fields";
 import { parseListingInput, type ListingInput } from "./listing-input";
 import { ListingError, actingNow, canReorder, checkedAnswers, createListingIn, isKey, mlsDate, photoNotAdded, propertyTurnKeys, storePhoto, takePropertyTurns, validatedNewListing, type Actor } from "./listings";
 import { MAX_PHOTOS_PER_LISTING } from "./rules/local";
@@ -271,34 +271,47 @@ export async function removeDraftPhoto(actor: Actor, draftKey: string, photoKey:
 
 // ---- Publishing ----
 
-type Reviewed = { draft: Draft; photoKeys: readonly string[]; officeKey: string | null };
-
 /**
- * Stands for everything the review screen showed: the draft's revision, what the
- * listing would say by the rules as they were, its photos in their order, and
- * the office it would be listed under. Anything else, and it is another review.
+ * Everything the review screen is given to show, and nothing it is not, with a
+ * seal that stands for all of it. The screen has no other source, so whatever it
+ * comes to show is sealed too. If any of it has changed by the time the agent
+ * publishes, down to what a field or their office is called, the seal differs
+ * and they look again.
  */
-function sealOf({ draft, photoKeys, officeKey }: Reviewed, read: ReturnType<typeof readDraft>, state: DraftState): string {
-  const shown = [draft.DraftKey, draft.Revision, read.asListing, state.problems, state.setAside, state.retired, photoKeys, officeKey];
-  return createHash("sha256").update(JSON.stringify(shown)).digest("hex");
+async function reviewOf(tx: Tx, memberKey: string, draft: Draft) {
+  const [by] = await tx.select({ agent: member, office }).from(member).innerJoin(office, eq(office.OfficeKey, member.OfficeKey)).where(eq(member.MemberKey, memberKey));
+  if (!by) throw new ListingError("Only agents can enter listings.");
+  const photos = await photosOf(tx, draft.DraftKey);
+  const definitions = await listFieldDefinitions(tx);
+  const read = readDraft(definitions, draft.Answers);
+  const { problems, setAside, retired } = draftState(definitions, draft.Answers);
+  const shown = {
+    draftKey: draft.DraftKey,
+    // So that a change made and then unmade is looked at again as well.
+    revision: draft.Revision,
+    address: draftAddress(draft.Answers),
+    asListing: read.asListing,
+    // As they read on the screen. What else is known about a field, such as its limits, shows in `problems` if it matters.
+    definitions: fieldsFor(definitions, read.type).map((d) => ({ name: d.name, label: d.label, kind: d.kind, propertyTypes: [read.type], retired: false })),
+    agent: { MemberFullName: by.agent.MemberFullName, MemberMlsId: by.agent.MemberMlsId, MemberEmail: by.agent.MemberEmail, MemberDirectPhone: by.agent.MemberDirectPhone },
+    office: { OfficeKey: by.office.OfficeKey, OfficeName: by.office.OfficeName, OfficeMlsId: by.office.OfficeMlsId },
+    photoKeys: photos.map((p) => p.PhotoKey),
+    problems,
+    setAside,
+    retired,
+    blank: read.asked.filter((q) => !q.required && !isOwnKey(read.given, q.name)).map((q) => q.label),
+  };
+  return { shown: { ...shown, seal: createHash("sha256").update(JSON.stringify(shown)).digest("hex") }, read, photos };
 }
 
-/** A draft as the listing it would become, for its agent to look over, and the seal that publishing exactly this asks for. */
+/** A draft as the listing it would become, for its agent to look over. */
 export async function reviewDraft(actor: Member, draftKey: string) {
-  // In one reading, so that the photos, the answers and the seal are of the same moment.
+  if (!isKey(draftKey) || !isDrafter(actor)) return null;
+  // In one reading, so that all of it is of the same moment.
   return db.transaction(
     async (tx) => {
-      if (!isKey(draftKey) || !isDrafter(actor)) return null;
       const [draft] = await tx.select().from(listingDraft).where(and(owned(actor, draftKey), isNull(listingDraft.ListingKey)));
-      if (!draft) return null;
-      const [listOffice] = actor.OfficeKey ? await tx.select().from(office).where(eq(office.OfficeKey, actor.OfficeKey)) : [];
-      if (!listOffice) return null;
-      const photos = await photosOf(tx, draftKey);
-      const definitions = await listFieldDefinitions(tx);
-      const read = readDraft(definitions, draft.Answers);
-      const state = draftState(definitions, draft.Answers);
-      const blank = read.asked.filter((q) => !q.required && !isOwnKey(read.given, q.name)).map((q) => q.label);
-      return { ...state, asListing: read.asListing, office: listOffice, blank, photos, definitions, seal: sealOf({ draft, photoKeys: photos.map((p) => p.PhotoKey), officeKey: actor.OfficeKey }, read, state) };
+      return draft ? (await reviewOf(tx, actor.MemberKey, draft)).shown : null;
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -325,13 +338,9 @@ export async function publishDraft(actor: Actor, draftKey: string, seal: string,
       if (err instanceof DraftPublished) return { listingKey: err.listingKey };
       throw err;
     }
-    const photos = await photosOf(tx, draftKey);
-    const definitions = await listFieldDefinitions(tx);
-    const read = readDraft(definitions, draft.Answers);
-    const state = draftState(definitions, draft.Answers);
-    if (sealOf({ draft, photoKeys: photos.map((p) => p.PhotoKey), officeKey: actor.OfficeKey }, read, state) !== seal)
-      throw new ListingError("Something changed since you opened this review, so nothing was published. This is how it is now. Look it over, then publish.");
-    if (state.problems.length > 0) throw new ListingError("Some things are left to finish before this can be published.");
+    const { shown, read, photos } = await reviewOf(tx, actor.MemberKey, draft);
+    if (shown.seal !== seal) throw new ListingError("Something changed since you opened this review, so nothing was published. This is how it is now. Look it over, then publish.");
+    if (shown.problems.length > 0) throw new ListingError("Some things are left to finish before this can be published.");
     if (!(INITIAL_STATUSES as readonly string[]).includes(status)) throw new ListingError(`Choose ${INITIAL_STATUSES.join(" or ")}.`);
 
     const input = validatedNewListing({ ...read.given, StandardStatus: status });

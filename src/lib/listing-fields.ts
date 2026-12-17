@@ -46,10 +46,10 @@ export type Answers = Record<string, Answer>;
 
 export const answersOf = (listing: { OsmlsLocalFields: unknown }): Answers => (listing.OsmlsLocalFields ?? {}) as Answers;
 
-const appliesTo = (d: FieldDefinition, propertyType: string) => (d.propertyTypes as string[]).includes(propertyType);
+const appliesTo = (d: { propertyTypes: readonly string[] }, propertyType: string) => d.propertyTypes.includes(propertyType);
 
 /** The fields an agent is asked for on this type of property. */
-export const fieldsFor = (definitions: readonly FieldDefinition[], propertyType: string) =>
+export const fieldsFor = <D extends { retired: boolean; propertyTypes: readonly string[] }>(definitions: readonly D[], propertyType: string): D[] =>
   definitions.filter((d) => !d.retired && appliesTo(d, propertyType));
 
 /** An answer as the entry form carries it. */

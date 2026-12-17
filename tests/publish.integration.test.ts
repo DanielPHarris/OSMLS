@@ -192,6 +192,43 @@ describe("anything but what was reviewed", () => {
     }
   });
 
+  it("is not published: the same answers, under words that have changed since", async () => {
+    const d = await drafted();
+    const [was] = await db.select().from(fieldDefinition).where(eq(fieldDefinition.FieldName, "GarageSpaces"));
+    const [listOffice] = await db.select().from(office).where(eq(office.OfficeKey, agent.OfficeKey!));
+    const ways: [string, () => Promise<unknown>, () => Promise<unknown>][] = [
+      ["what a field is called", () => db.update(fieldDefinition).set({ DisplayName: "Covered parking spaces" }).where(eq(fieldDefinition.FieldName, "GarageSpaces")), () => db.update(fieldDefinition).set({ DisplayName: was.DisplayName }).where(eq(fieldDefinition.FieldName, "GarageSpaces"))],
+      ["a question nobody answered", () => db.update(fieldDefinition).set({ DisplayName: "Floors" }).where(eq(fieldDefinition.FieldName, "Stories")), () => db.update(fieldDefinition).set({ DisplayName: "Number of stories" }).where(eq(fieldDefinition.FieldName, "Stories"))],
+      ["the office's name", () => db.update(office).set({ OfficeName: "Renamed Realty" }).where(eq(office.OfficeKey, listOffice.OfficeKey)), () => db.update(office).set({ OfficeName: listOffice.OfficeName }).where(eq(office.OfficeKey, listOffice.OfficeKey))],
+      ["the office's number", () => db.update(office).set({ OfficeMlsId: `NEW${run}` }).where(eq(office.OfficeKey, listOffice.OfficeKey)), () => db.update(office).set({ OfficeMlsId: listOffice.OfficeMlsId }).where(eq(office.OfficeKey, listOffice.OfficeKey))],
+      ["the agent's name", () => db.update(member).set({ MemberFullName: "Alex Renamed" }).where(eq(member.MemberKey, agent.MemberKey)), () => db.update(member).set({ MemberFullName: agent.MemberFullName }).where(eq(member.MemberKey, agent.MemberKey))],
+      ["the agent's phone", () => db.update(member).set({ MemberDirectPhone: "555-0000" }).where(eq(member.MemberKey, agent.MemberKey)), () => db.update(member).set({ MemberDirectPhone: agent.MemberDirectPhone }).where(eq(member.MemberKey, agent.MemberKey))],
+    ];
+    const missed: string[] = [];
+    for (const [what, change, undo] of ways) {
+      // Each on a draft of its own, so that one that gets through does not hide the next.
+      const each = what === ways[0][0] ? d : await drafted();
+      await change();
+      try {
+        await publishDraft(agent, each.key, each.seal, "Active").then(() => missed.push(what), (e: Error) => expect(e.message).toMatch(CHANGED));
+      } finally {
+        await undo();
+      }
+    }
+    expect(missed).toEqual([]);
+  });
+
+  it("is held back by nothing the review does not show", async () => {
+    const d = await drafted();
+    await db.update(fieldDefinition).set({ Maximum: 98, Searchable: true, ModificationTimestamp: new Date() }).where(eq(fieldDefinition.FieldName, "GarageSpaces"));
+    await db.update(office).set({ ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, agent.OfficeKey!));
+    try {
+      await publishDraft(agent, d.key, d.seal, "Active");
+    } finally {
+      await db.update(fieldDefinition).set({ Maximum: 99 }).where(eq(fieldDefinition.FieldName, "GarageSpaces"));
+    }
+  });
+
   it("is not published: unfinished, or with no status a new listing can have", async () => {
     const { ListPrice, ...rest } = complete();
     expect(ListPrice).toBe("500000");

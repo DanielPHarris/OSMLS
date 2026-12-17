@@ -88,9 +88,9 @@ file](data-exchange.md#importing-new-listings) are created directly.
 listing, what is left to finish, and what will not be part of it. It is published from
 there and nowhere else, as Coming Soon or Active; neither is chosen for the agent.
 
-- **What was reviewed is what is published.** If an answer, a photo, their order, the MLS's
-  fields or the agent's office has changed since the review was opened, nothing is
-  published and the agent is shown the draft as it is now.
+- **What was reviewed is what is published.** If anything the review shows has changed since
+  it was opened, from an answer or the order of the photos to what a field or the agent's
+  office is called, nothing is published and the agent is shown the draft as it is now.
 - **Once.** A click repeated, or sent again because the connection was lost, finds the
   listing already made. Another device with the draft still open is told it was published.
 - **By the rules of the day,** the same that any new listing is held to. A draft begun

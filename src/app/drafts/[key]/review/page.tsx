@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ListingDetails, ListingPhotos, ShowingDetails } from "@/components/listing-details";
 import { PublishDraft } from "@/components/publish-draft";
-import { draftAddress, publishedAs, reviewDraft } from "@/lib/drafts";
+import { publishedAs, reviewDraft } from "@/lib/drafts";
 import { formatMoney } from "@/lib/format";
 import { INITIAL_STATUSES } from "@/lib/rules/status";
 import { requireMember } from "@/lib/session";
@@ -21,8 +21,9 @@ export default async function ReviewPage({ params }: { params: Promise<{ key: st
     if (listingKey) redirect(`/listings/${listingKey}`);
     notFound();
   }
-  const { asListing, problems, photos, office } = found;
-  const address = draftAddress(found.answers) ?? "No address yet";
+  // Nothing here may show anything that is not in `found`: the seal vouches for that and no more.
+  const { asListing, problems, photoKeys } = found;
+  const address = found.address ?? "No address yet";
   const left = problems.length;
   return (
     <div className="space-y-6">
@@ -60,14 +61,14 @@ export default async function ReviewPage({ params }: { params: Promise<{ key: st
             {formatMoney(asListing.ListPrice)}
           </p>
         </div>
-        <ListingPhotos photos={photos.map((p, i) => ({ url: `/drafts/photo/${p.PhotoKey}`, order: i + 1 }))} address={address} />
-        <ListingDetails listing={asListing} definitions={found.definitions} agent={current} office={office} />
+        <ListingPhotos photos={photoKeys.map((k, i) => ({ url: `/drafts/photo/${k}`, order: i + 1 }))} address={address} />
+        <ListingDetails listing={asListing} definitions={found.definitions} agent={found.agent} office={found.office} />
         <ShowingDetails listing={asListing} />
       </section>
 
       <section className="card space-y-2 text-sm" data-testid="review-notes">
         <h2 className="text-base font-semibold">Worth a look</h2>
-        {photos.length === 0 && <p>There are no photos. Members would see this listing without any. You can add them afterwards.</p>}
+        {photoKeys.length === 0 && <p>There are no photos. Members would see this listing without any. You can add them afterwards.</p>}
         {asListing.Latitude == null && <p>There is no map location, so it will not appear on the map in a search.</p>}
         {found.setAside.length > 0 && (
           <p className="rounded-md bg-amber-50 p-3 text-amber-900">
