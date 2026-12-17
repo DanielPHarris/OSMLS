@@ -59,6 +59,7 @@ to arrange.
 
 ```bash
 pnpm backup                                             # one backup, into BACKUP_DIR (default ./data/backups)
+pnpm backup:check ./data/backups/backup-20261121T010203Z-ab12cd   # is it whole, and can this version restore it? Changes nothing
 pnpm restore ./data/backups/backup-20261121T010203Z-ab12cd   # into an empty database and an empty media folder
 pnpm db:migrate                                         # after a restore: brings an older backup's schema forward
 ```

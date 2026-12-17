@@ -312,6 +312,20 @@ export async function verifyBackup(dir: string): Promise<Manifest> {
   return manifest;
 }
 
+/**
+ * A backup's manifest, after checking that it is whole and that this version of
+ * the application can restore it. It reads only the backup, and changes nothing,
+ * so that a backup can be checked before anything is deleted to make room for it.
+ */
+export async function checkBackup(dir: string, options: { knownMigrations: readonly string[] }): Promise<Manifest> {
+  const manifest = await verifyBackup(dir);
+  const known = options.knownMigrations;
+  if (manifest.schema.migrations.length > known.length || manifest.schema.migrations.some((hash, i) => hash !== known[i])) {
+    throw new BackupError("This backup was made at a schema this version of the application does not know. Restore it with the version that made it, or a later one.");
+  }
+  return manifest;
+}
+
 /** The complete backups in a directory, newest first. A backup that did not finish is not among them. */
 export async function listBackups(backupDir: string): Promise<string[]> {
   const entries = await readdir(backupDir).catch(() => [] as string[]);
@@ -402,11 +416,7 @@ export type RestoreTarget = { databaseUrl: string; mediaDir: string };
  * the application's migration step then brings it forward.
  */
 export async function restoreBackup(dir: string, target: RestoreTarget, options: { knownMigrations: readonly string[] }): Promise<Manifest> {
-  const manifest = await verifyBackup(dir);
-  const known = options.knownMigrations;
-  if (manifest.schema.migrations.length > known.length || manifest.schema.migrations.some((hash, i) => hash !== known[i])) {
-    throw new BackupError("This backup was made at a schema this version of the application does not know. Restore it with the version that made it, or a later one.");
-  }
+  const manifest = await checkBackup(dir, options);
   const existing = await readdir(target.mediaDir).catch(() => [] as string[]);
   if (existing.length > 0) throw new BackupError("The media folder is not empty. A backup is restored only into an empty folder.");
 

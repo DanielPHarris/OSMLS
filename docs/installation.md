@@ -194,7 +194,8 @@ OSMLS cannot warn you of, is in [operations](operations.md).
 
 ## Upgrade
 
-Nobody can use OSMLS for the few minutes this takes. From the `OSMLS` folder:
+Nobody can use OSMLS while this is done, which takes a few minutes. Choose a quiet time and
+tell people first. From the `OSMLS` folder:
 
 **1. Write down the version you have now.** You need it if you go back.
 
@@ -202,16 +203,26 @@ Nobody can use OSMLS for the few minutes this takes. From the `OSMLS` folder:
 git rev-parse --short HEAD
 ```
 
-**2. Make a backup and copy it out.** The first command should end by naming the backup it
-made.
+**2. Stop people using it.** From here until step 5 they see an error page. Doing this
+first means the backup you are about to make holds everything anyone has entered.
+
+```bash
+docker compose stop app scheduled
+```
+
+**3. Make a backup, copy it out, and check the copy.** The first command ends by naming the
+backup it made. Put that name at the end of the last command.
 
 ```bash
 docker compose exec backup pnpm backup
 mkdir -p ../osmls-backups
 docker compose cp backup:/data/backups/. ../osmls-backups
+docker compose run --rm --no-deps -v "$PWD/../osmls-backups:/from:ro" app pnpm backup:check /from/backup-20261217T220000Z-ab12cd
 ```
 
-**3. Get the new version and start it.**
+Go on only if it says `This backup is whole and this version can restore it`.
+
+**4. Get the new version and start it.**
 
 ```bash
 git pull
@@ -221,38 +232,58 @@ docker compose up -d --build
 The database is brought up to date by itself as it starts. Your members, listings, files
 and settings stay where they are.
 
-**4. Check it.** `docker compose ps` should again show four services, with `app` and `db`
+**5. Check it.** `docker compose ps` should again show four services, with `app` and `db`
 `(healthy)`. Sign in and open a listing you know, with its photos.
 
-If `app` is not healthy after a few minutes, see
-[When something goes wrong](#when-something-goes-wrong), or go back.
+If `app` is not healthy after a few minutes, go back.
 
 ## Go back to the version before
 
-**If the new version never started,** the database was not changed. Go back to the version
-you wrote down, here `abc1234`:
+Which way depends on whether the new version changed the database before it stopped. It
+changes the database first and starts second, so it can have done one and not the other.
+
+**1. Count the changes the database has had:**
 
 ```bash
-git checkout abc1234
-docker compose up -d --build
+docker compose up -d db
+docker compose exec db psql -U osmls -Atc 'select count(*) from drizzle.__drizzle_migrations'
 ```
 
-**If it started,** the database has moved on and the older version cannot use it. Return to
-the backup you made before upgrading. **Everything entered since that backup is lost.**
+**2. Stop OSMLS, return to the version you wrote down,** here `abc1234`, **and count the
+changes that version knows:**
 
-1. `docker compose down`
-2. `git checkout abc1234`, with the version you wrote down
-3. Follow [Restore a backup](#restore-a-backup)
+```bash
+docker compose down
+git checkout abc1234
+ls drizzle/*.sql | wc -l
+```
+
+**3. Compare the two numbers.**
+
+- **The same:** the database was not changed. Start the older version, and you are done:
+
+  ```bash
+  docker compose up -d --build
+  ```
+
+- **The database has more:** it has moved on, and the older version cannot use it. Return
+  to the backup you made in step 3 of the upgrade, by following
+  [Restore a backup](#restore-a-backup). Nobody could use OSMLS after that backup was made,
+  so nothing they entered is lost.
 
 When you are ready to upgrade again, run `git checkout main` before `git pull`.
 
 ## Restore a backup
 
-For going back, for a new server, or after losing a disk. On a new server, first do steps 1
-and 2 of [Install](#install), using the `.env` you kept and not new secrets.
+For going back, for a new server, or after losing a disk.
 
-A backup is restored only into an empty OSMLS, so nothing is ever overwritten by mistake. If
-this computer already has data, it has to be deleted first.
+A backup is restored only into an empty OSMLS, so nothing is ever overwritten by mistake.
+That means any data already on this computer is deleted first. **Check the backup before
+deleting anything,** as step 2 does. If you can, restore on a different computer and leave
+this one as it is until the other works.
+
+On a new server, first do steps 1 and 2 of [Install](#install), using the `.env` you kept
+and not new secrets.
 
 **1. Find the backup.** Each is a folder named with the date and time (in UTC) it was made:
 
@@ -260,25 +291,35 @@ this computer already has data, it has to be deleted first.
 ls ../osmls-backups
 ```
 
-**2. Only if this computer already has data: delete it.** There is no undo. Check that the
-backup you want is in the list above before you do this.
+**2. Check it,** with the name of your backup at the end. This reads every file in the
+backup and changes nothing.
+
+```bash
+docker compose build
+docker compose run --rm --no-deps -v "$PWD/../osmls-backups:/from:ro" app pnpm backup:check /from/backup-20261217T220000Z-ab12cd
+```
+
+Go on only if it says `This backup is whole and this version can restore it`. If it says
+`Do not rely on this backup`, stop here: nothing has been deleted. Try another backup, or
+another copy of this one.
+
+**3. Only if this computer already has data: delete it.** There is no undo.
 
 ```bash
 docker compose down
 docker volume rm osmls-installation_database osmls-installation_files
 ```
 
-**3. Restore it,** with the name of your backup at the end:
+**4. Restore it,** with the same name at the end:
 
 ```bash
-docker compose build
 docker compose run --rm -v "$PWD/../osmls-backups:/from:ro" app pnpm restore /from/backup-20261217T220000Z-ab12cd
 ```
 
 It should say `Restored the backup of`, with how many files and records. It also says to run
 `pnpm db:migrate`; the next step does that for you.
 
-**4. Start it.**
+**5. Start it.**
 
 ```bash
 docker compose up -d --build
@@ -305,7 +346,7 @@ docker compose logs app --tail 50
 | The build stops with `Killed` or `exit code 137` | Too little memory. Building fails with 1 GB and works with 2 GB. Give Docker 4 GB: in Docker Desktop, that is in its settings, under Resources |
 | You sign in, and are soon asked to sign in again | The address you typed is not the one in `BETTER_AUTH_URL`. Use exactly that one, `https` included |
 | An administrator cannot sign in | Another administrator can send them a link, under **Members**. Otherwise run the command below |
-| After an upgrade, `dependency failed to start` and `app` is `Restarting` | The new version could not start. The log above says why. [Go back](#go-back-to-the-version-before): your data has not been changed if the log speaks of a failed query or migration |
+| After an upgrade, `dependency failed to start`, or `app` is `Restarting` or `unhealthy` | The new version could not start. The log above says why. [Go back](#go-back-to-the-version-before) |
 | The map is blank | The browser cannot reach the map service. Search and the list still work. `MAP_STYLE_URL` can name another |
 
 **To let an administrator back in:**
@@ -332,7 +373,8 @@ those who wrote it: installing, setting up an office and an agent, HTTPS through
 certificate made for the test, email to a test mailbox, and the rows above about settings,
 secrets, ports and memory. An older version holding members, listings, photos, a document and
 changed settings was upgraded, and every record and file was compared before and after. So
-were a failed upgrade, going back from a finished one, and the move described below.
+were going back from an upgrade that changed nothing, from one that changed the database and
+then could not start, and from a finished one; a damaged backup; and the move described below.
 
 **Not yet tried:** a Linux server, a real web address and certificate, and anyone
 following this who did not write it. If you do, please
@@ -359,7 +401,7 @@ guide makes one:
 2. Stop it: `docker compose -f docker-compose.demo.yml down`
 3. Copy `data/backups` to a folder named `osmls-backups` beside `OSMLS`.
 4. Do steps 1 and 2 of [Install](#install), then
-   [Restore a backup](#restore-a-backup), leaving out its step 2.
+   [Restore a backup](#restore-a-backup), leaving out its step 3.
 
 The demonstration's accounts come too, with a password anyone can read. Suspend them, under
 **Members**, before letting anyone else in.
