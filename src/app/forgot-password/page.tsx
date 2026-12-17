@@ -20,7 +20,7 @@ export default async function ForgotPasswordPage() {
             <p>Ask MLS staff for a new password link. With it you choose a new password yourself.</p>
           </>
         )}
-        <p className="text-sm">
+        <p className="text-center text-sm">
           <Link href="/sign-in" className="text-brand underline">
             Back to sign in
           </Link>

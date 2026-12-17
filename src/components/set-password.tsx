@@ -23,7 +23,7 @@ export function SetPassword({ token }: { token: string }) {
   return (
     <>
       <h1 className="text-2xl font-semibold">Set your password</h1>
-      <p className="text-sm text-muted">At least {MIN_PASSWORD_LENGTH} characters. This link works once.</p>
+      <p className="text-sm text-muted">At least {MIN_PASSWORD_LENGTH} characters. This link works once. If someone else may know your old password, choose a different one.</p>
       <Outcome state={state} />
       <form action={action} className="space-y-3">
         <label className="label block">
