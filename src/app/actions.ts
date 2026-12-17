@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { addDocument, removeDocument, replaceDocument, updateDocument } from "@/lib/documents";
 import { MULTI_VALUE_SEPARATOR, type FieldErrors } from "@/lib/listing-input";
-import { ListingError, addPhoto, createListing, removePhoto, updateListing } from "@/lib/listings";
+import { ListingError, addPhoto, createListing, orderPhotos, removePhoto, updateListing } from "@/lib/listings";
 import { withOneSettingsVersion } from "@/lib/market-time";
 import { getCurrentMember } from "@/lib/session";
 import { signInWithPassword } from "@/lib/sign-in";
@@ -85,19 +85,34 @@ export async function saveListing(
   redirect(`/listings/${key}?notice=${outcome}`);
 }
 
-export async function uploadPhoto(listingKey: string, _prev: FormState, formData: FormData): Promise<FormState> {
+/** Adds one photo. The page sends however many were chosen one at a time, so that each succeeds or fails by itself. */
+export async function uploadPhoto(listingKey: string, formData: FormData): Promise<FormState> {
   const actor = await getCurrentMember();
   if (!actor) redirect("/sign-in");
   const file = formData.get("photo");
-  const reason = String(formData.get("correctionReason") ?? "");
   try {
     if (!(file instanceof File)) throw new ListingError("Choose a photo to upload.");
-    await addPhoto(actor, listingKey, new Uint8Array(await file.arrayBuffer()), reason);
+    await addPhoto(actor, listingKey, new Uint8Array(await file.arrayBuffer()), String(formData.get("correctionReason") ?? ""));
   } catch (err) {
-    return failure(err, { correctionReason: reason });
+    return failure(err);
   }
   revalidatePath("/", "layout");
-  return { message: "Photo added.", values: { correctionReason: reason } };
+  return { ok: true };
+}
+
+export async function savePhotoOrder(listingKey: string, mediaKeys: string[], correctionReason: string): Promise<FormState> {
+  const actor = await getCurrentMember();
+  if (!actor) redirect("/sign-in");
+  // Arguments come from the browser, whatever their types say.
+  const keys = Array.isArray(mediaKeys) ? mediaKeys.map(String) : [];
+  // Refused or not, the page is shown the photos as they are now.
+  revalidatePath("/", "layout");
+  try {
+    await orderPhotos(actor, String(listingKey), keys, String(correctionReason ?? ""));
+  } catch (err) {
+    return failure(err);
+  }
+  return { ok: true, message: "Photo order saved." };
 }
 
 export async function deletePhoto(mediaKey: string, _prev: FormState, formData: FormData): Promise<FormState> {

@@ -244,8 +244,7 @@ test("a member opens, switches, and prints reports", async ({ page }) => {
   // ---- One listing, from its page, with one more photo than a report shows ----
   await page.goto(`/listings/${made.main}/edit`);
   for (let n = 1; n <= 7; n++) {
-    await page.getByLabel("Add a photo").setInputFiles({ name: `photo-${n}.png`, mimeType: "image/png", buffer: photo });
-    await page.getByRole("button", { name: "Upload" }).click();
+    await page.getByLabel("Add photos").setInputFiles({ name: `photo-${n}.png`, mimeType: "image/png", buffer: photo });
     await expect(page.getByRole("img", { name: `Photo ${n}`, exact: true })).toBeVisible();
   }
   await page.goto(`/listings/${made.main}`);

@@ -57,8 +57,7 @@ test("agent creates a listing, another agent finds it, staff inspect its history
 
   // Add a photo, then change the price.
   await page.getByRole("link", { name: "Edit listing" }).click();
-  await page.getByLabel("Add a photo").setInputFiles({ name: "front.png", mimeType: "image/png", buffer: photo });
-  await page.getByRole("button", { name: "Upload" }).click();
+  await page.getByLabel("Add photos").setInputFiles({ name: "front.png", mimeType: "image/png", buffer: photo });
   await expect(page.getByRole("img", { name: "Photo 1" })).toBeVisible();
 
   // Only permitted status changes are offered: an active listing cannot jump to Closed.

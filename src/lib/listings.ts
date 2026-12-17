@@ -507,6 +507,50 @@ export async function removePhoto(actor: Actor, mediaKey: string, correctionReas
   return removed;
 }
 
+/**
+ * Puts a listing's photos in the order given, the first being the main one. All
+ * of them are named, as they were on the page that was arranged: if a photo has
+ * been added or removed since, nothing is changed and the member is told.
+ */
+export async function orderPhotos(actor: Actor, listingKey: string, mediaKeys: readonly string[], correctionReason?: string | null): Promise<{ changed: boolean }> {
+  return db.transaction(async (tx) => {
+    actor = await actingNow(tx, actor);
+    const listing = await lockListing(tx, listingKey);
+    const correction = authorizeChange(actor, listing, correctionReason);
+    const photos = await tx
+      .select({ MediaKey: media.MediaKey, Order: media.Order })
+      .from(media)
+      .where(and(eq(media.ResourceRecordKey, listingKey), eq(media.MediaCategory, "Photo")))
+      .orderBy(asc(media.Order));
+    const orderOf = new Map(photos.map((p) => [p.MediaKey, p.Order]));
+    if (mediaKeys.length !== photos.length || new Set(mediaKeys).size !== photos.length || !mediaKeys.every((k) => orderOf.has(k)))
+      throw new ListingError("The photos have changed since this page was opened. Check the order and save again.");
+    if (mediaKeys.every((k, i) => k === photos[i].MediaKey)) return { changed: false };
+
+    const now = new Date();
+    for (const [i, key] of mediaKeys.entries()) {
+      // Only a photo that moved has changed, for whoever is following the data feed.
+      if (orderOf.get(key) !== i + 1) await tx.update(media).set({ Order: i + 1, ModificationTimestamp: now }).where(eq(media.MediaKey, key));
+    }
+    const numbers = (keys: readonly string[]) => keys.map((k) => orderOf.get(k)).join(", ");
+    await tx.insert(historyTransactional).values({
+      ResourceRecordKey: listing.ListingKey,
+      ResourceRecordID: listing.ListingId,
+      ClassName: listing.PropertyType,
+      FieldName: "Media",
+      // Both by the numbers the photos had before, so the two can be compared.
+      PreviousValue: `Photo order ${numbers(photos.map((p) => p.MediaKey))}`,
+      NewValue: `Photo order ${numbers(mediaKeys)}`,
+      ChangedByMemberKey: actor.MemberKey,
+      ChangedByMemberID: actor.MemberMlsId,
+      ModificationTimestamp: now,
+      ...correction,
+    });
+    await tx.update(property).set({ ModificationTimestamp: now }).where(eq(property.ListingKey, listingKey));
+    return { changed: true };
+  });
+}
+
 // ---- Reading ----
 
 /** How far back a search for recent sales can look, counting the day it is run. The words are a PostgreSQL interval. */

@@ -13,7 +13,7 @@ import { db, pool } from "../src/db";
 import { dataConsumer, dataRequest, member, property, type Member } from "../src/db/schema";
 import { createDataConsumer, listDataConsumers, metadataDocument, revokeDataConsumer } from "../src/lib/data-exchange";
 import { addDocument } from "../src/lib/documents";
-import { addPhoto, createListing, removePhoto, updateListing } from "../src/lib/listings";
+import { addPhoto, createListing, orderPhotos, removePhoto, updateListing } from "../src/lib/listings";
 import { getMarketTime, latestSettings } from "../src/lib/market-time";
 import { createMember, updateMember } from "../src/lib/members";
 import { MAX_REQUESTS_PER_MINUTE, SERVED_RESOURCES, feedView, servedResource } from "../src/lib/rules/data-exchange";
@@ -337,6 +337,13 @@ describe("reading listings with what belongs to them", () => {
       expect(Object.keys(photo)).toEqual(servedResource("Media")!.fields.map((f) => f.name));
       expect(photo.MediaURL).toBe(`http://localhost:3000/api/reso-photo/${photo.MediaKey}`);
     }
+    // Put in another order, they are read in that order, and the photos that moved are reported as changed.
+    const since = new Date().toISOString();
+    await orderPhotos(agent, listing.ListingKey, [second.MediaKey, first.MediaKey]);
+    const reordered = await (await get(`/Property('${listing.ListingKey}')?$expand=Media`, token)).json();
+    expect(reordered.Media.map((m: { MediaKey: string; Order: number }) => [m.MediaKey, m.Order])).toEqual([[second.MediaKey, 1], [first.MediaKey, 2]]);
+    const polled = await (await get(`/Media?$filter=ResourceRecordKey eq '${listing.ListingKey}' and ModificationTimestamp ge ${since}`, token)).json();
+    expect(polled.value).toHaveLength(2);
     const text = JSON.stringify(body);
     for (const secret of [document.MediaKey, `secret-expanded-${run}`, "OsmlsStoragePath", "Permission"]) expect(text.includes(secret), secret).toBe(false);
     // One record by key expands too.

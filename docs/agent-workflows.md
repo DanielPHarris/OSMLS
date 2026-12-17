@@ -9,7 +9,8 @@ What agents do in OSMLS: enter and change listings, search, research the market,
 One workflow, end to end:
 
 1. **An agent creates a listing.** Required fields and formats are validated. Only
-   permitted status changes are allowed. Photos can be uploaded.
+   permitted status changes are allowed. Photos can be added several at once and put in
+   order; the first is the main photo, shown in search results.
 2. **Another agent finds it.** Search by listing number, address, price or any other
    filter, then open the full listing. See [Search](#search).
 3. **MLS staff inspect its history.** Every change records who made it, when, the
