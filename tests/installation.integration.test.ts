@@ -93,6 +93,20 @@ describe("a new installation", () => {
     expect(await rows(`select count(*)::int as n from "Member"`)).toEqual([{ n: 1 }]);
   }, 60_000);
 
+  it("lets its operator restore that administrator, and no one else, from the command", async () => {
+    const restore = (args: string[], env = {}) => run("scripts/restore-administrator.ts", args, env);
+    const [{ MemberEmail: email }] = await rows(`update "Member" set "MemberStatus" = 'Active', "OsmlsCapabilities" = '{staff}' returning "MemberEmail"`);
+    expect((await restore(["--email", email], { BETTER_AUTH_URL: "" })).said).toMatch(/Nothing was changed[\s\S]*BETTER_AUTH_URL is not set/);
+    const asked = await restore([]);
+    expect(asked.code).toBe(1);
+    expect(asked.said).toMatch(/Nothing was changed[\s\S]*--email/);
+    expect(asked.said).toContain(email);
+    const done = await restore(["--email", email]);
+    expect(done.code).toBe(0);
+    expect(done.said).toMatch(/https:\/\/mls\.example\.org\/set-password\/[\w-]{43}/);
+    expect(await rows(`select count(*)::int as n from "verification"`)).toEqual([{ n: 1 }]);
+  }, 60_000);
+
   it("is never given demonstration data, though it has no office yet", async () => {
     expect((await run("scripts/seed.ts")).said).toContain("seed skipped");
     expect(await rows(`select count(*)::int as n from "Office"`)).toEqual([{ n: 0 }]);

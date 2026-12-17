@@ -29,14 +29,15 @@ export function unsafeSecret(env: Readonly<Record<string, string | undefined>> =
 const shortSecret = (env: Readonly<Record<string, string | undefined>>): string | null =>
   (env.BETTER_AUTH_SECRET?.trim().length ?? 0) < SHORTEST_SECRET ? `BETTER_AUTH_SECRET is shorter than ${SHORTEST_SECRET} characters.` : null;
 
+/** What is wrong with the address that links are made with, or null. */
+export function unusableAddress(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
+  const url = env.BETTER_AUTH_URL?.trim() ?? "";
+  return !URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol) ? "BETTER_AUTH_URL is not set to this installation's address, such as https://mls.example.org." : null;
+}
+
 /** What has to be put right before a real installation is given its first administrator. Empty when nothing does. */
 export function settingsToFix(env: Readonly<Record<string, string | undefined>> = process.env): string[] {
-  const url = env.BETTER_AUTH_URL?.trim() ?? "";
-  const secret = unsafeSecret(env) ?? shortSecret(env);
-  return [
-    ...(secret ? [secret] : []),
-    ...(!URL.canParse(url) || !/^https?:$/.test(new URL(url).protocol) ? ["BETTER_AUTH_URL is not set to this installation's address, such as https://mls.example.org."] : []),
-  ];
+  return [unsafeSecret(env) ?? shortSecret(env), unusableAddress(env)].filter((wrong) => wrong !== null);
 }
 
 /**

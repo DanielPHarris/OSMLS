@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
@@ -10,6 +11,7 @@ import { MULTI_VALUE_SEPARATOR } from "@/lib/lookups";
 import { ListingError, addPhoto, orderPhotos, removePhoto, updateListing } from "@/lib/listings";
 import { keysFrom, ordersFrom } from "@/lib/photo-orders";
 import { withOneSettingsVersion } from "@/lib/market-time";
+import { sendForgottenPasswordLink } from "@/lib/members";
 import { getCurrentMember } from "@/lib/session";
 import { signInWithPassword } from "@/lib/sign-in";
 
@@ -34,6 +36,13 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
       values: { email },
     };
   redirect("/search");
+}
+
+/** The answer is the same, and is given before anything is looked up, so it says nothing about whether there is an account. */
+export async function forgotPassword(_prev: FormState, formData: FormData): Promise<FormState> {
+  const email = String(formData.get("email") ?? "").trim();
+  after(() => sendForgottenPasswordLink(email));
+  return { ok: true, values: { email } };
 }
 
 export async function signOut() {

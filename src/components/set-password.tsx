@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
 import type { FormState } from "@/app/actions";
 import { setPasswordAction } from "@/app/admin-actions";
+import { Tick } from "@/components/done";
 import { MIN_PASSWORD_LENGTH } from "@/lib/rules/local";
 
 /** Choosing a password through a link. Once it is done the boxes are gone, so that it cannot look as if it were not. */
@@ -18,10 +19,7 @@ export function SetPassword({ token }: { token: string }) {
   if (state.ok)
     return (
       <div className="space-y-4 text-center" role="status">
-        <svg viewBox="0 0 48 48" className="mx-auto size-14 text-green-700" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <circle cx="24" cy="24" r="21" />
-          <path d="m15 25 6.5 6.5L33.5 18" />
-        </svg>
+        <Tick className="mx-auto size-14" />
         <h1 ref={done} tabIndex={-1} className="text-2xl font-semibold outline-none">
           Your password is set
         </h1>

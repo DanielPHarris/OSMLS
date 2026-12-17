@@ -873,8 +873,8 @@ The maintainer has since added one phase:
 
    | Step | Delivers | Status |
    | --- | --- | --- |
-   | 1 | A clean start: no demonstration data unless it is asked for, and a command that makes the first administrator | Built 2026-12-17, in review |
-   | 2 | Getting back in: "forgot password" by email for members, and a separate command for the operator to restore an administrator without email | Not started |
+   | 1 | A clean start: no demonstration data unless it is asked for, and a command that makes the first administrator | Built 2026-12-17 and reviewed |
+   | 2 | Getting back in: "forgot password" by email for members, and a separate command for the operator to restore an administrator without email | Built 2026-12-17, in review |
    | 3 | The installation guide, followed from the beginning on an empty system, and a tested upgrade | Not started |
 
    Rules across the phase:

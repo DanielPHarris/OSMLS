@@ -2,14 +2,15 @@
 
 import { useActionState } from "react";
 import type { MemberFormState } from "@/app/admin-actions";
+import { PasswordLinkToPassOn } from "@/components/done";
 
 /** Sends a member a new password link. If it could not be emailed, it is shown here once. */
-export function PasswordLinkButton({ action }: { action: () => Promise<MemberFormState> }) {
+export function PasswordLinkButton({ action, emailed }: { action: () => Promise<MemberFormState>; emailed: boolean }) {
   const [state, formAction, pending] = useActionState<MemberFormState, FormData>(action, {});
   return (
     <form action={formAction} className="space-y-2">
       <button className="btn-secondary" disabled={pending}>
-        Send a new password link
+        {emailed ? "Send a new password link" : "Make a new password link"}
       </button>
       {state.message && (
         <p role={state.ok ? "status" : "alert"} className={state.ok ? "text-sm text-green-800" : "error"}>
@@ -17,10 +18,7 @@ export function PasswordLinkButton({ action }: { action: () => Promise<MemberFor
         </p>
       )}
       {state.link && (
-        <label className="label block">
-          The link. Copy it now: it is not shown again.
-          <input readOnly value={state.link} className="field w-full font-mono text-xs" data-testid="password-link" onFocus={(e) => e.currentTarget.select()} />
-        </label>
+        <PasswordLinkToPassOn key={state.link} link={state.link} ifLost="If it is lost, make another here." />
       )}
     </form>
   );

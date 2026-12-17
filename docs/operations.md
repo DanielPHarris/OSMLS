@@ -34,11 +34,28 @@ prints a link with which they choose their own password. It works once, for 24 h
   `.dockerignore` names. Settings, data and `*.local.md` notes are left out. Check before
   giving an image to anyone if you keep other private files there.
 - **First things to set,** once signed in, all under **Administration**: the time zone,
-  under **Settings**, before the
-  first listing is entered, since days on market are counted in it. Then offices, then
-  agents.
+  under **Settings**, before the first listing is entered, since days on market are
+  counted in it. Then offices, then agents.
 - **Demonstration data is never added** unless it is asked for, and not to an
   installation that has a member. `docker-compose.demo.yml` is the demonstration.
+
+### Restoring an administrator
+
+For an administrator who cannot sign in, when email is off or does not reach them and no
+other administrator can send them a link:
+
+```bash
+docker compose exec app pnpm admin:restore --email pat@example.org
+```
+
+It prints a link with which they choose a new password. It works once, for 24 hours.
+
+- **Everything that could get into the account before stops working at once:** the old
+  password, any earlier link, and everywhere it was signed in.
+- **Only someone who is an administrator now:** active staff who hold "Manage staff". It
+  makes no one an administrator, and reinstates no one who is suspended. Given anyone
+  else, or no address, it changes nothing and lists the administrators there are.
+- **It is recorded** on that member's page as "Access Restored".
 
 ## Backup and recovery
 

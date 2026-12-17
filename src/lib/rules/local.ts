@@ -39,8 +39,10 @@ export const SHARE_RECORD_RETENTION_DAYS = 30;
 // the mail server refused, or this many whose outcome is not known.
 export const MAX_ALERT_FAILURES = 5;
 export const MAX_UNCERTAIN_ALERT_SENDS = 3;
-// How long a "set your password" link sent by MLS staff works.
+// How long a "set your password" link works.
 export const PASSWORD_LINK_HOURS = 24;
+// How many links a member can have emailed to them within an hour by asking on the sign-in page.
+export const FORGOTTEN_LINKS_PER_HOUR = 3;
 export const MIN_PASSWORD_LENGTH = 12;
 
 // Compliance flags.

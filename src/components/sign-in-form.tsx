@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { signIn, type FormState } from "@/app/actions";
 
@@ -23,6 +24,11 @@ export function SignInForm() {
       <button className="btn w-full" disabled={pending}>
         {pending ? "Signing in…" : "Sign in"}
       </button>
+      <p className="text-center text-sm">
+        <Link href="/forgot-password" className="text-brand underline">
+          Forgot password?
+        </Link>
+      </p>
     </form>
   );
 }

@@ -5,6 +5,7 @@ import { PasswordLinkButton } from "@/components/password-link-button";
 import { can, capabilityOver } from "@/lib/access";
 import { fieldLabel, formatDateTime } from "@/lib/format";
 import { CAPABILITIES, CAPABILITY_LABELS } from "@/lib/lookups";
+import { mailEnabled } from "@/lib/mail";
 import { getMemberForAdmin, getMemberHistory, listOffices } from "@/lib/members";
 import { PASSWORD_LINK_HOURS } from "@/lib/rules/local";
 import { requireMember } from "@/lib/session";
@@ -210,7 +211,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
           You never set a member&rsquo;s password. A link lets them choose their own; it works once, for{" "}
           {PASSWORD_LINK_HOURS} hours, and using it signs them out everywhere else.
         </p>
-        <PasswordLinkButton action={sendPasswordLinkAction.bind(null, m.MemberKey)} />
+        <PasswordLinkButton action={sendPasswordLinkAction.bind(null, m.MemberKey)} emailed={mailEnabled()} />
       </section>
       )}
 

@@ -6,6 +6,7 @@ import { SearchControls } from "@/components/search-controls";
 import { SearchMap } from "@/components/search-map";
 import { StatusBadge } from "@/components/status-badge";
 import { TickGuard } from "@/components/tick-guard";
+import { can } from "@/lib/access";
 import { listFieldDefinitions } from "@/lib/field-definitions";
 import { formatDate, formatMoney } from "@/lib/format";
 import { answerAsText, answersOf, displayAnswer, retiredIn } from "@/lib/listing-fields";
@@ -145,7 +146,17 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                     .
                   </>
                 ) : (
-                  <>They appear here as agents publish them. A new MLS begins with its offices, and then its members, both under Administration.</>
+                  <>
+                    They appear here as agents publish them.
+                    {/* Only what this member may open. */}
+                    {can(current, "offices") && can(current, "members")
+                      ? " A new MLS begins with its offices, and then its agents, both under Administration."
+                      : can(current, "offices")
+                        ? " A new MLS begins with its offices, under Administration."
+                        : can(current, "members")
+                          ? " Agents are added under Administration, then Members, once they have an office."
+                          : ""}
+                  </>
                 )}
               </p>
             </>

@@ -6,6 +6,7 @@ import type { FormState } from "@/app/actions";
 import { createDataConsumer, revokeDataConsumer } from "@/lib/data-exchange";
 import { commitImport, previewImport } from "@/lib/imports";
 import { ListingError } from "@/lib/listings";
+import { mailEnabled } from "@/lib/mail";
 import { changeMemberEmail, createMember, moveMember, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink, updateMember } from "@/lib/members";
 import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/lib/offices";
 import { getCurrentMember } from "@/lib/session";
@@ -19,6 +20,9 @@ import { saveMarketTimeSettings } from "@/lib/settings";
 export type MemberFormState = FormState & {
   /** A password link to pass on by hand, when it could not be emailed. Shown once. */
   link?: string;
+  /** What else to say once a member is added, and whose page to point to. */
+  detail?: string;
+  memberKey?: string;
 };
 
 function failure(err: unknown, values?: Record<string, string>): FormState {
@@ -44,9 +48,10 @@ export async function createMemberAction(_previous: MemberFormState, formData: F
   return {
     ok: true,
     link: link ?? undefined,
-    message: emailedTo
-      ? `${made.member.MemberFullName} was added. A link to set a password was emailed to ${emailedTo}.`
-      : `${made.member.MemberFullName} was added. The link to set a password could not be emailed: pass it on yourself.`,
+    memberKey: made.member.MemberKey,
+    message: `${made.member.MemberFullName} was added.`,
+    // With email off, nothing went wrong: the link is simply shown.
+    detail: emailedTo ? `A link to set a password was emailed to ${emailedTo}.` : mailEnabled() ? "The link to set a password could not be emailed." : undefined,
   };
 }
 
@@ -99,7 +104,7 @@ export async function sendPasswordLinkAction(key: string): Promise<MemberFormSta
     link: sent.link ?? undefined,
     message: sent.emailedTo
       ? `A new link was emailed to ${sent.emailedTo}. Any earlier link no longer works.`
-      : "A new link was made but could not be emailed: pass it on yourself. Any earlier link no longer works.",
+      : `${mailEnabled() ? "A new link was made but could not be emailed." : "A new link was made."} Any earlier link no longer works.`,
   };
 }
 

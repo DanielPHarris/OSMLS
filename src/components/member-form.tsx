@@ -1,27 +1,52 @@
 "use client";
 
-import { useActionState } from "react";
+import Link from "next/link";
+import { useActionState, useState } from "react";
 import type { MemberFormState } from "@/app/admin-actions";
+import { Done, PasswordLinkToPassOn } from "@/components/done";
 
 type Option = { value: string; label: string };
 
-/** Adds a member. If the password link could not be emailed, it is shown here once. */
-export function MemberForm({
-  action,
-  offices,
-  roles,
-}: {
+type Props = {
   action: (previous: MemberFormState, formData: FormData) => Promise<MemberFormState>;
   offices: Option[];
   /** The roles this person may add: agents take "Manage members", staff take "Manage staff". */
   roles: readonly ("agent" | "staff")[];
-}) {
+};
+
+/** Adds a member. Once one is added, what happened takes the form's place, until another is to be added. */
+export function MemberForm(props: Props) {
+  const [round, setRound] = useState(0);
+  return <OneMember key={round} {...props} onAgain={() => setRound(round + 1)} />;
+}
+
+function OneMember({ action, offices, roles, onAgain }: Props & { onAgain: () => void }) {
   const [state, formAction, pending] = useActionState<MemberFormState, FormData>(action, {});
   const error = (field: string) => state.errors?.[field] && <span className="error block">{state.errors[field]}</span>;
-  // After a success the form starts empty again; after a refusal it keeps what was typed.
-  const kept = (field: string) => (state.ok ? "" : (state.values?.[field] ?? ""));
+  // After a refusal the form keeps what was typed.
+  const kept = (field: string) => state.values?.[field] ?? "";
+  if (state.ok)
+    return (
+      <Done message={state.message!} again="Add another member" onAgain={onAgain}>
+        {state.detail && <p>{state.detail}</p>}
+        {state.link && (
+          <PasswordLinkToPassOn
+            link={state.link}
+            ifLost={
+              <>
+                If it is lost, make another on{" "}
+                <Link href={`/admin/members/${state.memberKey}`} className="text-brand underline">
+                  their page
+                </Link>
+                .
+              </>
+            }
+          />
+        )}
+      </Done>
+    );
   return (
-    <form action={formAction} className="space-y-3" key={state.ok ? state.message : "form"}>
+    <form action={formAction} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="label">
           First name
@@ -72,15 +97,9 @@ export function MemberForm({
         Add member
       </button>
       {state.message && (
-        <p role={state.ok ? "status" : "alert"} className={state.ok ? "text-sm text-green-800" : "error"}>
+        <p role="alert" className="error">
           {state.message}
         </p>
-      )}
-      {state.link && (
-        <label className="label block">
-          The link. Copy it now: it is not shown again.
-          <input readOnly value={state.link} className="field w-full font-mono text-xs" data-testid="password-link" onFocus={(e) => e.currentTarget.select()} />
-        </label>
       )}
     </form>
   );

@@ -27,7 +27,7 @@ export default async function OfficesPage({ searchParams }: { searchParams: Prom
         <h2 id="add-heading" className="mb-3 text-base font-semibold">
           Add an office
         </h2>
-        <ActionForm action={createOfficeAction} className="space-y-3">
+        <ActionForm action={createOfficeAction} again="Add another office" className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="label">
               Office name
