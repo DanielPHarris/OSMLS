@@ -105,7 +105,17 @@ header and on each member's page.
   branches cannot be deactivated, and an active branch cannot be added under,
   moved under, or reactivated under an inactive main office.
 - **Moving an agent** needs a reason. Their listings keep the office recorded on
-  them and they remain the listing agent. What the old office's membership let
+  them and still name them as the listing agent.
+  - **Within one brokerage** (a main office and its branches) nothing else changes:
+    they go on working on their listings.
+  - **To another brokerage,** they can no longer change the old brokerage's
+    listings, photos or documents, or read what only the listing agent may read.
+    The listing page tells them so. Until a listing is dealt with, only MLS staff
+    can change it, as a correction with a reason. OSMLS has no way yet to pass a
+    listing to another agent.
+  - The same follows if their office is moved to another brokerage.
+
+  What the old office's membership let
   them see of colleagues' listings goes on their next request, including in a
   session already open, and the new office's comes. Saved work, client links, and
   alerts are untouched.

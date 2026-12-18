@@ -22,6 +22,10 @@ Rules behind it:
 
 - A listing agent can change only their own listings, and not once a listing is
   Closed, Canceled, or Expired. After that, only a staff correction can change it.
+- An agent who has left the brokerage that holds a listing can no longer change it,
+  or read what only its listing agent may read, though the listing still names
+  them. Moving between a brokerage's own offices changes nothing. See
+  [administration](administration.md).
 - History is written in the same database transaction as the change it describes.
   The database refuses any attempt to edit or delete a history row.
 - Photos and listings are visible only to signed-in, active members.

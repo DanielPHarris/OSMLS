@@ -15,7 +15,7 @@ import {
 import { DOCUMENT_PERMISSION_LABELS, type DocumentPermission } from "@/lib/lookups";
 import { listFieldDefinitions } from "@/lib/field-definitions";
 import { displayAnswer } from "@/lib/listing-fields";
-import { canEdit, canViewHistory, getHistory, getListing } from "@/lib/listings";
+import { LEFT_BROKERAGE, canEdit, canViewHistory, getHistory, getListing } from "@/lib/listings";
 import { getMarketTimeline } from "@/lib/market-research";
 import { getMarketTime, mlsTimes } from "@/lib/market-time";
 import { collectionsForListing } from "@/lib/saved-work";
@@ -53,6 +53,8 @@ export default async function ListingPage({
   const notice = NOTICES[(await searchParams).notice ?? ""];
   const isStaff = current.OsmlsRole === "staff";
   const editable = canEdit(current, listing) && (isStaff || !isTerminal(listing.StandardStatus as StandardStatus));
+  // Still named as the listing agent, but no longer with the brokerage that holds the listing.
+  const leftBrokerage = !isStaff && listing.ListAgentKey === current.MemberKey && !canEdit(current, listing);
   const history = canViewHistory(current) ? await getHistory(listing.ListingKey) : null;
   const marketTime = (await getMarketTime([listing.ListingKey])).get(listing.ListingKey);
   const timeline = await getMarketTimeline(listing.ListingKey);
@@ -74,6 +76,9 @@ export default async function ListingPage({
     <div className="space-y-6">
       {notice && (
         <Message tone="done">{notice}</Message>
+      )}
+      {leftBrokerage && (
+        <Message tone="attention" role="note" testId="left-brokerage">{LEFT_BROKERAGE}</Message>
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>

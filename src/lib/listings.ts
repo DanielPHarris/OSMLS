@@ -14,7 +14,8 @@ import {
   type Member,
   type Property,
 } from "../db/schema";
-import { canViewDocument, canViewShowing, type Viewer } from "./access";
+import { canViewDocument, canViewShowing, isListingAgent, type InBrokerage, type Viewer } from "./access";
+import { brokerageOfficeKeys } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
 import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
@@ -25,7 +26,7 @@ import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from 
 import { isCalendarDate, isOwnKey } from "./validation";
 import { INITIAL_STATUSES, canTransition, changeTypeForStatus, isTerminal } from "./rules/status";
 
-export type Actor = Pick<Member, "MemberKey" | "MemberMlsId" | "OsmlsRole" | "OfficeKey" | "MemberStatus">;
+export type Actor = Pick<Member, "MemberKey" | "MemberMlsId" | "OsmlsRole" | "OfficeKey" | "MemberStatus"> & InBrokerage;
 
 /** A request that was understood but is not allowed or not valid. Safe to show to the user. */
 export class ListingError extends Error {
@@ -109,16 +110,19 @@ export const mlsDate = async (at: Date): Promise<string> => localDate(at, (await
  */
 export type ChangeTime = { at?: Date };
 
-export function canEdit(actor: Actor, listing: Pick<Property, "ListAgentKey">): boolean {
-  return actor.OsmlsRole === "staff" || listing.ListAgentKey === actor.MemberKey;
+export function canEdit(actor: Actor, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey">): boolean {
+  return actor.OsmlsRole === "staff" || isListingAgent(actor, listing);
 }
+
+export const LEFT_BROKERAGE = "You are no longer with the brokerage that holds this listing. Only MLS staff can change it.";
 
 export const canViewHistory = (actor: Actor) => actor.OsmlsRole === "staff";
 
 /**
  * Checks that the actor may change this listing, and returns the correction
- * details to record. Listing agents change their own open listings. MLS staff
- * may correct any listing but must say why.
+ * details to record. Listing agents change their own open listings, while they
+ * are still with the brokerage that holds them. MLS staff may correct any
+ * listing but must say why.
  */
 export function authorizeChange(actor: Actor, listing: Property, correctionReason?: string | null) {
   if (actor.OsmlsRole === "staff") {
@@ -131,6 +135,7 @@ export function authorizeChange(actor: Actor, listing: Property, correctionReaso
   }
   if (listing.ListAgentKey !== actor.MemberKey)
     throw new ListingError("Only the listing agent or MLS staff can change this listing.");
+  if (!isListingAgent(actor, listing)) throw new ListingError(LEFT_BROKERAGE);
   if (isTerminal(listing.StandardStatus as StandardStatus))
     throw new ListingError(
       `A listing that is ${listing.StandardStatus} can only be changed by MLS staff.`,
@@ -174,7 +179,7 @@ export async function actingNow(tx: Tx, actor: Actor, refusal: () => Error = () 
     .where(eq(member.MemberKey, actor.MemberKey))
     .for("share");
   if (!now || now.MemberStatus !== "Active") throw refusal();
-  return now;
+  return { ...now, OsmlsBrokerageOfficeKeys: await brokerageOfficeKeys(tx, now.OfficeKey, true) };
 }
 
 export async function lockListing(tx: Tx, listingKey: string): Promise<Property> {

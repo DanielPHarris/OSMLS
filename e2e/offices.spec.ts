@@ -127,16 +127,17 @@ test("staff add an office and move a signed-in agent into it; the agent's access
   await officeSection.getByRole("button", { name: "Move agent" }).click();
   await expect(officeSection.getByTestId("member-office-name")).toHaveText(NEW_OFFICE);
 
-  // ---- 3. The agent's own listing: still editable, still under the old office ----
+  // ---- 3. The agent's own listing: still theirs by name and still under the old office, but no longer theirs to change ----
   await agent.goto(`/listings/${ownListing}`);
   await expect(agent).toHaveURL(new RegExp(ownListing));
   await expect(agent.getByText(OLD_OFFICE)).toBeVisible();
-  await agent.getByRole("link", { name: "Edit listing" }).click();
-  await agent.getByLabel("Bedrooms").fill("4");
-  await agent.getByRole("button", { name: "Save changes" }).click();
-  await expect(agent.getByRole("status")).toContainText("Changes saved.");
-  const { rows: [own] } = await db.query(`select "ListOfficeKey", "ListAgentKey", "BedroomsTotal" from "Property" where "ListingKey" = $1`, [ownListing]);
-  expect(own).toEqual({ ListOfficeKey: oldOffice.OfficeKey, ListAgentKey: mover, BedroomsTotal: 4 });
+  await expect(agent.getByTestId("left-brokerage")).toHaveText("You are no longer with the brokerage that holds this listing. Only MLS staff can change it.");
+  await expect(agent.getByRole("link", { name: "Edit listing" })).toHaveCount(0);
+  // Asked for directly, the edit page sends them back.
+  await agent.goto(`/listings/${ownListing}/edit`);
+  await expect(agent).toHaveURL(new RegExp(`/listings/${ownListing}$`));
+  const { rows: [own] } = await db.query(`select "ListOfficeKey", "ListAgentKey" from "Property" where "ListingKey" = $1`, [ownListing]);
+  expect(own).toEqual({ ListOfficeKey: oldOffice.OfficeKey, ListAgentKey: mover });
 
   // ---- 4. Colleagues' listings: the old office's document is gone, the new office's has come ----
   const old = await sent(theirs, oldListing);
