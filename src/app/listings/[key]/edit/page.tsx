@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ListingForm } from "@/components/listing-form";
-import { deletePhoto, savePhotoOrder, uploadPhoto } from "@/app/actions";
+import { correctOriginalPrice, deletePhoto, savePhotoOrder, uploadPhoto } from "@/app/actions";
+import { ActionForm } from "@/components/action-form";
+import { FieldError } from "@/components/messages";
 import { DocumentManager } from "@/components/document-manager";
 import { PhotoManager } from "@/components/photo-manager";
 import { listFieldDefinitions } from "@/lib/field-definitions";
@@ -62,6 +64,30 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
         mapConfig={getMapConfig()}
         showingChoices={{ requirements: SHOWING_REQUIREMENTS, contactTypes: SHOWING_CONTACT_TYPES, lockBoxTypes: LOCK_BOX_TYPES }}
       />
+      {isStaff && (
+        <section className="card space-y-3" aria-labelledby="original-price-heading" data-testid="original-price">
+          <h2 id="original-price-heading" className="text-base font-semibold">
+            Original list price
+          </h2>
+          <p className="text-sm text-muted">
+            The price this listing was first entered at. Correct it here only if it was entered wrongly. This is not a
+            price change: the list price stays as it is, and nobody is told the price moved.
+          </p>
+          <ActionForm action={correctOriginalPrice.bind(null, listing.ListingKey)} className="space-y-3">
+            <label className="label block">
+              Original list price
+              <input name="OriginalListPrice" inputMode="decimal" required defaultValue={String(listing.OriginalListPrice)} className="field" />
+              <FieldError name="OriginalListPrice" />
+            </label>
+            <label className="label block">
+              Reason for the correction
+              <textarea name="correctionReason" required maxLength={500} rows={2} className="field w-full" />
+              <FieldError name="correctionReason" />
+            </label>
+            <button className="btn-secondary">Correct original price</button>
+          </ActionForm>
+        </section>
+      )}
       <DocumentManager
         listingKey={listing.ListingKey}
         documents={documents.map((d) => ({

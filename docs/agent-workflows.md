@@ -22,6 +22,11 @@ Rules behind it:
 
 - A listing agent can change only their own listings, and not once a listing is
   Closed, Canceled, or Expired. After that, only a staff correction can change it.
+- The original list price is the price a listing was first entered at, and is set
+  once. If it was entered wrongly, MLS staff correct it from the listing's
+  correction page, with a reason. That is recorded as a correction, not as a price
+  change: the list price and the time it last changed stay as they were, and
+  saved-search activity and alerts do not report a price movement.
 - An agent who has left the brokerage that holds a listing can no longer change it,
   or read what only its listing agent may read, though the listing still names
   them. Moving between a brokerage's own offices changes nothing. See

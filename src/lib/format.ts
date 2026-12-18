@@ -29,7 +29,7 @@ const FILE_TYPE_NAMES: Record<string, string> = {
 };
 export const formatFileType = (mime: string) => FILE_TYPE_NAMES[mime] ?? mime;
 
-const MONEY_FIELDS = new Set(["ListPrice", "ClosePrice"]);
+const MONEY_FIELDS = new Set(["ListPrice", "ClosePrice", "OriginalListPrice"]);
 /** Show a stored history value the way a person would write it. */
 export function formatHistoryValue(field: string, value: string | null): string {
   if (value == null || value === "") return "—";

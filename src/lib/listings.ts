@@ -19,6 +19,7 @@ import { brokerageOfficeKeys } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
 import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
+import { z } from "zod";
 import { parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
 import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStatus } from "./lookups";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
@@ -409,6 +410,54 @@ export async function updateListing(
       })),
     );
     return { listing: updated, changedFields: changed.map((c) => c.field) };
+  });
+}
+
+const originalPrice = z.coerce
+  .number({ error: "Original list price must be a number." })
+  .positive("Original list price must be greater than zero.")
+  .max(99_999_999_999, "Original list price is too large.");
+
+/**
+ * Corrects the price a listing was first entered at, where that was entered
+ * wrongly. MLS staff only, with a reason, in any status.
+ *
+ * It is a correction of a fact, not a change of price: the list price and the
+ * time the price last changed are left alone, and the history row is not a
+ * price change, so nobody is told the price moved (activity.ts reads only
+ * ListPrice and status rows).
+ */
+export async function correctOriginalListPrice(actor: Actor, listingKey: string, value: unknown, correctionReason: unknown): Promise<Property> {
+  if (!isKey(listingKey)) throw new ListingError("Listing not found.");
+  const parsed = originalPrice.safeParse(typeof value === "string" ? value.replace(/[$,\s]/g, "") : value);
+  const reason = typeof correctionReason === "string" ? correctionReason.trim() : "";
+  const errors: FieldErrors = {
+    ...(parsed.success ? {} : { OriginalListPrice: parsed.error.issues[0].message }),
+    ...(reason ? {} : { correctionReason: "Explain why this correction is being made." }),
+  };
+  return db.transaction(async (tx) => {
+    actor = await actingNow(tx, actor);
+    if (actor.OsmlsRole !== "staff") throw new ListingError("Only MLS staff can correct the original list price.");
+    if (!parsed.success || !reason) throw new ListingError("Some fields need attention.", errors);
+    const current = await lockListing(tx, listingKey);
+    if (current.OriginalListPrice === parsed.data) return current;
+    const now = new Date();
+    const [updated] = await tx.update(property).set({ OriginalListPrice: parsed.data, ModificationTimestamp: now }).where(eq(property.ListingKey, listingKey)).returning();
+    await tx.insert(historyTransactional).values({
+      ResourceRecordKey: updated.ListingKey,
+      ResourceRecordID: updated.ListingId,
+      ClassName: updated.PropertyType,
+      FieldName: "OriginalListPrice",
+      PreviousValue: asText(current.OriginalListPrice),
+      NewValue: asText(updated.OriginalListPrice),
+      ChangeType: "Original Price Correction",
+      ChangedByMemberKey: actor.MemberKey,
+      ChangedByMemberID: actor.MemberMlsId,
+      ModificationTimestamp: now,
+      OsmlsStaffCorrection: true,
+      OsmlsCorrectionReason: reason,
+    });
+    return updated;
   });
 }
 

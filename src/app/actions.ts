@@ -8,7 +8,7 @@ import { auth } from "@/lib/auth";
 import { addDocument, removeDocument, replaceDocument, updateDocument } from "@/lib/documents";
 import type { FieldErrors } from "@/lib/listing-input";
 import { MULTI_VALUE_SEPARATOR } from "@/lib/lookups";
-import { ListingError, addPhoto, orderPhotos, removePhoto, updateListing } from "@/lib/listings";
+import { ListingError, addPhoto, correctOriginalListPrice, orderPhotos, removePhoto, updateListing } from "@/lib/listings";
 import { keysFrom, ordersFrom } from "@/lib/photo-orders";
 import { withOneSettingsVersion } from "@/lib/market-time";
 import { sendForgottenPasswordLink } from "@/lib/members";
@@ -130,6 +130,19 @@ export async function deletePhoto(mediaKey: string, _prev: FormState, formData: 
   }
   revalidatePath("/", "layout");
   return { ok: true, message: "Photo removed." };
+}
+
+/** A staff correction of the price a listing was first entered at. */
+export async function correctOriginalPrice(listingKey: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const actor = await getCurrentMember();
+  if (!actor) redirect("/sign-in");
+  try {
+    await correctOriginalListPrice(actor, listingKey, formData.get("OriginalListPrice"), formData.get("correctionReason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Original list price corrected." };
 }
 
 // ---- Documents ----

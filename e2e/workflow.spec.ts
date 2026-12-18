@@ -133,6 +133,23 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await expect(correction).toContainText("Morgan Ellis");
   await expect(correction).toContainText("Bedroom count verified against county record.");
   await expect(correction).toContainText("Bedrooms Total");
+
+  // Staff correct the price the listing was first entered at. It is not a price change.
+  await page.getByRole("link", { name: "Correct listing" }).click();
+  const original = page.getByTestId("original-price");
+  await original.getByLabel("Original list price").fill("530,000");
+  await original.getByRole("button", { name: "Correct original price" }).click();
+  await expect(original.getByLabel("Reason for the correction")).toBeFocused();
+  await original.getByLabel("Reason for the correction").fill("First entered as 525,000 in error.");
+  await original.getByRole("button", { name: "Correct original price" }).click();
+  await expect(original.getByRole("status")).toContainText("Original list price corrected.");
+  await page.goto(listingUrl);
+  await expect(page.getByText("$530,000").first()).toBeVisible();
+  const fixed = row("Original List Price");
+  await expect(fixed).toContainText("$525,000");
+  await expect(fixed).toContainText("$530,000");
+  await expect(fixed).toContainText("First entered as 525,000 in error.");
+  await expect(row("Price Change")).toHaveCount(1);
   await signOut(page);
 
   // Signed out, the listing and its photo are not reachable.
