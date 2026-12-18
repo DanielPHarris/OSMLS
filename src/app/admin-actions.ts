@@ -245,7 +245,7 @@ export async function updateOfficeAction(key: string, _previous: FormState, form
 export async function setMainOfficeAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {
   const current = await getCurrentMember();
   try {
-    await setMainOffice(current, key, formData.get("mainOfficeKey"));
+    await setMainOffice(current, key, formData.get("mainOfficeKey"), formData.get("reason"), formData.get("confirmed") === "yes");
   } catch (err) {
     return failure(err);
   }

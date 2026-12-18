@@ -79,7 +79,7 @@ describe("who may administer offices", () => {
     for (const viewer of [agent, suspendedStaff, { ...agent, MemberStatus: "Inactive" }, null]) {
       await expect(createOffice(viewer, officeInput())).rejects.toThrow("Not found.");
       await expect(updateOffice(viewer, target.OfficeKey, officeInput())).rejects.toThrow("Not found.");
-      await expect(setMainOffice(viewer, target.OfficeKey, other.OfficeKey)).rejects.toThrow("Not found.");
+      await expect(setMainOffice(viewer, target.OfficeKey, other.OfficeKey, "probe")).rejects.toThrow("Not found.");
       await expect(setOfficeStatus(viewer, other.OfficeKey, "Inactive", "because")).rejects.toThrow("Not found.");
       await expect(moveMember(viewer, mover.MemberKey, other.OfficeKey, "because")).rejects.toThrow("Not found.");
       expect(await listOfficesForAdmin(viewer)).toBeNull();
@@ -132,16 +132,16 @@ describe("brokerages", () => {
     const branch = await addOffice({ mainOfficeKey: main.OfficeKey });
     const loose = await addOffice();
     expect(branch.MainOfficeKey).toBe(main.OfficeKey);
-    await setMainOffice(staff, loose.OfficeKey, main.OfficeKey);
+    await setMainOffice(staff, loose.OfficeKey, main.OfficeKey, "probe");
     expect((await freshOffice(loose)).MainOfficeKey).toBe(main.OfficeKey);
     const page = (await getOfficeForAdmin(staff, main.OfficeKey))!;
     expect(page.branches.map((b) => b.OfficeKey).sort()).toEqual([branch.OfficeKey, loose.OfficeKey].sort());
     // Made a main office again.
-    await setMainOffice(staff, loose.OfficeKey, "");
+    await setMainOffice(staff, loose.OfficeKey, "", "probe");
     expect((await freshOffice(loose)).MainOfficeKey).toBeNull();
     expect((await recordOf(loose)).slice(1)).toEqual([
-      `Brokerage Change MainOfficeKey:  → ${main.OfficeKey}`,
-      `Brokerage Change MainOfficeKey: ${main.OfficeKey} → `,
+      `Brokerage Change MainOfficeKey:  → ${main.OfficeKey} (probe)`,
+      `Brokerage Change MainOfficeKey: ${main.OfficeKey} →  (probe)`,
     ]);
     expect(await recordOf(branch)).toEqual(["New Office OfficeStatus:  → Active", `New Office MainOfficeKey:  → ${main.OfficeKey}`]);
   });
@@ -151,16 +151,16 @@ describe("brokerages", () => {
     const branch = await addOffice({ mainOfficeKey: main.OfficeKey });
     const third = await addOffice();
     // Under a branch.
-    await expect(setMainOffice(staff, third.OfficeKey, branch.OfficeKey)).rejects.toThrow("is itself a branch, so it cannot be a main office.");
+    await expect(setMainOffice(staff, third.OfficeKey, branch.OfficeKey, "probe")).rejects.toThrow("is itself a branch, so it cannot be a main office.");
     await expect(createOffice(staff, officeInput({ mainOfficeKey: branch.OfficeKey }))).rejects.toThrow("is itself a branch");
     // An office with branches becoming a branch.
-    await expect(setMainOffice(staff, main.OfficeKey, third.OfficeKey)).rejects.toThrow("has branches of its own");
+    await expect(setMainOffice(staff, main.OfficeKey, third.OfficeKey, "probe")).rejects.toThrow("has branches of its own");
     // Itself.
-    await expect(setMainOffice(staff, third.OfficeKey, third.OfficeKey)).rejects.toThrow("An office cannot be its own main office.");
+    await expect(setMainOffice(staff, third.OfficeKey, third.OfficeKey, "probe")).rejects.toThrow("An office cannot be its own main office.");
     // A cycle: the main office under its own branch.
-    await expect(setMainOffice(staff, main.OfficeKey, branch.OfficeKey)).rejects.toThrow("is itself a branch");
+    await expect(setMainOffice(staff, main.OfficeKey, branch.OfficeKey, "probe")).rejects.toThrow("is itself a branch");
     // Something that is not an office.
-    await expect(setMainOffice(staff, third.OfficeKey, NO_SUCH_KEY)).rejects.toThrow("Choose a main office from the list.");
+    await expect(setMainOffice(staff, third.OfficeKey, NO_SUCH_KEY, "probe")).rejects.toThrow("Choose a main office from the list.");
     expect((await freshOffice(main)).MainOfficeKey).toBeNull();
     expect((await freshOffice(third)).MainOfficeKey).toBeNull();
     // The database itself refuses an office as its own main office, and an unknown status.
@@ -177,15 +177,15 @@ describe("brokerages", () => {
     // Adding one.
     await expect(createOffice(staff, officeInput({ mainOfficeKey: main.OfficeKey }))).rejects.toThrow("is inactive, so an active office cannot be put under it.");
     // Moving one under it.
-    await expect(setMainOffice(staff, loose.OfficeKey, main.OfficeKey)).rejects.toThrow("is inactive, so an active office cannot be put under it.");
+    await expect(setMainOffice(staff, loose.OfficeKey, main.OfficeKey, "probe")).rejects.toThrow("is inactive, so an active office cannot be put under it.");
     // Reactivating one that is already under it.
     await expect(setOfficeStatus(staff, branch.OfficeKey, "Active", "reopening")).rejects.toThrow("Its main office");
     expect((await freshOffice(branch)).OfficeStatus).toBe("Inactive");
     // An inactive office may be put under an inactive main office: nothing active depends on it.
     await setOfficeStatus(staff, loose.OfficeKey, "Inactive", "closing");
-    await setMainOffice(staff, loose.OfficeKey, main.OfficeKey);
+    await setMainOffice(staff, loose.OfficeKey, main.OfficeKey, "probe");
     // Reactivating the main office first, or leaving the brokerage, opens the way.
-    await setMainOffice(staff, loose.OfficeKey, "");
+    await setMainOffice(staff, loose.OfficeKey, "", "probe");
     await setOfficeStatus(staff, loose.OfficeKey, "Active", "reopening alone");
     await setOfficeStatus(staff, main.OfficeKey, "Active", "reopening");
     await setOfficeStatus(staff, branch.OfficeKey, "Active", "reopening");
@@ -228,7 +228,7 @@ describe("deactivating an office", () => {
     await expect(setOfficeStatus(staff, main.OfficeKey, "Inactive", "closing")).rejects.toThrow("This main office has 2 active branches");
     await setOfficeStatus(staff, first.OfficeKey, "Inactive", "closing");
     await expect(setOfficeStatus(staff, main.OfficeKey, "Inactive", "closing")).rejects.toThrow(`This main office has 1 active branch (${second.OfficeName})`);
-    await setMainOffice(staff, second.OfficeKey, "");
+    await setMainOffice(staff, second.OfficeKey, "", "probe");
     await setOfficeStatus(staff, main.OfficeKey, "Inactive", "closing");
     expect((await freshOffice(main)).OfficeStatus).toBe("Inactive");
     expect((await freshOffice(second)).OfficeStatus).toBe("Active");
@@ -342,7 +342,7 @@ describe("an active agent needs an active office", () => {
       const main = await addOffice();
       const loose = await addOffice();
       const results = await Promise.allSettled([
-        setMainOffice(staff, loose.OfficeKey, main.OfficeKey),
+        setMainOffice(staff, loose.OfficeKey, main.OfficeKey, "probe"),
         setOfficeStatus(staff, main.OfficeKey, "Inactive", "closing"),
       ]);
       expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);

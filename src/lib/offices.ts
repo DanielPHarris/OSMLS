@@ -1,10 +1,11 @@
-import { and, asc, desc, eq, ilike, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "../db";
-import { historyTransactional, member, office, type Member, type Office } from "../db/schema";
+import { historyTransactional, member, office, property, type Member, type Office } from "../db/schema";
 import { can } from "./access";
 import { ListingError } from "./listings";
-import { OFFICE_STATUSES } from "./lookups";
+import { OFFICE_STATUSES, STANDARD_STATUSES } from "./lookups";
+import { isTerminal } from "./rules/status";
 import { actingStaff, checkedReason, recordChanges, takeAuthorityTurn, type Change } from "./members";
 
 /*
@@ -132,14 +133,35 @@ export async function updateOffice(actor: Member | null, key: unknown, input: un
   }
 }
 
+const OPEN_STATUSES = STANDARD_STATUSES.filter((s) => !isTerminal(s));
+
+/** How many listings an office holds that have not ended: neither Closed, Canceled nor Expired. */
+export async function openListingCount(reader: Pick<typeof db, "select">, officeKey: string): Promise<number> {
+  const [row] = await reader
+    .select({ n: sql<number>`count(*)::int` })
+    .from(property)
+    .where(and(eq(property.ListOfficeKey, officeKey), inArray(property.StandardStatus, OPEN_STATUSES)));
+  return row.n;
+}
+
+/** What staff are told, and must confirm, before an office with open listings changes brokerage. */
+export const brokerageChangeWarning = (officeName: string, open: number) =>
+  `${officeName} holds ${open} open ${open === 1 ? "listing" : "listings"}. Changing its brokerage also changes which brokerage OSMLS treats as holding ${open === 1 ? "it" : "them"}. ` +
+  `That can change who may change ${open === 1 ? "that listing" : "those listings"} and who may read ${open === 1 ? "its" : "their"} private details. No listing is transferred by this, and nothing records one.`;
+
 /**
- * Puts an office under a main office, or makes it a main office again (""). An
- * office that has branches of its own cannot become a branch, so a brokerage
- * stays one level deep and no chain or cycle can form.
+ * Puts an office under a main office, or makes it a main office again (""),
+ * with a reason. An office that has branches of its own cannot become a branch,
+ * so a brokerage stays one level deep and no chain or cycle can form.
+ *
+ * A listing is held by the brokerage its office belongs to (access.ts), so this
+ * changes who holds the office's listings. Where it has open listings the
+ * change is refused until `confirmed`, and says how many there are.
  */
-export async function setMainOffice(actor: Member | null, key: unknown, mainOfficeKey: unknown): Promise<void> {
+export async function setMainOffice(actor: Member | null, key: unknown, mainOfficeKey: unknown, reason: unknown, confirmed = false): Promise<void> {
   if (!can(actor, "offices") || !isKey(key)) throw notFound();
   const mainKey = typeof mainOfficeKey === "string" ? mainOfficeKey.trim() : "";
+  const why = checkedReason(reason);
   await db.transaction(async (tx) => {
     await takeAuthorityTurn(tx);
     const by = await actingStaff(tx, actor, "offices");
@@ -154,8 +176,14 @@ export async function setMainOffice(actor: Member | null, key: unknown, mainOffi
         refuse(`${target.OfficeName} has branches of its own (${branches.map((b) => b.name).join(", ")}), so it cannot become a branch.`, "mainOfficeKey");
       }
     }
+    const open = await openListingCount(tx, target.OfficeKey);
+    if (open > 0 && !confirmed) {
+      refuse(`${brokerageChangeWarning(target.OfficeName, open)} Tick the box to confirm that you are authorized to make this change.`, "confirmed");
+    }
     await tx.update(office).set({ MainOfficeKey: next, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
-    await record(tx, by, target, [{ field: "MainOfficeKey", previous: target.MainOfficeKey, next, type: "Brokerage Change" }]);
+    await record(tx, by, target, [
+      { field: "MainOfficeKey", previous: target.MainOfficeKey, next, type: "Brokerage Change", reason: open > 0 ? `${why} (${open} open ${open === 1 ? "listing" : "listings"} at the time)` : why },
+    ]);
   });
 }
 
@@ -253,5 +281,5 @@ export async function getOfficeForAdmin(actor: Member | null, key: unknown) {
     .innerJoin(member, eq(member.MemberKey, historyTransactional.ChangedByMemberKey))
     .where(and(eq(historyTransactional.ResourceName, "Office"), eq(historyTransactional.ResourceRecordKey, key)))
     .orderBy(desc(historyTransactional.OsmlsSequence));
-  return { office: row, main: main ?? null, branches, members, history };
+  return { office: row, main: main ?? null, branches, members, history, openListings: await openListingCount(db, key) };
 }

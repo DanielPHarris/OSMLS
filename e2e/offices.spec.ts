@@ -239,3 +239,29 @@ test("office pages are for MLS staff only; an office with an active agent cannot
   await expect(record).toContainText("Closing for the test");
   await expect(record.getByRole("row").nth(1)).toContainText("Morgan Ellis");
 });
+
+test("changing the brokerage of an office with open listings says how many, and needs confirming and a reason", async ({ page }) => {
+  const { rows: [held] } = await db.query(`insert into "Office" ("OfficeMlsId", "OfficeName") values ($1, $2) returning "OfficeKey"`, [`HB${run}`, `Holding Office ${run}`]);
+  const { rows: [other] } = await db.query(`insert into "Office" ("OfficeMlsId", "OfficeName") values ($1, $2) returning "OfficeKey"`, [`OB${run}`, `Other Brokerage ${run}`]);
+  const agent = await insertAgent(`holder-${run}@osmls.example`, `HA${run}`, held.OfficeKey);
+  await insertListing("7", agent, held.OfficeKey);
+  await insertListing("8", agent, held.OfficeKey);
+
+  await signIn(page, STAFF);
+  await page.goto(`/admin/offices/${held.OfficeKey}`);
+  const brokerage = page.getByTestId("office-brokerage");
+  await expect(brokerage.getByTestId("brokerage-warning")).toContainText(`Holding Office ${run} holds 2 open listings.`);
+  await brokerage.getByLabel("Branch of").selectOption({ label: `Other Brokerage ${run}` });
+  await brokerage.getByLabel("Reason").fill("Entered under the wrong brokerage");
+  await brokerage.getByRole("button", { name: "Save brokerage" }).click();
+  // Refused without the confirmation, and what was typed is kept.
+  await expect(brokerage.getByRole("alert").first()).toContainText("Tick the box to confirm that you are authorized to make this change.");
+  await expect(brokerage.getByLabel("Reason")).toHaveValue("Entered under the wrong brokerage");
+  expect((await db.query(`select "MainOfficeKey" from "Office" where "OfficeKey" = $1`, [held.OfficeKey])).rows[0].MainOfficeKey).toBeNull();
+
+  await brokerage.getByLabel("I am authorized to change this office’s brokerage.").check();
+  await brokerage.getByRole("button", { name: "Save brokerage" }).click();
+  await expect(brokerage.getByRole("status")).toContainText("Brokerage saved.");
+  expect((await db.query(`select "MainOfficeKey" from "Office" where "OfficeKey" = $1`, [held.OfficeKey])).rows[0].MainOfficeKey).toBe(other.OfficeKey);
+  await expect(page.getByTestId("office-history")).toContainText("Entered under the wrong brokerage (2 open listings at the time)");
+});

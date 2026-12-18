@@ -116,7 +116,7 @@ const probes: Probe[] = [
   { name: "open an office", needs: "offices", attempt: (as) => found(getOfficeForAdmin(as, offices[0].OfficeKey)) },
   { name: "add an office", needs: "offices", attempt: (as) => createOffice(as, { name: `Probe ${run}-${++serial}`, officeId: `PR${run}-${serial}`, phone: "", mainOfficeKey: "" }) },
   { name: "edit an office", needs: "offices", attempt: async (as) => { const o = await anOffice(); await updateOffice(as, o.OfficeKey, { name: `${o.OfficeName} edited`, officeId: o.OfficeMlsId, phone: "" }); } },
-  { name: "put an office under a main office", needs: "offices", attempt: async (as) => setMainOffice(as, (await anOffice()).OfficeKey, (await anOffice()).OfficeKey) },
+  { name: "put an office under a main office", needs: "offices", attempt: async (as) => setMainOffice(as, (await anOffice()).OfficeKey, (await anOffice()).OfficeKey, "probe") },
   { name: "deactivate an office", needs: "offices", attempt: async (as) => setOfficeStatus(as, (await anOffice()).OfficeKey, "Inactive", "probe") },
   { name: "open the flag queue", needs: "compliance", attempt: (as) => found(listFlags(as)) },
   { name: "read a listing's relisting link", needs: "compliance", attempt: (as) => found(getRelistingLink(as, listingKey)) },

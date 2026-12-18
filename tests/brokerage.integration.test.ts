@@ -11,7 +11,7 @@ import { brokerageOfficeKeys } from "../src/lib/brokerage";
 import { addDocument, getDocumentForViewer } from "../src/lib/documents";
 import { LEFT_BROKERAGE, addPhoto, canEdit, createListing, getListing, updateListing } from "../src/lib/listings";
 import { createMember, moveMember } from "../src/lib/members";
-import { createOffice } from "../src/lib/offices";
+import { createOffice, getOfficeForAdmin, setMainOffice } from "../src/lib/offices";
 
 const run = Date.now();
 let staff: Member;
@@ -137,9 +137,42 @@ describe("an agent who moves within one brokerage", () => {
     await db.update(property).set({ ListAgentKey: agent.MemberKey }).where(eq(property.ListingKey, held.ListingKey));
     await updateListing(agent, held.ListingKey, fields({ ListPrice: "401000" }));
 
-    const { setMainOffice } = await import("../src/lib/offices");
-    await setMainOffice(staff, branch.OfficeKey, elsewhere.OfficeKey);
+    await setMainOffice(staff, branch.OfficeKey, elsewhere.OfficeKey, "probe");
 
     await expect(updateListing(agent, held.ListingKey, fields({ ListPrice: "2" }))).rejects.toThrow(LEFT_BROKERAGE);
+  });
+});
+
+describe("changing an office's brokerage", () => {
+  it("needs a reason, and where the office has open listings, says how many and needs confirming", async () => {
+    const [office, elsewhere] = [await addOffice(), await addOffice()];
+    const agent = await addAgent(office);
+    const [open] = [await listing(agent), await listing(agent)];
+    // A listing that has ended does not count.
+    await db.update(property).set({ StandardStatus: "Canceled" }).where(eq(property.ListingKey, open.ListingKey));
+    expect((await getOfficeForAdmin(staff, office.OfficeKey))!.openListings).toBe(1);
+
+    await expect(setMainOffice(staff, office.OfficeKey, elsewhere.OfficeKey, " ")).rejects.toThrow("Give a reason.");
+    await expect(setMainOffice(staff, office.OfficeKey, elsewhere.OfficeKey, "Entered under the wrong brokerage")).rejects.toThrow(
+      /holds 1 open listing\. Changing its brokerage also changes which brokerage OSMLS treats as holding it\..*Tick the box to confirm/,
+    );
+    expect((await getOfficeForAdmin(staff, office.OfficeKey))!.office.MainOfficeKey).toBeNull();
+
+    await setMainOffice(staff, office.OfficeKey, elsewhere.OfficeKey, "Entered under the wrong brokerage", true);
+    const after = (await getOfficeForAdmin(staff, office.OfficeKey))!;
+    expect(after.office.MainOfficeKey).toBe(elsewhere.OfficeKey);
+    expect(after.history[0].entry).toMatchObject({
+      ChangeType: "Brokerage Change",
+      NewValue: elsewhere.OfficeKey,
+      OsmlsCorrectionReason: "Entered under the wrong brokerage (1 open listing at the time)",
+    });
+    // The agent stays in the office, so the listing is still theirs to change.
+    await updateListing(agent, (await db.select().from(property).where(eq(property.ListOfficeKey, office.OfficeKey))).find((l) => l.StandardStatus === "Active")!.ListingKey, fields({ ListPrice: "402000" }));
+  });
+
+  it("needs no confirmation where the office has no open listings", async () => {
+    const [office, elsewhere] = [await addOffice(), await addOffice()];
+    await setMainOffice(staff, office.OfficeKey, elsewhere.OfficeKey, "Regrouped");
+    expect((await getOfficeForAdmin(staff, office.OfficeKey))!.history[0].entry.OsmlsCorrectionReason).toBe("Regrouped");
   });
 });

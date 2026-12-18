@@ -119,8 +119,15 @@ header and on each member's page.
   them see of colleagues' listings goes on their next request, including in a
   session already open, and the new office's comes. Saved work, client links, and
   alerts are untouched.
-- **Reasons and the record.** Deactivating, reactivating, and moving each need a
-  reason. Every change to an office is recorded with who, what, and when, and is
+- **Changing an office's brokerage** needs a reason. A listing is held by the
+  brokerage its office belongs to, so putting an office under another main office
+  changes which brokerage holds its listings, and with that who may change them and
+  read their private details. Where the office has open listings, the screen says
+  how many, and the change is refused until staff confirm they are authorized to
+  make it. The number is kept with the reason. No listing is transferred by this;
+  it is meant for correcting how offices are grouped.
+- **Reasons and the record.** Deactivating, reactivating, moving, and changing a
+  brokerage each need a reason. Every change to an office is recorded with who, what, and when, and is
   shown on the office's page; a move is recorded on the member.
 - **One at a time.** Every change to an office's status or brokerage, and every
   move and reinstatement, takes the same MLS-wide turn as status and role changes,
