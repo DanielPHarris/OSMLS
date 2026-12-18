@@ -416,7 +416,9 @@ export async function updateListing(
 const originalPrice = z.coerce
   .number({ error: "Original list price must be a number." })
   .positive("Original list price must be greater than zero.")
-  .max(99_999_999_999, "Original list price is too large.");
+  .max(99_999_999_999, "Original list price is too large.")
+  // Stored to the cent. A finer amount would be rounded on the way in: to zero, or to what is already there.
+  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Original list price can have at most two decimal places.");
 
 /**
  * Corrects the price a listing was first entered at, where that was entered

@@ -243,6 +243,11 @@ describe("correcting the original list price (rehearsal scenario X4)", () => {
     await expect(correctOriginalListPrice(staff, created.ListingKey, "500000", " ")).rejects.toMatchObject({ fieldErrors: { correctionReason: "Explain why this correction is being made." } });
     await expect(correctOriginalListPrice(staff, created.ListingKey, "0", "Typing mistake")).rejects.toMatchObject({ fieldErrors: { OriginalListPrice: "Original list price must be greater than zero." } });
     await expect(correctOriginalListPrice(staff, created.ListingKey, "abc", "Typing mistake")).rejects.toMatchObject({ fieldErrors: { OriginalListPrice: "Original list price must be a number." } });
+    // Finer than a cent would be rounded when stored: to nothing, or to what is already there.
+    for (const finer of ["0.001", "500000.001", "50000.005"])
+      await expect(correctOriginalListPrice(staff, created.ListingKey, finer, "Typing mistake")).rejects.toMatchObject({ fieldErrors: { OriginalListPrice: "Original list price can have at most two decimal places." } });
+    expect((await historyFor(created.ListingKey)).filter((h) => h.FieldName === "OriginalListPrice")).toHaveLength(0);
+    expect((await correctOriginalListPrice(staff, created.ListingKey, "50000.50", "To the cent")).OriginalListPrice).toBe(50000.5);
 
     const corrected = await correctOriginalListPrice(staff, created.ListingKey, "$500,000", "Entered as 50,000 by mistake");
     expect(corrected.OriginalListPrice).toBe(500000);
@@ -251,10 +256,10 @@ describe("correcting the original list price (rehearsal scenario X4)", () => {
     expect(corrected.PriceChangeTimestamp).toEqual(repriced.PriceChangeTimestamp);
     expect(corrected.ModificationTimestamp.getTime()).toBeGreaterThanOrEqual(repriced.ModificationTimestamp.getTime());
 
-    const rows = (await historyFor(created.ListingKey)).filter((h) => h.FieldName === "OriginalListPrice");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      PreviousValue: "50000", NewValue: "500000", ChangeType: "Original Price Correction",
+    const rows = (await historyFor(created.ListingKey)).filter((h) => h.FieldName === "OriginalListPrice").sort((a, b) => a.OsmlsSequence - b.OsmlsSequence);
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({
+      PreviousValue: "50000.5", NewValue: "500000", ChangeType: "Original Price Correction",
       ChangedByMemberID: "ST0001", OsmlsStaffCorrection: true, OsmlsCorrectionReason: "Entered as 50,000 by mistake",
     });
     // One price change is on record, the agent's, and no more.
@@ -262,7 +267,7 @@ describe("correcting the original list price (rehearsal scenario X4)", () => {
 
     // Saying what is already so records nothing.
     await correctOriginalListPrice(staff, created.ListingKey, "500000", "Again");
-    expect((await historyFor(created.ListingKey)).filter((h) => h.FieldName === "OriginalListPrice")).toHaveLength(1);
+    expect((await historyFor(created.ListingKey)).filter((h) => h.FieldName === "OriginalListPrice")).toHaveLength(2);
 
     // A closed listing can be corrected too.
     await updateListing(listingAgent, created.ListingKey, input({ StandardStatus: "Pending", ListPrice: "500000" }));
