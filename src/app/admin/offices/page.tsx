@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { FieldError } from "@/components/messages";
 import { listMainOffices, listOfficesForAdmin } from "@/lib/offices";
 import { requireMember } from "@/lib/session";
 import { createOfficeAction } from "../../admin-actions";
@@ -27,15 +28,17 @@ export default async function OfficesPage({ searchParams }: { searchParams: Prom
         <h2 id="add-heading" className="mb-3 text-base font-semibold">
           Add an office
         </h2>
-        <ActionForm action={createOfficeAction} className="space-y-3">
+        <ActionForm action={createOfficeAction} again="Add another office" className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="label">
               Office name
               <input name="name" required maxLength={120} className="field" />
+              <FieldError name="name" />
             </label>
             <label className="label">
               Office ID
               <input name="officeId" required maxLength={40} className="field" />
+              <FieldError name="officeId" />
             </label>
             <label className="label">
               Phone (optional)

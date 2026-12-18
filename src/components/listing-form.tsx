@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Message, Outcome } from "@/components/messages";
 import { useActionState, useState } from "react";
 import { saveListing, type FormState } from "@/app/actions";
 import { notFor, questionsFor, sectionsOf } from "@/lib/entry-form";
@@ -41,12 +42,10 @@ function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorre
   const dropped = propertyType === initial.PropertyType ? [] : notFor(fields, propertyType, (name) => !!initial[name]);
 
   return (
-    <form action={action} className="space-y-6" noValidate>
-      {state.message && (
-        <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-800">
-          {state.message}
-        </p>
-      )}
+    // Nothing can be changed while it is being saved: it would be lost, and the page would say "saved".
+    <form action={action} className="space-y-6" noValidate inert={pending}>
+      {/* What is wrong with each field is said at the field. */}
+      <Outcome state={state} shown={Object.keys(errors)} />
       <FindQuestion sections={sections} goTo={open.goTo} />
       <EntrySections
         sections={sections}
@@ -59,9 +58,9 @@ function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorre
         open={open}
         aboutType={
           dropped.length > 0 && (
-            <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-900" data-testid="dropped-answers">
+            <Message tone="attention" testId="dropped-answers">
               These do not apply to {propertyType} and will be removed when you save: {dropped.join(", ")}.
-            </p>
+            </Message>
           )
         }
       />

@@ -1,7 +1,30 @@
+# What never goes into an image. Everything Git ignores belongs here too: Docker
+# does not read .gitignore, and whoever is given an image can read what is in it.
+# tests/docker-context.test.ts checks that.
+
+# Private notes, settings and keys
+**/*.local.md
+**/.env*
+**/*.pem
+
+# Data, and what is built or installed
+data
 node_modules
 .next
-.git
-.env
-data
+out
+build
+coverage
 test-results
 playwright-report
+**/*.tsbuildinfo
+next-env.d.ts
+
+# The repository's own workings
+.git
+.github
+.vercel
+.claude
+.yarn
+.pnp*
+**/*.log*
+**/.DS_Store

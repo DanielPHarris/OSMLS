@@ -10,6 +10,7 @@
  * playwright.config.ts) and puts the listing back.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { adminLink, openAdmin } from "./admin-menu";
 import { openSearch, results, setStatuses, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -82,7 +83,7 @@ test("a flagged relisting link is corrected by compliance staff, and each viewer
     await expect(flags.getByTestId("flag-state")).toHaveText("Open");
 
     // ---- 2. Compliance staff find it in the queue, with who raised it ----
-    await staff.getByRole("link", { name: "Flags" }).click();
+    await openAdmin(staff, "Flags");
     const row = staff.getByTestId("flag-queue").locator("tbody tr", { hasText: DESCRIPTION });
     await expect(row).toContainText("Market time or relisting link");
     await expect(row).toContainText("Alex Rivera");
@@ -142,7 +143,7 @@ test("a flagged relisting link is corrected by compliance staff, and each viewer
     // ---- 8. Staff without the capability have no queue and no tool ----
     await setColleagueCapabilities(staff, CAPABILITIES.filter((c) => c !== "Manage compliance"));
     const colleague = await signedIn(browser, "taylor.brooks@osmls.example");
-    await expect(colleague.getByRole("link", { name: "Flags" })).toHaveCount(0);
+    await expect(adminLink(colleague, "Flags")).toHaveCount(0);
     expect((await colleague.goto("/admin/flags"))?.status()).toBe(404);
     await colleague.goto(listingPath);
     await expect(colleague.getByTestId("relisting-link")).toHaveCount(0);

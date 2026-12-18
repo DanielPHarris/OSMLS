@@ -1,34 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { usePopup } from "./use-popup";
 
 export type MenuLink = { href: string; label: string; prefetch?: false };
 
 /** The site's menu on a phone: a button at the top right, and everything behind it. */
-export function PhoneMenu({ links, who, signOut }: { links: MenuLink[]; who: string; signOut: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      button.current?.focus();
-    };
-    const down = (e: PointerEvent) => {
-      if (!menu.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("keydown", key);
-    document.addEventListener("pointerdown", down);
-    return () => {
-      document.removeEventListener("keydown", key);
-      document.removeEventListener("pointerdown", down);
-    };
-  }, [open]);
+export function PhoneMenu({ links, admin, who, signOut }: { links: MenuLink[]; admin: MenuLink[]; who: string; signOut: ReactNode }) {
+  const { open, setOpen, around, button } = usePopup<HTMLDivElement>();
+  const item = ({ href, label, prefetch }: MenuLink) => (
+    <Link key={href} href={href} prefetch={prefetch} onClick={() => setOpen(false)} className="block border-t border-line px-4 py-3 font-medium active:bg-tint">
+      {label}
+    </Link>
+  );
   return (
-    <div ref={menu} className="ml-auto md:hidden">
+    <div ref={around} className="ml-auto md:hidden">
       <button
         ref={button}
         type="button"
@@ -45,11 +32,9 @@ export function PhoneMenu({ links, who, signOut }: { links: MenuLink[]; who: str
       {open && (
         <div id="phone-menu" className="absolute inset-x-0 top-full z-50 max-h-[80dvh] overflow-auto border-b border-line bg-white shadow-xl">
           <nav aria-label="Menu">
-            {links.map(({ href, label, prefetch }) => (
-              <Link key={href} href={href} prefetch={prefetch} onClick={() => setOpen(false)} className="block border-t border-line px-4 py-3 font-medium active:bg-tint">
-                {label}
-              </Link>
-            ))}
+            {links.map(item)}
+            {admin.length > 0 && <p className="border-t border-line bg-paper px-4 py-2 text-xs font-semibold text-muted">Administration</p>}
+            {admin.map(item)}
           </nav>
           <div className="flex items-center justify-between gap-3 border-t border-line bg-paper px-4 py-3 text-sm">
             <span className="text-muted">{who}</span>

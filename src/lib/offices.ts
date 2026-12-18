@@ -39,12 +39,12 @@ const officeInput = z.object({
 function parsed<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (result.success) return result.data;
-  throw new ListingError("Check the fields marked below.", Object.fromEntries(result.error.issues.map((i) => [String(i.path[0]), i.message])));
+  throw new ListingError("Check what is marked in red.", Object.fromEntries(result.error.issues.map((i) => [String(i.path[0]), i.message])));
 }
 
 function translateDuplicate(err: unknown): never {
   const cause = (err as { cause?: { code?: string } }).cause ?? (err as { code?: string });
-  if (cause?.code === "23505") throw new ListingError("Check the fields marked below.", { officeId: "Another office already has that office ID." });
+  if (cause?.code === "23505") throw new ListingError("Check what is marked in red.", { officeId: "Another office already has that office ID." });
   throw err;
 }
 

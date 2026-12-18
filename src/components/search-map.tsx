@@ -1,6 +1,7 @@
 "use client";
 
 import "maplibre-gl/dist/maplibre-gl.css";
+import { Message } from "@/components/messages";
 import type { GeoJSONSource, Map as MapLibreMap, Marker, Popup } from "maplibre-gl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -225,9 +226,7 @@ function OpenMap({ config, query, keep, activeBounds }: Props) {
 
   if (status === "unavailable")
     return (
-      <p role="status" className="card text-sm text-muted">
-        The map is unavailable right now. The search and the list still work.
-      </p>
+      <Message tone="attention">The map is unavailable right now. The search and the list still work.</Message>
     );
   return (
     <section className="overflow-hidden rounded-lg border border-line bg-white" aria-label="Map of results">
@@ -242,9 +241,7 @@ function OpenMap({ config, query, keep, activeBounds }: Props) {
         )}
         {!current && !failed && <p className="text-sm text-muted">Placing the listings…</p>}
         {failed && (
-          <p role="alert" className="text-sm text-red-700">
-            The listings could not be put on the map. Reload the page to try again.
-          </p>
+          <Message tone="refused">The listings could not be put on the map. Reload the page to try again.</Message>
         )}
       </div>
       <div

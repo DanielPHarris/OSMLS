@@ -152,7 +152,7 @@ describe("saving the settings", () => {
     for (const [bad, field] of refusals) {
       const { version, next } = await values();
       const attempt = saveMarketTimeSettings(staff, { ...next, ...bad }, version, "test");
-      await expect(attempt, JSON.stringify(bad)).rejects.toMatchObject({ message: "Check the settings marked below.", fieldErrors: { [field]: expect.any(String) } });
+      await expect(attempt, JSON.stringify(bad)).rejects.toMatchObject({ message: "Check what is marked in red.", fieldErrors: { [field]: expect.any(String) } });
     }
     expect(await latestSettings()).toEqual(before);
     // The edges of each limit are accepted.

@@ -3,6 +3,7 @@ import { desc, inArray, sql, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "../db";
 import { marketTimeSettings, relistingLink, type MarketTimeSettingsRow } from "../db/schema";
+import { formatDateTime } from "./format";
 import type { StandardStatus } from "./lookups";
 import { CONTINUABLE_END_STATUSES, type MarketTimeSettings } from "./rules/market-time";
 
@@ -52,6 +53,12 @@ const held = new AsyncLocalStorage<SettingsVersion>();
  * the newest version.
  */
 export const currentSettings = async (): Promise<SettingsVersion> => held.getStore() ?? forThisRequest();
+
+/** Writes moments in the MLS's time zone, for a screen or an email. */
+export async function mlsTimes(): Promise<(at: Date) => string> {
+  const { timeZone } = await currentSettings();
+  return (at) => formatDateTime(at, timeZone);
+}
 
 /**
  * Runs an action, a route handler, or background work under one version of the

@@ -59,7 +59,7 @@ async function insertListing(status: string, number: string): Promise<Listing> {
 }
 
 test.beforeAll(async () => {
-  if (!mailpit) throw new Error("MAILPIT_URL is not set. Copy it from .env.example into .env and run `docker compose up -d mail`.");
+  if (!mailpit) throw new Error("MAILPIT_URL is not set. Copy it from .env.example into .env and run `docker compose -f docker-compose.demo.yml up -d mail`.");
   db = new Client({ connectionString: process.env.TEST_DATABASE_URL });
   await db.connect();
   const { rows: [alex] } = await db.query(`select "MemberKey", "MemberMlsId", "OfficeKey" from "Member" where "MemberEmail" = $1`, [ALEX]);
@@ -317,7 +317,8 @@ test("a saved search's alert is emailed by the scheduled command and leaves in-a
   const email = await emailTo(ALEX, name);
   expect(email.Subject).toBe(`New activity for your saved search "${name}"`);
   expect(email.Text).toContain("1 listing has new activity");
-  for (const absent of [watched.ListingId, "Share St", "630"]) expect(email.Text.includes(absent), absent).toBe(false);
+  // The name of the search is left out of it: it holds the time, which can itself contain "630".
+  for (const absent of [watched.ListingId, "Share St", "630"]) expect(email.Text.replaceAll(name, "").includes(absent), absent).toBe(false);
   // Running it again sends nothing more.
   expect(runCommand()).not.toContain('"sent"');
   await emailTo(ALEX, name);

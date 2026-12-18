@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { FieldError } from "@/components/messages";
+import { mlsTimes } from "@/lib/market-time";
 import { canSeeMembers } from "@/lib/access";
-import { fieldLabel, formatDateTime } from "@/lib/format";
+import { fieldLabel } from "@/lib/format";
 import { getOfficeForAdmin, listMainOffices } from "@/lib/offices";
 import { requireMember } from "@/lib/session";
 import { setMainOfficeAction, setOfficeStatusAction, updateOfficeAction } from "../../../admin-actions";
 
 export default async function OfficePage({ params }: { params: Promise<{ key: string }> }) {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // Null for anyone who may not administer, and for an office that does not exist, alike.
   const found = await getOfficeForAdmin(current, (await params).key);
@@ -39,10 +42,12 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
             <label className="label">
               Office name
               <input name="name" required maxLength={120} defaultValue={o.OfficeName} className="field" />
+              <FieldError name="name" />
             </label>
             <label className="label">
               Office ID
               <input name="officeId" required maxLength={40} defaultValue={o.OfficeMlsId} className="field" />
+              <FieldError name="officeId" />
             </label>
             <label className="label">
               Phone (optional)
@@ -114,6 +119,7 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
           <label className="label block">
             Reason
             <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
+            <FieldError name="reason" />
           </label>
           <button className="btn">{active ? "Deactivate office" : "Reactivate office"}</button>
         </ActionForm>

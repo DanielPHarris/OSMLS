@@ -20,11 +20,10 @@ import { SIGN_IN_FAILURES_ALLOWED, SIGN_IN_WINDOW_MINUTES } from "./rules/local"
  *   addresses, or a flood of requests. Whatever stands in front of an
  *   installation still has to deal with those.
  * - Anyone who knows a member's address can keep that member from signing in
- *   for as long as they keep guessing. Nothing lifts the limit early: setting
- *   a new password through a link does not, so the new password is refused
- *   too until the limit has run out.
+ *   for as long as they keep guessing. Setting a new password through a link
+ *   starts the count again (src/lib/auth.ts), but so do more guesses.
  *
- * Attempts are deleted when their address signs in. Otherwise they are
+ * Attempts are deleted when their address signs in or sets a password. Otherwise they are
  * deleted, once a day old, the next time anyone tries to sign in; nothing
  * removes them on a schedule, so with no sign-in attempts they stay.
  */

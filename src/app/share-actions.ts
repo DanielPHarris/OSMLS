@@ -68,7 +68,7 @@ export async function revokeShareAction(shareKey: string): Promise<FormState> {
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Link revoked." };
+  return { ok: true, message: "Link revoked. It no longer opens." };
 }
 
 /**

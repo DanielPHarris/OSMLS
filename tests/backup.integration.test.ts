@@ -172,6 +172,24 @@ describe("the restore drill", () => {
     await expect(verifyBackup(backup.dir)).rejects.toThrow(/missing or has been altered/);
     writeFileSync(victim, good);
     await expect(verifyBackup(backup.dir)).resolves.toMatchObject({ format: 1 });
+
+    // The command that checks one before anything is deleted says the same, and changes nothing.
+    const check = (dir: string) => {
+      try {
+        return execFileSync("pnpm", ["-s", "backup:check", dir], { encoding: "utf8", stdio: "pipe", env: { ...process.env, DATABASE_URL: "postgres://nobody:x@localhost:1/none" } });
+      } catch (err) {
+        return (err as { stderr: string }).stderr;
+      }
+    };
+    const before = readdirSync(backup.dir, { recursive: true }).length;
+    expect(check(backup.dir)).toMatch(/whole and this version can restore it: made .*, \d+ files, \d+ records/);
+    expect(check(path.join(backup.dir, "files"))).toMatch(/Do not rely on this backup\. This is not a complete backup/);
+    const dump = path.join(backup.dir, backup.manifest.database.file);
+    const kept = readFileSync(dump);
+    writeFileSync(dump, kept.subarray(0, kept.length - 10));
+    expect(check(backup.dir)).toMatch(/Do not rely on this backup\..*missing or has been altered/);
+    writeFileSync(dump, kept);
+    expect(readdirSync(backup.dir, { recursive: true }).length).toBe(before);
   }, 60_000);
 });
 

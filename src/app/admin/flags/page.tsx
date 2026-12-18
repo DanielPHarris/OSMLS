@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { mlsTimes } from "@/lib/market-time";
 import { listFlags } from "@/lib/compliance";
-import { formatDateTime } from "@/lib/format";
 import { FLAG_CATEGORIES, FLAG_STATES } from "@/lib/lookups";
 import { listOffices } from "@/lib/members";
 import { requireMember } from "@/lib/session";
@@ -9,6 +9,7 @@ import { requireMember } from "@/lib/session";
 type Search = { state?: string; category?: string; office?: string };
 
 export default async function FlagsPage({ searchParams }: { searchParams: Promise<Search> }) {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   const asked = await searchParams;
   // Open flags unless another state, or all of them, is asked for.

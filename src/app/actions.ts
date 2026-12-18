@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
@@ -10,6 +11,7 @@ import { MULTI_VALUE_SEPARATOR } from "@/lib/lookups";
 import { ListingError, addPhoto, orderPhotos, removePhoto, updateListing } from "@/lib/listings";
 import { keysFrom, ordersFrom } from "@/lib/photo-orders";
 import { withOneSettingsVersion } from "@/lib/market-time";
+import { sendForgottenPasswordLink } from "@/lib/members";
 import { getCurrentMember } from "@/lib/session";
 import { signInWithPassword } from "@/lib/sign-in";
 
@@ -19,6 +21,8 @@ export type FormState = {
   message?: string;
   errors?: FieldErrors;
   values?: Record<string, string>;
+  /** Refused because what it was typed over has changed: the form goes back to what is there now. */
+  startOver?: boolean;
 };
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -34,6 +38,13 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
       values: { email },
     };
   redirect("/search");
+}
+
+/** The answer is the same, and is given before anything is looked up, so it says nothing about whether there is an account. */
+export async function forgotPassword(_prev: FormState, formData: FormData): Promise<FormState> {
+  const email = String(formData.get("email") ?? "").trim();
+  after(() => sendForgottenPasswordLink(email));
+  return { ok: true, values: { email } };
 }
 
 export async function signOut() {
@@ -118,7 +129,7 @@ export async function deletePhoto(mediaKey: string, _prev: FormState, formData: 
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { message: "Photo removed." };
+  return { ok: true, message: "Photo removed." };
 }
 
 // ---- Documents ----
@@ -145,7 +156,7 @@ export async function uploadDocument(listingKey: string, _prev: FormState, formD
     return failure(err, values);
   }
   revalidatePath("/", "layout");
-  return { message: "Document added." };
+  return { ok: true, message: `${values.name?.trim() || "The document"} was added.` };
 }
 
 export async function replaceDocumentFile(mediaKey: string, _prev: FormState, formData: FormData): Promise<FormState> {
@@ -157,7 +168,7 @@ export async function replaceDocumentFile(mediaKey: string, _prev: FormState, fo
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { message: "File replaced." };
+  return { ok: true, message: "File replaced." };
 }
 
 export async function saveDocumentDetails(mediaKey: string, _prev: FormState, formData: FormData): Promise<FormState> {
@@ -176,7 +187,7 @@ export async function saveDocumentDetails(mediaKey: string, _prev: FormState, fo
     return failure(err, values);
   }
   revalidatePath("/", "layout");
-  return { message: changed ? "Document updated." : "Nothing was changed." };
+  return { ok: true, message: changed ? "Document updated." : "Nothing was changed." };
 }
 
 export async function deleteDocument(mediaKey: string, _prev: FormState, formData: FormData): Promise<FormState> {
@@ -188,5 +199,5 @@ export async function deleteDocument(mediaKey: string, _prev: FormState, formDat
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { message: "Document deleted." };
+  return { ok: true, message: "Document deleted." };
 }

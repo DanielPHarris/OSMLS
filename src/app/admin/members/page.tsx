@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MemberForm } from "@/components/member-form";
 import { can } from "@/lib/access";
+import { mailEnabled } from "@/lib/mail";
 import { listMembers, listOffices } from "@/lib/members";
+import { PASSWORD_LINK_HOURS } from "@/lib/rules/local";
 import { requireMember } from "@/lib/session";
 import { createMemberAction } from "../../admin-actions";
 
@@ -27,8 +29,12 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           Add a member
         </h2>
         <p className="mb-3 text-sm text-muted">
-          You do not choose their password. They are emailed a link, good once and for 24 hours, to set their own. A new
-          MLS staff account can administer nothing until it is given capabilities.
+          You do not choose their password.{" "}
+          {mailEnabled()
+            ? "They are emailed a link with which they choose it."
+            : "You are given a link to pass on, with which they choose it: email is not set up on this system."}{" "}
+          The link works once, for {PASSWORD_LINK_HOURS} hours.
+          {roles.includes("staff") && " A new MLS staff account can administer nothing until it is given capabilities."}
         </p>
         <MemberForm
           action={createMemberAction}

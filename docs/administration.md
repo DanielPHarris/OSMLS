@@ -8,7 +8,7 @@ What MLS staff do in OSMLS: manage members and offices, hold separate permission
 
 MLS staff can add a member, change
 a member's details and role, and suspend or reinstate a member's access, at
-**Members** in the page header. Offices and brokerages, and staff permissions, are described below.
+**Administration**, then **Members**. Offices and brokerages, and staff permissions, are described below.
 
 - **Who may.** Staff who hold "Manage members", for agents; staff accounts take
   "Manage staff" (see staff permissions below). For anyone else these pages and
@@ -20,8 +20,24 @@ a member's details and role, and suspend or reinstate a member's access, at
   set their own: it works once, for 24 hours, and only a hash of it is stored.
   Staff can have a new link sent; it is always a new link and ends the earlier
   one. Using a link ends the member's other sessions. With email off, the link is
-  shown once to the staff member to pass on. There is no self-service "forgot
-  password".
+  shown once to the staff member to pass on.
+- **"Forgot password?"** On the sign-in page, a member asks for a link to be emailed
+  to the address they sign in with.
+  - The answer is the same for any address, and is given before anything is looked
+    up, so it does not reveal who has an account.
+  - A member can be sent three in an hour (`FORGOTTEN_LINKS_PER_HOUR`), however many
+    are asked for. Links that staff send are not counted.
+  - A suspended member is sent nothing, and no link reinstates anyone.
+  - Asking ends any earlier link, including one staff sent. It does not change the
+    password or sign anyone out: using the link does.
+  - Each link made is on the member's record as "Password Link Requested". Anyone who
+    knows the address can ask, so the record does not say that it was the member.
+  - If the mail server does not take the message, the member is not told, since that
+    would reveal the account. A line in the server's log says that one was not sent,
+    and not whose.
+  - With email off, the page tells the member to ask MLS staff for a link.
+- **An administrator who cannot get in** and cannot be sent a link is restored by
+  whoever runs the server ([operations](operations.md#restoring-an-administrator)).
 - **Guessing a password.** After five wrong passwords for one email address within
   15 minutes, further sign-in attempts on that address are refused, the right
   password included, until the earliest of them is 15 minutes old. A successful
@@ -33,10 +49,10 @@ a member's details and role, and suspend or reinstate a member's access, at
     flood of requests. Whatever stands in front of an installation still has to
     deal with those.
   - Anyone who knows a member's address can keep them from signing in for as
-    long as they keep guessing. Nothing lifts the limit early. A password link
-    does not: the new password is refused too until the limit has run out.
+    long as they keep guessing. Setting a new password through a link starts the
+    count again, so the member gets in at once, but more guesses count too.
   - A record of each failed attempt (the address and the time, never a password)
-    is deleted when that address signs in. Otherwise it is deleted, once a day
+    is deleted when that address signs in or sets a password. Otherwise it is deleted, once a day
     old, the next time anyone tries to sign in, so it can stay longer on an
     installation where no one does.
 - **Changing an email** changes the sign-in address with it, and ends any password
@@ -146,7 +162,7 @@ by individual staff accounts:
   until someone narrows it.
 
 **Market-time settings.** Staff who hold "Manage settings" change the six settings
-at **Settings** in the page header. No redeployment or restart is involved.
+at **Administration**, then **Settings**. No redeployment or restart is involved.
 
 - **Limits.** At least one status must gain days, chosen from the standard
   statuses other than Closed, Canceled, Expired and Withdrawn. The relisting gap
@@ -190,7 +206,7 @@ a description.
   If something needs correcting, staff correct it the ordinary way, with its own
   reason and history entry.
 - **Who handles them.** Staff who hold "Manage compliance" see every flag at
-  **Flags** in the page header, narrowed by state, category, and listing office,
+  **Administration**, then **Flags**, narrowed by state, category, and listing office,
   and close each as Resolved or Dismissed with a note. A closed flag is final; a
   new problem is a new flag.
 - **Who sees what.**

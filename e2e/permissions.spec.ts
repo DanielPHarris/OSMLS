@@ -10,6 +10,7 @@
  * after all of them (see playwright.config.ts) and puts the settings back.
  */
 import { expect, test, type Page } from "@playwright/test";
+import { adminLink, openAdmin } from "./admin-menu";
 import { openSearch, results, setStatuses, typeInBox } from "./search-page";
 import { Client } from "pg";
 
@@ -75,10 +76,10 @@ test("a staff member given only Manage settings changes a setting, and loses the
     // ---- 2. The colleague, in the session already open, changes the relisting gap ----
     await expect(await relistedFigures(colleague)).toHaveText("DOM 30 / CDOM 90");
     await colleague.goto("/search");
-    await expect(colleague.getByRole("link", { name: "Settings" })).toBeVisible();
-    await expect(colleague.getByRole("link", { name: "Members" })).toHaveCount(0);
-    await expect(colleague.getByRole("link", { name: "Offices" })).toHaveCount(0);
-    await colleague.getByRole("link", { name: "Settings" }).click();
+    await expect(adminLink(colleague, "Settings")).toHaveCount(1);
+    await expect(adminLink(colleague, "Members")).toHaveCount(0);
+    await expect(adminLink(colleague, "Offices")).toHaveCount(0);
+    await openAdmin(colleague, "Settings");
     await expect(colleague.getByTestId("settings-version")).toHaveText("1");
     await expect(colleague.getByTestId("recalculation-notice")).toContainText("every listing, past and present");
     await saveGap(colleague, "5", "Proof: shorter relisting gap");
@@ -139,8 +140,8 @@ test("a staff member who manages members sees staff accounts but cannot change t
     await setCapabilities(admin, ["Manage members"], "Proof: members only");
 
     await colleague.goto("/admin/members?q=Ellis");
-    await expect(colleague.getByRole("link", { name: "Offices" })).toHaveCount(0);
-    await expect(colleague.getByRole("link", { name: "Settings" })).toHaveCount(0);
+    await expect(adminLink(colleague, "Offices")).toHaveCount(0);
+    await expect(adminLink(colleague, "Settings")).toHaveCount(0);
     // They can add agents, and are not offered the choice of adding staff.
     await expect(colleague.getByTestId("add-member").getByLabel("Role").locator("option")).toHaveText(["Agent"]);
 
@@ -162,3 +163,33 @@ test("a staff member who manages members sees staff accounts but cannot change t
   }
 });
 
+test("settings someone else has changed meanwhile are shown as they are now, not as typed", async ({ browser }) => {
+  const admin = await (await browser.newContext()).newPage();
+  await signIn(admin, "morgan.ellis@osmls.example");
+  await admin.goto("/admin/settings");
+  const form = admin.getByTestId("settings-form");
+  const gap = form.getByLabel("Relisting gap (days)");
+  const counted = form.locator('select[name="gapEndpoint"]');
+  const [days, was] = [await gap.inputValue(), await counted.inputValue()];
+  const version = Number(await admin.getByTestId("settings-version").innerText());
+  /** The newest settings again, as if saved by someone else a moment ago, with one thing different. */
+  const saveElsewhere = async (gapEndpoint: string) => {
+    const { rows } = await db.query(`select column_name as c from information_schema.columns where table_name = 'OsmlsMarketTimeSettings' and column_name not in ('Version', 'GapEndpoint')`);
+    const same = rows.map((r) => `"${r.c}"`).join(", ");
+    await db.query(`insert into "OsmlsMarketTimeSettings" ("Version", "GapEndpoint", ${same}) select "Version" + 1, $1, ${same} from "OsmlsMarketTimeSettings" order by "Version" desc limit 1`, [gapEndpoint]);
+  };
+  const other = was === "entered" ? "onMarket" : "entered";
+  await saveElsewhere(other);
+  try {
+    await gap.fill("77");
+    await form.getByLabel("Reason for the change").fill("typed over the old ones");
+    await form.getByLabel(/I understand/).check();
+    await form.getByRole("button", { name: "Save settings" }).click();
+    await expect(form.getByRole("alert")).toContainText("Someone else changed the settings");
+    await expect(admin.getByTestId("settings-version")).toHaveText(String(version + 1));
+    await expect(gap).toHaveValue(days);
+    await expect(counted).toHaveValue(other);
+  } finally {
+    await saveElsewhere(was);
+  }
+});

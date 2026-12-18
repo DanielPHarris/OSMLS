@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { signOut } from "./actions";
+import { AdminMenu } from "@/components/admin-menu";
 import { PhoneMenu, type MenuLink } from "@/components/phone-menu";
 import { can, canSeeMembers } from "@/lib/access";
+import { hasInventedPeople } from "@/lib/installation";
 import { getCurrentMember } from "@/lib/session";
 import "./globals.css";
 
@@ -22,6 +24,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         { href: "/saved-searches", label: "Saved searches" },
         { href: "/collections", label: "Collections" },
         ...(current.OsmlsRole === "agent" ? [{ href: "/search?mine=1&s=1", label: "My listings" }, { href: "/drafts", label: "My drafts" }, newListing] : []),
+      ]
+    : [];
+  const admin: MenuLink[] = current
+    ? [
         ...(canSeeMembers(current) ? [{ href: "/admin/members", label: "Members" }] : []),
         ...(can(current, "offices") ? [{ href: "/admin/offices", label: "Offices" }] : []),
         ...(can(current, "compliance") ? [{ href: "/admin/flags", label: "Flags" }] : []),
@@ -40,27 +46,31 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en">
       <body className="min-h-screen">
         <header className="relative border-b border-line bg-white print:hidden">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 max-md:py-1.5">
+          <div className="mx-auto flex max-w-6xl items-center gap-x-6 px-4 py-3 max-md:py-1.5">
             <Link href="/search" className="text-lg font-bold text-brand">
               OSMLS
             </Link>
             {current && (
               <>
-                <nav className="flex gap-4 text-sm font-medium max-md:hidden">
+                <nav className="flex gap-4 whitespace-nowrap text-sm font-medium max-md:hidden">
                   {links.map(({ href, label, prefetch }) => <Link key={href} href={href} prefetch={prefetch}>{label}</Link>)}
+                  {admin.length > 0 && <AdminMenu links={admin} />}
                 </nav>
-                <div className="ml-auto flex items-center gap-3 text-sm max-md:hidden">
-                  <span className="text-muted">{who}</span>
+                {/* A long name is cut short before anything is pushed to a second line. */}
+                <div className="ml-auto flex min-w-0 items-center gap-3 whitespace-nowrap text-sm max-md:hidden">
+                  <span className="truncate text-muted" title={who}>
+                    {who}
+                  </span>
                   {signOutButton}
                 </div>
-                <PhoneMenu links={links} who={who} signOut={signOutButton} />
+                <PhoneMenu links={links} admin={admin} who={who} signOut={signOutButton} />
               </>
             )}
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
         <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-xs text-muted print:hidden">
-          OSMLS 0.1 development build. All people, offices, and listings are synthetic demo data.
+          OSMLS 0.1 development build.{(await hasInventedPeople()) && " All people, offices, and listings are synthetic demo data."}
         </footer>
       </body>
     </html>

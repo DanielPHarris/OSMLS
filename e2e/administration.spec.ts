@@ -5,6 +5,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { adminLink, openAdmin } from "./admin-menu";
 import { Client } from "pg";
 
 const demoPassword = process.env.DEMO_PASSWORD!;
@@ -18,7 +19,7 @@ const chosenPassword = randomBytes(18).toString("base64url");
 
 let db: Client;
 test.beforeAll(async () => {
-  if (!mailpit) throw new Error("MAILPIT_URL is not set. Copy it from .env.example into .env and run `docker compose up -d mail`.");
+  if (!mailpit) throw new Error("MAILPIT_URL is not set. Copy it from .env.example into .env and run `docker compose -f docker-compose.demo.yml up -d mail`.");
   db = new Client({ connectionString: process.env.TEST_DATABASE_URL });
   await db.connect();
 });
@@ -49,7 +50,7 @@ test("staff add a member, who sets a password and signs in; suspending them ends
   // ---- 1. Staff create a member ----
   await signIn(page, STAFF, demoPassword);
   await expect(page).toHaveURL(/\/search/);
-  await page.getByRole("link", { name: "Members" }).click();
+  await openAdmin(page, "Members");
   const add = page.getByTestId("add-member");
   await add.getByLabel("First name").fill("Newly");
   await add.getByLabel("Last name").fill(`Added${run}`);
@@ -58,7 +59,8 @@ test("staff add a member, who sets a password and signs in; suspending them ends
   await add.getByLabel("Role").selectOption("agent");
   await add.getByLabel("Office (agents only)").selectOption({ label: "Harborview Realty (Demo)" });
   await add.getByRole("button", { name: "Add member" }).click();
-  await expect(add.getByRole("status")).toHaveText(`Newly Added${run} was added. A link to set a password was emailed to ${NEW_EMAIL}.`);
+  await expect(add.getByRole("status")).toHaveText(`Newly Added${run} was added.`);
+  await expect(add).toContainText(`A link to set a password was emailed to ${NEW_EMAIL}.`);
   // Staff are not shown the link when it was emailed.
   await expect(page.getByTestId("password-link")).toHaveCount(0);
   const row = page.getByTestId("members").getByRole("row").filter({ hasText: MEMBER_ID });
@@ -92,7 +94,11 @@ test("staff add a member, who sets a password and signs in; suspending them ends
   await form.getByLabel("New password", { exact: true }).fill(chosenPassword);
   await form.getByLabel("New password again").fill(chosenPassword);
   await form.getByRole("button", { name: "Set password" }).click();
-  await expect(form.getByRole("status")).toHaveText("Password set. You can now sign in.");
+  // It says so plainly, and leaves nothing on the page that looks still to be done.
+  await expect(form.getByRole("heading")).toHaveText("Your password is set");
+  await expect(form.getByRole("textbox")).toHaveCount(0);
+  await expect(form.locator("input")).toHaveCount(0);
+  await expect(form.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/sign-in");
   // The password is stored hashed, and the link is spent.
   const [{ password: hash }] = (await passwords()).rows;
   expect(hash).toBeTruthy();
@@ -109,7 +115,7 @@ test("staff add a member, who sets a password and signs in; suspending them ends
   await expect(member.getByText(`Newly Added${run} · Agent`)).toBeVisible();
   // An agent has no administration pages: they do not exist for them.
   expect((await theirs.request.get("/admin/members")).status()).toBe(404);
-  await expect(member.getByRole("link", { name: "Members" })).toHaveCount(0);
+  await expect(adminLink(member, "Members")).toHaveCount(0);
 
   // ---- 5. Staff suspend the member ----
   await row.getByRole("link", { name: `Newly Added${run}` }).click();

@@ -6,12 +6,14 @@ How OSMLS is built, how to run it for development, how it is tested, and its dat
 
 ## Run it for development
 
-You need Node.js 22 or later, [pnpm](https://pnpm.io/), and Docker.
+You need Node.js 22 or later, Docker, and [pnpm](https://pnpm.io/) 10.20.0. Node's own
+`corepack enable` gives you that version. An older one may stop with only
+`packages field missing or empty`.
 
 ```bash
 cp .env.example .env
 pnpm install
-docker compose up -d db mail   # PostgreSQL on localhost:5433, mail catcher on 1025 (read it at :8025)
+docker compose -f docker-compose.demo.yml up -d db mail   # PostgreSQL on localhost:5433, mail catcher on 1025 (read it at :8025)
 pnpm db:migrate
 pnpm db:seed
 pnpm dev
@@ -41,7 +43,7 @@ production server on port 3210, and use a blank local map style, so they do not
 depend on an outside map service. They run against the production build because
 the development server closes idle connections after five seconds and cannot be
 told otherwise, which is the likely cause of requests that failed at random. The sharing tests
-send real email to the mail catcher (`docker compose up -d mail`) and read it back. The default map
+send real email to the mail catcher (`docker compose -f docker-compose.demo.yml up -d mail`) and read it back. The default map
 service was checked by hand in a production build, at desktop and phone widths.
 The staff permissions test changes the market-time settings that other tests'
 figures depend on, so it runs after the rest and puts them back. The compliance

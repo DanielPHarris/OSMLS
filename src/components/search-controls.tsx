@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import { saveSearch, updateSavedSearch } from "@/app/saved-work-actions";
 import { isAsked, paramsOf, readDate, readNumber, sayDate, sayFilter, type SearchField } from "@/lib/search-fields";
 import { ActionForm } from "./action-form";
+import { FieldError, Message } from "@/components/messages";
 
 /*
  * The search page's controls. The search itself is the page's address and
@@ -637,7 +638,7 @@ export function SearchControls({
           {saved && (
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="text-sm font-semibold">Saved search: {saved.name}</h2>
-              {notice && <p role="status" className="text-sm text-green-800">{notice}</p>}
+              {notice && <Message tone="done">{notice}</Message>}
               {saving && (
                 <ActionForm action={updateSavedSearch.bind(null, saved.key)}>
                   {hidden}
@@ -652,6 +653,7 @@ export function SearchControls({
               <label className="label">
                 {saved ? "Save as a new search named" : "Name this search"}
                 <input name="name" required maxLength={nameLimit} className="field max-md:!text-base" />
+                <FieldError name="name" />
               </label>
               <button className={saved ? "btn-secondary" : "btn"} disabled={updating}>Save</button>
               <p className="w-full text-xs text-muted">Saves the filters and the sort order, not the results. Only you can see your saved searches.</p>

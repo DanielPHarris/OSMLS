@@ -6,10 +6,11 @@ import type { FormState } from "@/app/actions";
 import { createDataConsumer, revokeDataConsumer } from "@/lib/data-exchange";
 import { commitImport, previewImport } from "@/lib/imports";
 import { ListingError } from "@/lib/listings";
+import { mailEnabled } from "@/lib/mail";
 import { changeMemberEmail, createMember, moveMember, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink, updateMember } from "@/lib/members";
 import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/lib/offices";
 import { getCurrentMember } from "@/lib/session";
-import { saveMarketTimeSettings } from "@/lib/settings";
+import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
 
 /*
  * Every action asks who is signed in and hands that to src/lib/members.ts,
@@ -19,6 +20,9 @@ import { saveMarketTimeSettings } from "@/lib/settings";
 export type MemberFormState = FormState & {
   /** A password link to pass on by hand, when it could not be emailed. Shown once. */
   link?: string;
+  /** What else to say once a member is added, and whose page to point to. */
+  detail?: string;
+  memberKey?: string;
 };
 
 function failure(err: unknown, values?: Record<string, string>): FormState {
@@ -44,9 +48,10 @@ export async function createMemberAction(_previous: MemberFormState, formData: F
   return {
     ok: true,
     link: link ?? undefined,
-    message: emailedTo
-      ? `${made.member.MemberFullName} was added. A link to set a password was emailed to ${emailedTo}.`
-      : `${made.member.MemberFullName} was added. The link to set a password could not be emailed: pass it on yourself.`,
+    memberKey: made.member.MemberKey,
+    message: `${made.member.MemberFullName} was added.`,
+    // With email off, nothing went wrong: the link is simply shown.
+    detail: emailedTo ? `A link to set a password was emailed to ${emailedTo}.` : mailEnabled() ? "The link to set a password could not be emailed." : undefined,
   };
 }
 
@@ -71,7 +76,7 @@ export async function updateMemberAction(key: string, _previous: FormState, form
     return failure(err, values);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Saved." };
+  return { ok: true, message: "Details saved." };
 }
 
 export async function changeMemberEmailAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {
@@ -99,7 +104,7 @@ export async function sendPasswordLinkAction(key: string): Promise<MemberFormSta
     link: sent.link ?? undefined,
     message: sent.emailedTo
       ? `A new link was emailed to ${sent.emailedTo}. Any earlier link no longer works.`
-      : "A new link was made but could not be emailed: pass it on yourself. Any earlier link no longer works.",
+      : `${mailEnabled() ? "A new link was made but could not be emailed." : "A new link was made."} Any earlier link no longer works.`,
   };
 }
 
@@ -142,7 +147,7 @@ export async function saveSettingsAction(basedOn: number, _previous: FormState, 
       formData.get("reason"),
     );
   } catch (err) {
-    return failure(err);
+    return { ...failure(err), startOver: err instanceof SettingsMovedOn };
   } finally {
     // Also after a refusal: a save refused as out of date must show the current values.
     revalidatePath("/", "layout");
@@ -175,7 +180,7 @@ export async function revokeDataConsumerAction(key: string): Promise<FormState> 
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Revoked. Its token is refused from now on." };
+  return { ok: true, message: "Revoked. Its token is refused from now on. To let the system back in, add it again." };
 }
 
 export async function previewImportAction(_previous: FormState, formData: FormData): Promise<FormState> {
@@ -234,7 +239,7 @@ export async function updateOfficeAction(key: string, _previous: FormState, form
     return failure(err, values);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Saved." };
+  return { ok: true, message: "Details saved." };
 }
 
 export async function setMainOfficeAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {

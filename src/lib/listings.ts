@@ -835,6 +835,9 @@ async function searched(f: SearchFilters, options: SearchOptions) {
   return { asOf, settings, where, missing: blank?.missing ?? sql<string | null>`null::text` };
 }
 
+/** Whether this installation has a listing at all, of any kind. */
+export const hasListings = async (): Promise<boolean> => (await db.select({ key: property.ListingKey }).from(property).limit(1)).length > 0;
+
 /**
  * Reads up to MAX_SEARCH_RESULTS listings, or the stretch asked for. The total
  * is always of everything found. A stretch is read in the same order each time,

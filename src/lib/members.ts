@@ -1,14 +1,14 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { and, asc, desc, eq, gt, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "../db";
-import { historyTransactional, member, office, user, verification, type Member } from "../db/schema";
+import { account, historyTransactional, member, office, session, signInAttempt, user, verification, type Member } from "../db/schema";
 import { can, canSeeMembers, capabilityOver } from "./access";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
 import { CAPABILITIES, MEMBER_STATUSES, ROLES, type Capability } from "./lookups";
 import { MailError, appUrl, mailEnabled, sendMail } from "./mail";
-import { MIN_PASSWORD_LENGTH, PASSWORD_LINK_HOURS } from "./rules/local";
+import { FORGOTTEN_LINKS_PER_HOUR, MIN_PASSWORD_LENGTH, PASSWORD_LINK_HOURS } from "./rules/local";
 
 /*
  * Member administration: adding members, and suspending or reinstating their
@@ -23,8 +23,9 @@ import { MIN_PASSWORD_LENGTH, PASSWORD_LINK_HOURS } from "./rules/local";
  * refuses the action.
  *
  * Staff never type a member's password. A member sets their own through a
- * one-time link. The sign-in library keeps the link (as a hash) and spends it;
- * this file makes it, delivers it, and ends any earlier one.
+ * one-time link, which staff send, or which they ask for on the sign-in page.
+ * This file makes the link, delivers it, and ends any earlier one. Only a hash
+ * of it is kept, as the sign-in library keeps its own, and the library spends it.
  *
  * Suspension denies access through any session the member has; it does not
  * delete the session, so reinstating restores access without a new sign-in.
@@ -97,15 +98,15 @@ function parsed<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
   if (result.success) return result.data;
   const errors = Object.fromEntries(result.error.issues.map((i) => [String(i.path[0] ?? "email"), i.message]));
-  throw new ListingError("Check the fields marked below.", errors);
+  throw new ListingError("Check what is marked in red.", errors);
 }
 
 /** The office an agent is being put in. It must exist and be active: an active agent is never in an inactive office. */
 async function officeFor(tx: Tx, officeKey: string): Promise<string> {
   const [found] = isKey(officeKey) ? await tx.select().from(office).where(eq(office.OfficeKey, officeKey)) : [];
-  if (!found) throw new ListingError("Check the fields marked below.", { officeKey: "An agent needs an office." });
+  if (!found) throw new ListingError("Check what is marked in red.", { officeKey: "An agent needs an office." });
   if (found.OfficeStatus !== "Active") {
-    throw new ListingError("Check the fields marked below.", { officeKey: `${found.OfficeName} is inactive. Choose an active office.` });
+    throw new ListingError("Check what is marked in red.", { officeKey: `${found.OfficeName} is inactive. Choose an active office.` });
   }
   return found.OfficeKey;
 }
@@ -128,8 +129,8 @@ async function keepOneAdministrator(tx: Tx, target: Member, doing: string) {
 
 function translateDuplicate(err: unknown): never {
   const duplicate = duplicateOf(err);
-  if (duplicate === "email") throw new ListingError("Check the fields marked below.", { email: "Another member already has that email address." });
-  if (duplicate === "memberId") throw new ListingError("Check the fields marked below.", { memberId: "Another member already has that member ID." });
+  if (duplicate === "email") throw new ListingError("Check what is marked in red.", { email: "Another member already has that email address." });
+  if (duplicate === "memberId") throw new ListingError("Check what is marked in red.", { memberId: "Another member already has that member ID." });
   throw err;
 }
 
@@ -163,10 +164,10 @@ export type PasswordLink = {
  */
 async function issuePasswordLink(
   memberKey: string,
-  why: "welcome" | "reset",
+  why: "welcome" | "reset" | "forgotten",
   inside?: (tx: Tx, target: Member) => Promise<void>,
 ): Promise<PasswordLink> {
-  const token = randomBytes(32).toString("base64url");
+  let link = "";
   const target = await db.transaction(async (tx) => {
     // The authority turn first, then the member's row, as everywhere else. Without
     // the turn, a link asked for while a revocation was under way could pass its
@@ -175,18 +176,9 @@ async function issuePasswordLink(
     const [row] = await tx.select().from(member).where(eq(member.MemberKey, memberKey)).for("update");
     if (!row) throw notFound();
     await inside?.(tx, row);
-    // The sign-in library stores the link on a connection of its own, so both
-    // writes are made outside this transaction while it holds the member's lock.
-    // If the step fails between them, the member is left with no link, never two.
-    await db.delete(verification).where(eq(verification.value, row.OsmlsUserId));
-    await (await auth.$context).internalAdapter.createVerificationValue({
-      value: row.OsmlsUserId,
-      identifier: `reset-password:${token}`,
-      expiresAt: new Date(Date.now() + PASSWORD_LINK_HOURS * 60 * 60 * 1000),
-    });
+    link = await replacePasswordLink(tx, row.OsmlsUserId);
     return row;
   });
-  const link = `${appUrl()}/set-password/${token}`;
   if (!mailEnabled()) return { emailedTo: null, link };
   try {
     await sendMail({
@@ -195,11 +187,15 @@ async function issuePasswordLink(
       text: [
         why === "welcome"
           ? `${target.MemberFullName}, an OSMLS account has been made for you. Choose your password here:`
-          : `${target.MemberFullName}, MLS staff sent you this link to choose a new OSMLS password:`,
+          : why === "reset"
+            ? `${target.MemberFullName}, MLS staff sent you this link to choose a new OSMLS password:`
+            : `${target.MemberFullName}, you can choose a new OSMLS password here:`,
         "",
         link,
         "",
-        `The link works once, for ${PASSWORD_LINK_HOURS} hours. If you were not expecting it, ignore this email and tell MLS staff.`,
+        why === "forgotten"
+          ? `The link works once, for ${PASSWORD_LINK_HOURS} hours. It was asked for with "Forgot password?" on the sign-in page. If that was not you, ignore this email: your password has not changed.`
+          : `The link works once, for ${PASSWORD_LINK_HOURS} hours. If you were not expecting it, ignore this email and tell MLS staff.`,
       ].join("\n"),
     });
   } catch (err) {
@@ -208,6 +204,133 @@ async function issuePasswordLink(
     return { emailedTo: null, link };
   }
   return { emailedTo: target.MemberEmail, link: null };
+}
+
+/**
+ * Ends whatever password link a sign-in account has, stores a new one, and gives
+ * its address. It is stored here, the way the sign-in library looks for it
+ * (src/lib/auth.ts, "hashed"), and not by calling the library, which would use a
+ * second connection while this transaction holds one: enough people asking at
+ * once could then take every connection and wait for each other for ever.
+ */
+async function replacePasswordLink(tx: Tx, userId: string): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  await tx.delete(verification).where(eq(verification.value, userId));
+  await tx.insert(verification).values({
+    id: randomUUID(),
+    value: userId,
+    identifier: createHash("sha256").update(`reset-password:${token}`).digest("base64url"),
+    expiresAt: new Date(Date.now() + PASSWORD_LINK_HOURS * 60 * 60 * 1000),
+  });
+  return `${appUrl()}/set-password/${token}`;
+}
+
+/** Thrown to leave things as they are when a link that was asked for is not to be made. */
+class NoLink extends Error {}
+
+/**
+ * "Forgot password?": emails a link to whoever signs in with this address, if
+ * they are an active member and have not had too many within the hour. It gives
+ * no answer, so that nothing can be told to whoever asked: the page says the
+ * same, at the same moment, whatever happens here. A suspended member is sent
+ * nothing, and no link changes anyone's status.
+ */
+export async function sendForgottenPasswordLink(input: unknown, options: { now?: Date } = {}): Promise<void> {
+  const hourAgo = new Date((options.now ?? new Date()).getTime() - 60 * 60 * 1000);
+  if (!mailEnabled() || typeof input !== "string") return;
+  const email = input.trim().toLowerCase();
+  const [found] = await db.select({ key: member.MemberKey }).from(member).where(and(eq(member.MemberEmail, email), eq(member.MemberStatus, "Active")));
+  if (!found) return;
+  try {
+    const { emailedTo } = await issuePasswordLink(found.key, "forgotten", async (tx, target) => {
+      // Read again in the turn: they may have been suspended, or have changed their address, since.
+      if (target.MemberStatus !== "Active" || target.MemberEmail !== email) throw new NoLink();
+      const [{ sent }] = await tx
+        .select({ sent: sql<number>`count(*)::int` })
+        .from(historyTransactional)
+        .where(
+          and(
+            eq(historyTransactional.ResourceRecordKey, target.MemberKey),
+            eq(historyTransactional.ChangeType, "Password Link Requested"),
+            gt(historyTransactional.ModificationTimestamp, hourAgo),
+          ),
+        );
+      if (sent >= FORGOTTEN_LINKS_PER_HOUR) throw new NoLink();
+      await record(tx, target, target, [{ field: "Password", previous: null, next: null, type: "Password Link Requested", reason: "Asked for on the sign-in page, by someone not signed in." }]);
+    });
+    // For the operator, with nothing about whom. The link itself is never written down.
+    if (!emailedTo) console.error(JSON.stringify({ level: "error", event: "password-link-not-emailed", at: new Date().toISOString() }));
+  } catch (err) {
+    if (!(err instanceof NoLink)) throw err;
+  }
+}
+
+/**
+ * Gives an administrator who cannot get in a new way to: for the operator's
+ * command (scripts/restore-administrator.ts), and nothing a browser can reach.
+ * The link is handed back and never emailed.
+ *
+ * Whatever could get into the account before stops working: its password, its
+ * sessions, and any link. It restores only someone who is an administrator now,
+ * that is, active staff who can manage staff. It makes no one an administrator
+ * and reinstates no one.
+ */
+export async function restoreAdministrator(input: unknown): Promise<{ member: Member; link: string }> {
+  const email = typeof input === "string" ? input.trim().toLowerCase() : "";
+  return db.transaction(async (tx) => {
+    await takeAuthorityTurn(tx);
+    const [target] = await tx.select().from(member).where(eq(member.MemberEmail, email)).for("update");
+    if (!target || !can(target, "staff")) {
+      const all = await tx.select().from(member).where(eq(member.OsmlsRole, "staff")).orderBy(asc(member.MemberEmail));
+      const listed = all.filter((m) => can(m, "staff")).map((m) => `  ${m.MemberEmail} (${m.MemberFullName})`);
+      const why = !email
+        ? "Say whose access to restore, with --email."
+        : !target
+          ? `No member signs in with ${email}.`
+          : target.MemberStatus !== "Active"
+            ? `${target.MemberFullName} is suspended, and this reinstates no one. An administrator can, under Members.`
+            : `${target.MemberFullName} is not an administrator. An administrator can send them a password link, under Members.`;
+      throw new ListingError([why, "The administrators are:", ...listed].join("\n"));
+    }
+    const link = await replacePasswordLink(tx, target.OsmlsUserId);
+    await tx.delete(session).where(eq(session.userId, target.OsmlsUserId));
+    await tx.delete(account).where(eq(account.userId, target.OsmlsUserId));
+    await tx.delete(signInAttempt).where(eq(signInAttempt.Email, email));
+    await record(tx, target, target, [{ field: "Password", previous: null, next: null, type: "Access Restored", reason: "By the operator's command, on the server." }]);
+    return { member: target, link };
+  });
+}
+
+/**
+ * Makes the first member of a new installation: a staff account that holds every
+ * capability, with a one-time link to set its password. The link is always
+ * handed back and never emailed, since email may not be set up yet.
+ *
+ * This is the one way to become an administrator without being made one by
+ * another, so it works only while there is no member of any kind. It is for the
+ * operator's command (scripts/create-administrator.ts): nothing a browser can
+ * reach calls it.
+ */
+export async function createFirstAdministrator(input: unknown): Promise<{ member: Member; link: string }> {
+  const v = parsed(memberInput.omit({ role: true, officeKey: true }), input);
+  const name = `${v.firstName} ${v.lastName}`;
+  return db.transaction(async (tx) => {
+    // In the turn every change of authority takes, so that of two run at once only one finds nobody here.
+    await takeAuthorityTurn(tx);
+    const [someone] = await tx.select({ key: member.MemberKey }).from(member).limit(1);
+    if (someone) throw new ListingError("This installation already has members, so the first administrator has been made. An administrator who can sign in adds others under Members.");
+    const [identity] = await tx.insert(user).values({ id: randomUUID(), name, email: v.email }).returning();
+    const [row] = await tx
+      .insert(member)
+      .values({
+        MemberMlsId: v.memberId, MemberFirstName: v.firstName, MemberLastName: v.lastName, MemberFullName: name, MemberEmail: v.email, MemberDirectPhone: v.phone || null,
+        OfficeKey: null, OsmlsRole: "staff", OsmlsCapabilities: [...CAPABILITIES], OsmlsUserId: identity.id,
+      })
+      .returning();
+    await record(tx, row, row, [{ field: "MemberStatus", previous: null, next: "Active", type: "First Administrator", reason: "Made by the operator's command when the installation was set up." }]);
+    // Before anything is committed, so that there is never an administrator no one was given a way in to.
+    return { member: row, link: await replacePasswordLink(tx, identity.id) };
+  });
 }
 
 /** Adds a member and sends them a link to set their password. */
@@ -223,7 +346,7 @@ export async function createMember(actor: Member | null, input: unknown): Promis
       const by = await actingStaff(tx, actor, capabilityOver({ OsmlsRole: v.role }));
       const officeKey = v.role === "agent" ? await officeFor(tx, v.officeKey) : null;
       // The sign-in identity and the member record are made together or not at all.
-      const [account] = await tx.insert(user).values({ id: randomUUID(), name, email: v.email }).returning();
+      const [identity] = await tx.insert(user).values({ id: randomUUID(), name, email: v.email }).returning();
       const [row] = await tx
         .insert(member)
         .values({
@@ -235,7 +358,7 @@ export async function createMember(actor: Member | null, input: unknown): Promis
           MemberDirectPhone: v.phone || null,
           OfficeKey: officeKey,
           OsmlsRole: v.role,
-          OsmlsUserId: account.id,
+          OsmlsUserId: identity.id,
         })
         .returning();
       await record(tx, by, row, [{ field: "MemberStatus", previous: null, next: "Active", type: "New Member" }]);
@@ -479,7 +602,7 @@ export async function setCapabilities(actor: Member | null, key: unknown, capabi
 }
 
 /**
- * Sets a password with a link staff sent. The sign-in library checks the link,
+ * Sets a password with a one-time link. The sign-in library checks the link,
  * spends it, and ends the member's other sessions. Every refusal reads alike.
  */
 export async function setPasswordWithLink(token: unknown, password: unknown): Promise<void> {
@@ -487,7 +610,7 @@ export async function setPasswordWithLink(token: unknown, password: unknown): Pr
     throw new ListingError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`, { password: `Use at least ${MIN_PASSWORD_LENGTH} characters.` });
   }
   if (password.length > 128) throw new ListingError("Use 128 characters or fewer.", { password: "Use 128 characters or fewer." });
-  const refused = new ListingError("This link does not work. It may have been used, replaced, or expired. Ask MLS staff for a new one.");
+  const refused = new ListingError("This link does not work. It may have been used, replaced, or expired. Ask for a new one with “Forgot password?” on the sign-in page.");
   if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw refused;
   try {
     await auth.api.resetPassword({ body: { newPassword: password, token } });

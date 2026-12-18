@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { member, type Member } from "../src/db/schema";
 import { createListing, updateListing } from "../src/lib/listings";
-import { getMarketTime } from "../src/lib/market-time";
+import { getMarketTime, latestSettings, mlsTimes } from "../src/lib/market-time";
 import { STARTING_MARKET_TIME_SETTINGS, type MarketTimeSettings } from "../src/lib/rules/market-time";
 
 let agents: { harborMain: Member; harborBranch: Member; summit: Member; staff: Member };
@@ -351,5 +351,25 @@ describe("edges", () => {
     expect(result.offMarketDate).toBeNull();
     const ended = (await getMarketTime([first.ListingKey], { asOf: on("2026-03-20") })).get(first.ListingKey)!;
     expect(ended.offMarketDate).toBe("2026-03-11");
+  });
+});
+
+describe("a moment on a screen or in an email", () => {
+  it("is in the MLS's time zone, whatever the server's is", async () => {
+    const { timeZone } = await latestSettings();
+    const at = new Date("2026-12-18T02:30:00Z");
+    const servers = process.env.TZ;
+    const said = [];
+    try {
+      for (const zone of ["UTC", "Asia/Tokyo"]) {
+        process.env.TZ = zone;
+        said.push((await mlsTimes())(at));
+      }
+    } finally {
+      if (servers === undefined) delete process.env.TZ;
+      else process.env.TZ = servers;
+    }
+    expect(timeZone).toBe("America/Los_Angeles");
+    expect(said).toEqual(Array(2).fill("Dec 17, 2026, 6:30 PM PST"));
   });
 });

@@ -5,6 +5,7 @@
  * opens nothing; and revoking the consumer from the screen ends its access.
  */
 import { expect, test } from "@playwright/test";
+import { adminLink, openAdmin } from "./admin-menu";
 import { anyStatus, openSearch, typeInBox } from "./search-page";
 
 const password = process.env.DEMO_PASSWORD!;
@@ -19,7 +20,7 @@ test("staff add a data consumer, its token reads the feed over HTTP, and revokin
   await expect(page).toHaveURL(/\/search/);
 
   // ---- Staff add a data consumer; the token is shown once ----
-  await page.getByRole("link", { name: "Data access" }).click();
+  await openAdmin(page, "Data access");
   await expect(page.getByTestId("served-fields")).toContainText("ListingKey");
   await expect(page.getByTestId("served-fields")).not.toContainText("ShowingInstructions");
   const add = page.getByTestId("add-data-consumer");
@@ -106,7 +107,7 @@ test("the data access screen is for staff who hold Manage data access", async ({
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/search/);
-  await expect(page.getByRole("link", { name: "Data access" })).toHaveCount(0);
+  await expect(adminLink(page, "Data access")).toHaveCount(0);
   expect((await page.goto("/admin/data-access"))?.status()).toBe(404);
 });
 
@@ -116,7 +117,7 @@ test("a consumer on the public display feed reads only that feed, over HTTP", as
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/search/);
-  await page.getByRole("link", { name: "Data access" }).click();
+  await openAdmin(page, "Data access");
   // The screen says what each feed carries, and the narrower one does not list what it leaves out.
   await expect(page.getByTestId("feed-full")).toContainText("ParcelNumber");
   await expect(page.getByTestId("feed-public")).toContainText("ListPrice");

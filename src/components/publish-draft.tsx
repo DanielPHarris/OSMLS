@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { Message } from "@/components/messages";
 import { useState, useTransition } from "react";
 import { publishDraftAction } from "@/app/draft-actions";
 
@@ -69,7 +70,7 @@ export function PublishDraft({ draftKey, seal, parts, statuses, left }: { draftK
       </fieldset>
       <p className="mt-3 text-sm text-muted">Time in a draft never counts toward days on market. Once it is published, your MLS&apos;s rules apply.</p>
       {before && (
-        <div role="alert" className="mt-3 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+        <Message tone="attention" role="alert" className="mt-3">
           <p className="font-semibold">Not published yet</p>
           <p className="mt-1">
             {changed.length === 0
@@ -79,12 +80,12 @@ export function PublishDraft({ draftKey, seal, parts, statuses, left }: { draftK
                 : `These changed after you opened this page: ${changed.join(", ")}.`}{" "}
             The latest version is shown above. Check it, then publish again.
           </p>
-        </div>
+        </Message>
       )}
       {message && (
-        <p role="alert" className="mt-3 rounded-md bg-red-50 p-3 text-sm text-red-800">
+        <Message tone="refused" className="mt-3">
           {message}
-        </p>
+        </Message>
       )}
       <button type="button" className="btn mt-4" disabled={busy || !status || left > 0} onClick={publish}>
         {busy ? "Publishing…" : left > 0 ? `Finish ${left} ${left === 1 ? "thing" : "things"} to publish` : status ? `Publish as ${status}` : `Choose ${statuses.join(" or ")}`}

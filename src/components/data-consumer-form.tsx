@@ -1,20 +1,34 @@
 "use client";
 
-import { useActionState } from "react";
+import { useState } from "react";
 import type { DataConsumerFormState } from "@/app/admin-actions";
+import { Done, Outcome, ShownOnce } from "@/components/messages";
+import { useKeptForm } from "@/components/use-kept-form";
 
-/** Makes a data consumer. Its bearer token is shown here once, and cannot be read again. */
-export function DataConsumerForm({
-  action,
-  feeds,
-}: {
+type Props = {
   action: (previous: DataConsumerFormState, formData: FormData) => Promise<DataConsumerFormState>;
   feeds: { name: string; label: string }[];
-}) {
-  const [state, formAction, pending] = useActionState<DataConsumerFormState, FormData>(action, {});
+};
+
+/** Makes a data consumer. Its bearer token is shown here once, and cannot be read again. */
+export function DataConsumerForm(props: Props) {
+  const [round, setRound] = useState(0);
+  return <OneConsumer key={round} {...props} onAgain={() => setRound(round + 1)} />;
+}
+
+function OneConsumer({ action, feeds, onAgain }: Props & { onAgain: () => void }) {
+  const { state, form, pending } = useKeptForm<DataConsumerFormState>(action);
   const error = (field: string) => state.errors?.[field] && <span className="error block">{state.errors[field]}</span>;
+  if (state.ok)
+    return (
+      <Done message={state.message!} again="Add another data consumer" onAgain={onAgain}>
+        <ShownOnce title="Give them this bearer token, with which their system reads the feed" value={state.token!} copy="Copy token" testId="bearer-token">
+          It is shown only this once, and is not stored. If it is lost, revoke this data consumer and add it again.
+        </ShownOnce>
+      </Done>
+    );
   return (
-    <form action={formAction} className="space-y-3" key={state.ok ? state.token : "form"}>
+    <form {...form} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="label">
           Name of the system or company
@@ -44,17 +58,7 @@ export function DataConsumerForm({
       <button className="btn" disabled={pending}>
         Add data consumer
       </button>
-      {state.message && (
-        <p role={state.ok ? "status" : "alert"} className={state.ok ? "text-sm text-green-800" : "error"}>
-          {state.message}
-        </p>
-      )}
-      {state.token && (
-        <label className="label block">
-          The bearer token. Copy it now: it is not stored and cannot be shown again.
-          <input readOnly value={state.token} className="field w-full font-mono text-xs" data-testid="bearer-token" onFocus={(e) => e.currentTarget.select()} />
-        </label>
-      )}
+      <Outcome state={state} shown={Object.keys(state.errors ?? {})} />
     </form>
   );
 }

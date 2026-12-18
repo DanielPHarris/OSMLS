@@ -1,101 +1,92 @@
-# `docker compose up` starts the database and the application with synthetic data.
-# `docker compose up -d db` starts only the database, for local development.
+# An installation of your own, starting empty. Copy installation.env.example to .env
+# and fill it in first. To try OSMLS with invented data, use docker-compose.demo.yml.
+#
+#   docker compose up -d --build
+#   docker compose exec app pnpm admin:create --first Pat --last Lee --email pat@example.org
+#
+# Everything it keeps is in three Docker volumes: database, files and backups.
+# The application answers only on this machine (127.0.0.1). Put something that
+# provides HTTPS in front of it before anyone else uses it.
+name: osmls-installation
+
+x-osmls: &osmls
+  image: osmls-installation
+  # Made here by the app service, never fetched.
+  pull_policy: never
+  restart: unless-stopped
+  environment: &settings
+    DATABASE_URL: postgres://osmls:${OSMLS_DB_PASSWORD:?Copy installation.env.example to .env and set OSMLS_DB_PASSWORD. For the demonstration use docker-compose.demo.yml.}@db:5432/osmls
+    BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set BETTER_AUTH_SECRET in .env. See installation.env.example.}
+    BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Set BETTER_AUTH_URL in .env to the address people will use.}
+    MEDIA_DIR: /data/files
+    BACKUP_DIR: /data/backups
+    BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    SMTP_URL: ${SMTP_URL:-}
+    MAIL_FROM: ${MAIL_FROM:-}
+    OPS_EMAIL: ${OPS_EMAIL:-}
+    BACKUP_OVERDUE_HOURS: ${BACKUP_OVERDUE_HOURS:-}
+    SCHEDULED_OVERDUE_HOURS: ${SCHEDULED_OVERDUE_HOURS:-}
+    MAP_STYLE_URL: ${MAP_STYLE_URL:-}
+    MAP_DEFAULT_VIEW: ${MAP_DEFAULT_VIEW:-}
+  volumes:
+    - files:/data/files
+    - backups:/data/backups
+
 services:
+  # Not published: only the other services here can reach it.
   db:
     image: postgres:17
+    restart: unless-stopped
     environment:
       POSTGRES_USER: osmls
-      POSTGRES_PASSWORD: osmls
+      POSTGRES_PASSWORD: ${OSMLS_DB_PASSWORD:?Set OSMLS_DB_PASSWORD in .env.}
       POSTGRES_DB: osmls
-    ports:
-      - "${OSMLS_DB_PORT:-5433}:5432"
     volumes:
-      - osmls-db:/var/lib/postgresql/data
+      - database:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U osmls -d osmls"]
-      interval: 2s
+      interval: 5s
       timeout: 3s
       retries: 30
 
-  # A mail catcher for the demo and the tests: it accepts every email and delivers
-  # none. Read what was "sent" at http://localhost:8025.
-  mail:
-    image: axllent/mailpit:v1.27
-    ports:
-      - "${OSMLS_SMTP_PORT:-1025}:1025"
-      - "${OSMLS_MAIL_PORT:-8025}:8025"
-
   app:
+    <<: *osmls
     build: .
+    pull_policy: build
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      DATABASE_URL: postgres://osmls:osmls@db:5432/osmls
-      BETTER_AUTH_SECRET: dev-only-secret-change-me-before-any-real-use
-      BETTER_AUTH_URL: http://localhost:${OSMLS_PORT:-3000}
-      MEDIA_DIR: /data/media
-      DEMO_PASSWORD: osmls-demo-password
-      SMTP_URL: smtp://mail:1025
-      MAIL_FROM: OSMLS demo <no-reply@osmls.example>
-      # Monitoring. The same three values go to the scheduled command below, so
-      # that the Operations screen and the reports agree.
-      OPS_EMAIL: ${OPS_EMAIL:-}
-      BACKUP_OVERDUE_HOURS: ${BACKUP_OVERDUE_HOURS:-}
-      SCHEDULED_OVERDUE_HOURS: ${SCHEDULED_OVERDUE_HOURS:-}
-      # Any MapLibre-compatible style URL. Empty means the demo default.
-      MAP_STYLE_URL: ${MAP_STYLE_URL:-}
     ports:
-      - "${OSMLS_PORT:-3000}:3000"
-    volumes:
-      # The same folder local development uses (MEDIA_DIR=./data/media), although
-      # the two have different databases. That is why backup runs delete no files
-      # here until the folder is given to one database: see "Backup and recovery"
-      # in docs/operations.md.
-      - ./data/media:/data/media
+      - "127.0.0.1:${OSMLS_PORT:-3000}:3000"
+    # The files volume is this database's alone, so it is given to it: see "Backup
+    # and recovery" in docs/operations.md.
+    command: ["sh", "-c", "pnpm db:migrate && pnpm media:claim && pnpm start"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
 
-  # Sends due saved-search alerts, tidies expired links and import previews,
-  # and emails OPS_EMAIL when something is wrong, once an hour. A real
-  # installation would schedule `pnpm alerts:send` however it schedules jobs.
-  # Nothing here notices if this stops: see "Monitoring" in docs/operations.md.
-  alerts:
-    build: .
+  # Sends alerts that are due, tidies what has expired, and reports trouble to
+  # OPS_EMAIL, once an hour.
+  scheduled:
+    <<: *osmls
     depends_on:
-      - app
-    environment:
-      DATABASE_URL: postgres://osmls:osmls@db:5432/osmls
-      BETTER_AUTH_SECRET: dev-only-secret-change-me-before-any-real-use
-      BETTER_AUTH_URL: http://localhost:${OSMLS_PORT:-3000}
-      SMTP_URL: smtp://mail:1025
-      MAIL_FROM: OSMLS demo <no-reply@osmls.example>
-      OPS_EMAIL: ${OPS_EMAIL:-}
-      BACKUP_OVERDUE_HOURS: ${BACKUP_OVERDUE_HOURS:-}
-      SCHEDULED_OVERDUE_HOURS: ${SCHEDULED_OVERDUE_HOURS:-}
-      # The folder the application stores files in, so that this can tell
-      # whether it can be written to.
-      MEDIA_DIR: /data/media
-    volumes:
-      - ./data/media:/data/media
-    command: ["sh", "-c", "while true; do sleep 3600; pnpm alerts:send; done"]
+      app:
+        condition: service_healthy
+    command: ["sh", "-c", "while true; do pnpm alerts:send; sleep 3600; done"]
 
-  # Takes a backup of the database and the photo and document files together,
-  # once a day, keeps the last 14, and then deletes files no record refers to
-  # any more, if the media folder has been given to this database with
-  # `docker compose run --rm backup pnpm media:claim`. Backups are written to ./data/backups on this machine: copying
-  # them somewhere else is for the installation to arrange.
+  # Backs up the database and the files together when it starts and once a day.
+  # They stay on this machine: copying them elsewhere is yours to arrange.
   backup:
-    build: .
+    <<: *osmls
     depends_on:
-      - app
-    environment:
-      DATABASE_URL: postgres://osmls:osmls@db:5432/osmls
-      MEDIA_DIR: /data/media
-      BACKUP_DIR: /data/backups
-      BACKUP_KEEP: "14"
-    volumes:
-      - ./data/media:/data/media
-      - ./data/backups:/data/backups
-    command: ["sh", "-c", "while true; do sleep 86400; pnpm backup; done"]
+      app:
+        condition: service_healthy
+    command: ["sh", "-c", "while true; do pnpm backup; sleep 86400; done"]
 
 volumes:
-  osmls-db:
+  database:
+  files:
+  backups:

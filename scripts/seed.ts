@@ -1,7 +1,8 @@
 /*
  * Loads synthetic demo data: two brokerages, six agents, two MLS staff, two
  * suspended accounts, and fifty-five listings with up to a year of history. Every person, office, and address here is invented.
- * Does nothing if the database already has offices.
+ * For a demonstration or for development, never for an MLS's own installation:
+ * does nothing if the database already has an office or a member.
  */
 import { eq } from "drizzle-orm";
 import { db, pool } from "../src/db";
@@ -16,7 +17,7 @@ import { daysAgo } from "./days-ago";
 const password = process.env.DEMO_PASSWORD;
 if (!password) throw new Error("DEMO_PASSWORD is not set. Copy .env.example to .env.");
 
-if ((await db.select({ k: office.OfficeKey }).from(office).limit(1)).length > 0) {
+if ((await db.select({ k: office.OfficeKey }).from(office).limit(1)).length > 0 || (await db.select({ k: member.MemberKey }).from(member).limit(1)).length > 0) {
   console.log("Database already has data; seed skipped.");
   await pool.end();
   process.exit(0);

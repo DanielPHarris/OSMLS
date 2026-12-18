@@ -8,7 +8,8 @@
  * to the caller as it would to staff on a system without email.
  */
 import { and, eq, inArray, like } from "drizzle-orm";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db, pool } from "../src/db";
 import { account, historyTransactional, member, office, property, savedSearch, session, share, user, verification, type Member } from "../src/db/schema";
 import { resumeAlert, sendDueAlerts, setAlertFrequency } from "../src/lib/alerts";
@@ -34,7 +35,7 @@ import { createShare, getSharedPage, getSharedPhoto } from "../src/lib/shares";
 
 const run = Date.now();
 const NO_SUCH_KEY = "00000000-0000-4000-8000-000000000000";
-const REFUSED_LINK = "This link does not work. It may have been used, replaced, or expired. Ask MLS staff for a new one.";
+const REFUSED_LINK = "This link does not work. It may have been used, replaced, or expired. Ask for a new one with “Forgot password?” on the sign-in page.";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 let staff: Member;
 let agent: Member;
@@ -222,22 +223,19 @@ describe("password links", () => {
 });
 
 describe("password links made while something else is changing the account", () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  /** Holds the next link at the moment it is about to be stored, until released. */
+  /** Holds the next link at the moment it is about to be stored, until released: another connection has the table it is written to. */
   async function pauseNextLink() {
-    const adapter = (await auth.$context).internalAdapter;
-    const store = adapter.createVerificationValue.bind(adapter);
-    let release!: () => void;
-    let reached!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const paused = new Promise<void>((resolve) => (reached = resolve));
-    vi.spyOn(adapter, "createVerificationValue").mockImplementationOnce(async (...args: Parameters<typeof store>) => {
-      reached();
-      await gate;
-      return store(...args);
-    });
-    return { paused, release };
+    const other = new Client({ connectionString: process.env.DATABASE_URL });
+    await other.connect();
+    await other.query(`begin; lock table "verification" in exclusive mode`);
+    const waiting = async () => (await other.query(`select 1 from pg_locks where relation = '"verification"'::regclass and not granted`)).rowCount! > 0;
+    return {
+      reached: () => vi.waitUntil(waiting, { timeout: 5_000 }),
+      release: async () => {
+        await other.query("commit");
+        await other.end();
+      },
+    };
   }
   const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
   const links = async (m: Member) => (await db.select().from(verification).where(eq(verification.value, m.OsmlsUserId))).length;
@@ -249,11 +247,11 @@ describe("password links made while something else is changing the account", () 
     const next = `overlap-${run}-${++serial}@osmls.example`;
     const hold = await pauseNextLink();
     const reset = sendPasswordLink(staff, made.MemberKey);
-    await hold.paused;
+    await hold.reached();
     // The email change is asked for while the reset's link is still being made.
     const change = changeMemberEmail(staff, made.MemberKey, next);
     await settle();
-    hold.release();
+    await hold.release();
     const [link] = await Promise.all([reset, change]);
     expect((await fresh(made)).MemberEmail).toBe(next);
     // The reset's link belonged to the old address: it must not set the password.
@@ -266,10 +264,10 @@ describe("password links made while something else is changing the account", () 
     const { member: made } = await add();
     const hold = await pauseNextLink();
     const first = sendPasswordLink(staff, made.MemberKey);
-    await hold.paused;
+    await hold.reached();
     const second = sendPasswordLink(staff, made.MemberKey);
     await settle();
-    hold.release();
+    await hold.release();
     const [one, two] = await Promise.all([first, second]);
     expect(await links(made)).toBe(1);
     expect(tokenOf(one)).not.toBe(tokenOf(two));
@@ -282,12 +280,12 @@ describe("password links made while something else is changing the account", () 
     const values = input();
     const hold = await pauseNextLink();
     const adding = createMember(staff, values);
-    await hold.paused;
+    await hold.reached();
     // The member exists by now; their welcome link is still being made.
     const [made] = await db.select().from(member).where(eq(member.MemberMlsId, values.memberId));
     const reset = sendPasswordLink(staff, made.MemberKey);
     await settle();
-    hold.release();
+    await hold.release();
     const [welcome, later] = await Promise.all([adding, reset]);
     expect(await links(made)).toBe(1);
     expect(await works(tokenOf(welcome.passwordLink), "the-welcome-link-pw")).toBe(false);

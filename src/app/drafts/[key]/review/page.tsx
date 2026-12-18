@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Message } from "@/components/messages";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ListingDetails, ListingPhotos, ShowingDetails } from "@/components/listing-details";
@@ -82,14 +83,14 @@ export default async function ReviewPage({ params }: { params: Promise<{ key: st
         {photoKeys.length === 0 && <p>There are no photos. Members would see this listing without any. You can add them afterwards.</p>}
         {asListing.Latitude == null && <p>There is no map location, so it will not appear on the map in a search.</p>}
         {found.setAside.length > 0 && (
-          <p className="rounded-md bg-amber-50 p-3 text-amber-900">
+          <Message tone="attention">
             Not part of the listing, because {asListing.PropertyType} is not asked for {found.setAside.length === 1 ? "it" : "them"}: {found.setAside.join(", ")}. Publishing discards {found.setAside.length === 1 ? "this answer" : "these answers"}.
-          </p>
+          </Message>
         )}
         {found.retired.length > 0 && (
-          <p className="rounded-md bg-amber-50 p-3 text-amber-900">
+          <Message tone="attention">
             Not part of the listing, because your MLS no longer asks: {found.retired.join(", ")}. Publishing discards {found.retired.length === 1 ? "this answer" : "these answers"}.
-          </p>
+          </Message>
         )}
         <p className="text-muted">{found.blank.length === 0 ? "Every question has an answer." : found.blank.length > 15 ? `${found.blank.length} optional questions were left blank. They are shown as blank or not answered, never as zero or no.` : `Left blank: ${found.blank.join(", ")}.`}</p>
       </section>

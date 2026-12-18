@@ -1,8 +1,48 @@
 # Operations
 
-Running an OSMLS installation: backup and recovery, monitoring, and what committing listing changes one at a time was measured to cost.
+Running an OSMLS installation: starting one, backup and recovery, monitoring, and what committing listing changes one at a time was measured to cost.
 
 [Back to the README](../README.md)
+
+## Starting an installation
+
+The [installation guide](installation.md) goes step by step through installing, HTTPS,
+email, upgrading, going back and restoring. This is what lies behind it.
+
+- **The first administrator is made once.** When there is any member, of any kind,
+  `pnpm admin:create` changes nothing. An administrator adds everyone else under **Members**
+  ([administration guide](administration.md)).
+- **It refuses weak settings:** no `BETTER_AUTH_SECRET`, a short one, or the sample
+  published in this repository, and no `BETTER_AUTH_URL`.
+- **It does not start with a secret anyone can read.** `pnpm start`, which the Docker
+  setup uses, refuses the published sample or none at all, every time and not only on the
+  first day. Only `OSMLS_DEMONSTRATION=yes`, which `docker-compose.demo.yml` sets, lets it
+  by: never set it on an installation of your own. Changing the secret signs everyone out and, less visibly, forgets which
+  addresses asked not to be emailed ([below](#backup-and-recovery)). Running `next start`
+  directly skips the check.
+- **An image holds what was in the folder it was built from,** apart from what
+  `.dockerignore` names. Settings, data and `*.local.md` notes are left out. Check before
+  giving an image to anyone if you keep other private files there.
+- **Demonstration data is never added** unless it is asked for, and not to an
+  installation that has a member. `docker-compose.demo.yml` is the demonstration.
+
+### Restoring an administrator
+
+For an administrator who cannot sign in, when email is off or does not reach them and no
+other administrator can send them a link:
+
+```bash
+docker compose exec app pnpm admin:restore --email pat@example.org
+```
+
+It prints a link with which they choose a new password. It works once, for 24 hours.
+
+- **Everything that could get into the account before stops working at once:** the old
+  password, any earlier link, and everywhere it was signed in.
+- **Only someone who is an administrator now:** active staff who hold "Manage staff". It
+  makes no one an administrator, and reinstates no one who is suspended. Given anyone
+  else, or no address, it changes nothing and lists the administrators there are.
+- **It is recorded** on that member's page as "Access Restored".
 
 ## Backup and recovery
 
@@ -19,6 +59,7 @@ to arrange.
 
 ```bash
 pnpm backup                                             # one backup, into BACKUP_DIR (default ./data/backups)
+pnpm backup:check ./data/backups/backup-20261121T010203Z-ab12cd   # is it whole, and can this version restore it? Changes nothing
 pnpm restore ./data/backups/backup-20261121T010203Z-ab12cd   # into an empty database and an empty media folder
 pnpm db:migrate                                         # after a restore: brings an older backup's schema forward
 ```

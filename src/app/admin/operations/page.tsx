@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
+import { Message } from "@/components/messages";
 import type { JobRun } from "@/db/schema";
-import { formatDateTime } from "@/lib/format";
+import { mlsTimes } from "@/lib/market-time";
 import { CONDITIONS, getOperationsStatus, type Condition } from "@/lib/operations";
 import { requireMember } from "@/lib/session";
 
@@ -22,6 +23,7 @@ const Tasks = ({ run }: { run: JobRun }) => (
 );
 
 export default async function OperationsPage() {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // Null for anyone who does not manage settings: the screen does not exist for them.
   const status = await getOperationsStatus(current);
@@ -78,10 +80,10 @@ export default async function OperationsPage() {
           Scheduled command
         </h2>
         {scheduled.overdue && (
-          <p className="text-sm font-semibold text-red-700" role="alert">
+          <Message tone="attention" role="alert">
             {scheduled.last ? "No run has completed recently. It may have stopped." : "It has never completed a run here."} Alerts are not being sent and nothing on this
             screen is being reported by email.
-          </p>
+          </Message>
         )}
         {scheduled.last && (
           <>
@@ -98,9 +100,9 @@ export default async function OperationsPage() {
           Backups
         </h2>
         {backup.overdue && (
-          <p className="text-sm font-semibold text-red-700" role="alert">
+          <Message tone="attention" role="alert">
             A backup is overdue.
-          </p>
+          </Message>
         )}
         <p className="text-sm">{backup.lastSuccessful ? `Last successful backup: ${formatDateTime(backup.lastSuccessful.FinishedAt)}.` : "No backup has succeeded yet."}</p>
         {backup.last && backup.last.Outcome === "Failed" && <p className="text-sm">The latest backup, at {formatDateTime(backup.last.FinishedAt)}, failed.</p>}

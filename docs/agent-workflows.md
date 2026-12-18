@@ -475,7 +475,7 @@ on a saved search emailed to themself on a schedule.
 - **The operator's mail server.** Set `SMTP_URL` and `MAIL_FROM`. With either
   unset, email is off: the screens say so, links can still be made and copied, and
   alerts cannot be switched on.
-- **The demo delivers nothing.** `docker compose up` starts a
+- **The demo delivers nothing.** It (`docker-compose.demo.yml`) starts a
   [Mailpit](https://mailpit.axllent.org/) mail catcher; read what was "sent" at
   http://localhost:8025.
 - **Plain text, and no listing data.** A sharing email has the member's name and

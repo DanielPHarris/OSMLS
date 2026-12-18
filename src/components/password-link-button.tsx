@@ -2,26 +2,26 @@
 
 import { useActionState } from "react";
 import type { MemberFormState } from "@/app/admin-actions";
+import { Outcome, ShownOnce } from "@/components/messages";
+import { PASSWORD_LINK_HOURS } from "@/lib/rules/local";
+
+/** A member's password link, to be passed on by hand. */
+export const PasswordLinkToPassOn = ({ link, ifLost }: { link: string; ifLost: React.ReactNode }) => (
+  <ShownOnce title="Give them this link to choose their password" value={link} copy="Copy link" testId="password-link">
+    It is shown only this once, and works once, for {PASSWORD_LINK_HOURS} hours. {ifLost}
+  </ShownOnce>
+);
 
 /** Sends a member a new password link. If it could not be emailed, it is shown here once. */
-export function PasswordLinkButton({ action }: { action: () => Promise<MemberFormState> }) {
+export function PasswordLinkButton({ action, emailed }: { action: () => Promise<MemberFormState>; emailed: boolean }) {
   const [state, formAction, pending] = useActionState<MemberFormState, FormData>(action, {});
   return (
     <form action={formAction} className="space-y-2">
       <button className="btn-secondary" disabled={pending}>
-        Send a new password link
+        {emailed ? "Send a new password link" : "Make a new password link"}
       </button>
-      {state.message && (
-        <p role={state.ok ? "status" : "alert"} className={state.ok ? "text-sm text-green-800" : "error"}>
-          {state.message}
-        </p>
-      )}
-      {state.link && (
-        <label className="label block">
-          The link. Copy it now: it is not shown again.
-          <input readOnly value={state.link} className="field w-full font-mono text-xs" data-testid="password-link" onFocus={(e) => e.currentTarget.select()} />
-        </label>
-      )}
+      <Outcome state={state} />
+      {state.link && <PasswordLinkToPassOn key={state.link} link={state.link} ifLost="If it is lost, make another here." />}
     </form>
   );
 }

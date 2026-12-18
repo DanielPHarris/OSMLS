@@ -1,11 +1,13 @@
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
-import { formatDateTime } from "@/lib/format";
+import { FieldError, Message } from "@/components/messages";
+import { mlsTimes } from "@/lib/market-time";
 import { requireMember } from "@/lib/session";
 import { ACCUMULATING_CHOICES, MAX_RELISTING_GAP_DAYS, SETTING_LABELS, getSettingsForAdmin, getSettingsHistory } from "@/lib/settings";
 import { saveSettingsAction } from "../../admin-actions";
 
 export default async function SettingsPage() {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // Null for anyone who does not manage settings: the screen does not exist for them.
   const settings = await getSettingsForAdmin(current);
@@ -43,13 +45,16 @@ export default async function SettingsPage() {
               {SETTING_LABELS.relistingGapDays}
               <input name="relistingGapDays" type="number" min={0} max={MAX_RELISTING_GAP_DAYS} step={1} required defaultValue={settings.relistingGapDays} className="field" />
               <span className="text-xs font-normal text-muted">A relisting continues the earlier count only if fewer days than this passed.</span>
+              <FieldError name="relistingGapDays" />
             </label>
             <label className="label">
               {SETTING_LABELS.gapEndpoint}
-              <select name="gapEndpoint" defaultValue={settings.gapEndpoint} className="field">
+              {/* Begun again when what is saved changes, which a drop-down does not see for itself. */}
+              <select key={settings.gapEndpoint} name="gapEndpoint" defaultValue={settings.gapEndpoint} className="field">
                 <option value="entered">When the new listing was entered</option>
                 <option value="onMarket">When the new listing first went on the market</option>
               </select>
+              <FieldError name="gapEndpoint" />
             </label>
             <label className="label">
               {SETTING_LABELS.timeZone}
@@ -58,6 +63,7 @@ export default async function SettingsPage() {
                 An IANA name. It also decides calendar dates elsewhere in OSMLS, such as the date a listing went on the
                 market. Dates and times already stored are not rewritten.
               </span>
+              <FieldError name="timeZone" />
             </label>
           </div>
           <label className="flex items-center gap-2 text-sm">
@@ -68,13 +74,14 @@ export default async function SettingsPage() {
             <input type="checkbox" name="addressFallback" defaultChecked={settings.addressFallback} />
             {SETTING_LABELS.addressFallback}
           </label>
-          <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm" data-testid="recalculation-notice">
+          <Message tone="attention" role="note" testId="recalculation-notice">
             A change recalculates days on market and cumulative days on market for every listing, past and present, as soon
             as it is saved. Earlier figures are not kept.
-          </p>
+          </Message>
           <label className="label block">
             Reason for the change
             <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
+            <FieldError name="reason" />
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" name="confirm" required />I understand this changes the figures shown for past listings.

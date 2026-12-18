@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { Message, SaysWhatWent } from "@/components/messages";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { RetiredFieldsNotice } from "@/components/described-fields";
+import { mlsTimes } from "@/lib/market-time";
 import { getActivity, type ActivityEvent, type ActivityListing } from "@/lib/activity";
-import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { MAX_ACTIVITY_LISTINGS } from "@/lib/rules/local";
 import { requireMember } from "@/lib/session";
 import { markActivitySeenAction } from "../../../saved-work-actions";
@@ -20,7 +22,8 @@ function describe(event: ActivityEvent, listing: ActivityListing): string {
   return `Status ${event.previous} → ${event.next}${closing}`;
 }
 
-function Listings({ listings, testId }: { listings: ActivityListing[]; testId: string }) {
+async function Listings({ listings, testId }: { listings: ActivityListing[]; testId: string }) {
+  const formatDateTime = await mlsTimes();
   return (
     <ul className="card divide-y divide-line !p-0" data-testid={testId}>
       {listings.map((listing) => (
@@ -55,6 +58,7 @@ function Listings({ listings, testId }: { listings: ActivityListing[]; testId: s
 }
 
 export default async function ActivityPage({ params }: { params: Promise<{ key: string }> }) {
+  const formatDateTime = await mlsTimes();
   const current = await requireMember();
   const { key } = await params;
   // Null for someone else's saved search and for one that does not exist alike.
@@ -84,60 +88,62 @@ export default async function ActivityPage({ params }: { params: Promise<{ key: 
           whichever came last. Changes to anything else are not activity.
         </p>
         {ignored.length > 0 && (
-          <p role="status" className="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900" data-testid="ignored-criteria">
+          <Message tone="attention" className="mt-2" testId="ignored-criteria">
             Some of what this search was saved with is no longer available and was ignored: {ignored.join(", ")}.
-          </p>
+          </Message>
         )}
         <RetiredFieldsNotice retired={retired} />
       </div>
 
-      {shown.length === 0 ? (
-        <p className="card text-sm text-muted" data-testid="no-activity">
-          Nothing new since then.
-        </p>
-      ) : (
-        <>
-          <div className="card space-y-2" data-testid="mark-seen">
-            {moreListings && (
-              <p className="text-sm" data-testid="more-listings">
-                Showing the {MAX_ACTIVITY_LISTINGS} most recently changed listings. More have activity than are shown
-                here; how many was not counted.
+      <SaysWhatWent className="space-y-6">
+        {shown.length === 0 ? (
+          <p className="card text-sm text-muted" data-testid="no-activity">
+            Nothing new since then.
+          </p>
+        ) : (
+          <>
+            <div className="card space-y-2" data-testid="mark-seen">
+              {moreListings && (
+                <p className="text-sm" data-testid="more-listings">
+                  Showing the {MAX_ACTIVITY_LISTINGS} most recently changed listings. More have activity than are shown
+                  here; how many was not counted.
+                </p>
+              )}
+              <ActionForm action={markActivitySeenAction.bind(null, savedSearch.SavedSearchKey, activity.through)} goes>
+                <button className="btn">{unseenToo.length > 0 ? "Mark all as seen, including what is not shown" : "Mark as seen"}</button>
+              </ActionForm>
+              <p className="text-xs text-muted" data-testid="mark-seen-note">
+                {unseenToo.length > 0
+                  ? `This clears everything up to when this page was loaded, not only what you can see. It also clears: ${unseenToo.join("; and ")}.`
+                  : "This clears what is shown here. Anything that changed after this page was loaded stays."}
               </p>
-            )}
-            <ActionForm action={markActivitySeenAction.bind(null, savedSearch.SavedSearchKey, activity.through)}>
-              <button className="btn">{unseenToo.length > 0 ? "Mark all as seen, including what is not shown" : "Mark as seen"}</button>
-            </ActionForm>
-            <p className="text-xs text-muted" data-testid="mark-seen-note">
-              {unseenToo.length > 0
-                ? `This clears everything up to when this page was loaded, not only what you can see. It also clears: ${unseenToo.join("; and ")}.`
-                : "This clears what is shown here. Anything that changed after this page was loaded stays."}
-            </p>
-          </div>
+            </div>
 
-          {matching.length > 0 && (
-            <section className="space-y-2" aria-labelledby="matching-heading">
-              <h2 id="matching-heading" className="text-base font-semibold">
-                Matching this search now ({matching.length})
-              </h2>
-              <Listings listings={matching} testId="activity-matching" />
-            </section>
-          )}
-          {mayNoLongerMatch.length > 0 && (
-            <section className="space-y-2" aria-labelledby="left-heading">
-              <h2 id="left-heading" className="text-base font-semibold">
-                May no longer match ({mayNoLongerMatch.length})
-              </h2>
-              <p className="text-sm text-muted" data-testid="may-no-longer-match-note">
-                These listings do not match the search now, and would with their status and list price as they were at
-                the time above. Only status and list price are taken from history. Everything else the search asks for
-                is checked against the listing as it is today, so a listing whose bedrooms, address, or map location
-                also changed can appear here without ever having matched, or be missing although it did.
-              </p>
-              <Listings listings={mayNoLongerMatch} testId="activity-may-no-longer-match" />
-            </section>
-          )}
-        </>
-      )}
+            {matching.length > 0 && (
+              <section className="space-y-2" aria-labelledby="matching-heading">
+                <h2 id="matching-heading" className="text-base font-semibold">
+                  Matching this search now ({matching.length})
+                </h2>
+                <Listings listings={matching} testId="activity-matching" />
+              </section>
+            )}
+            {mayNoLongerMatch.length > 0 && (
+              <section className="space-y-2" aria-labelledby="left-heading">
+                <h2 id="left-heading" className="text-base font-semibold">
+                  May no longer match ({mayNoLongerMatch.length})
+                </h2>
+                <p className="text-sm text-muted" data-testid="may-no-longer-match-note">
+                  These listings do not match the search now, and would with their status and list price as they were at
+                  the time above. Only status and list price are taken from history. Everything else the search asks for
+                  is checked against the listing as it is today, so a listing whose bedrooms, address, or map location
+                  also changed can appear here without ever having matched, or be missing although it did.
+                </p>
+                <Listings listings={mayNoLongerMatch} testId="activity-may-no-longer-match" />
+              </section>
+            )}
+          </>
+        )}
+      </SaysWhatWent>
       <p>
         <Link href={`/saved-searches/${savedSearch.SavedSearchKey}/run`} className="btn-secondary">
           Run this search

@@ -23,8 +23,8 @@ export const MAX_ACTIVITY_EVENTS_PER_LISTING = 10;
 // Printable reports. A report that is cut short by either limit says so.
 export const MAX_LISTINGS_PER_REPORT = 50;
 export const MAX_PHOTOS_PER_REPORT = 6;
-/** Where maps open when there is nothing else to centre on. The demo's invented towns sit here. */
-export const DEFAULT_MAP_VIEW = { longitude: -122.26, latitude: 47.31, zoom: 10 };
+/** Where maps open when there is nothing to centre on and MAP_DEFAULT_VIEW is not set: the whole of the United States. */
+export const DEFAULT_MAP_VIEW = { longitude: -98.6, latitude: 39.8, zoom: 3 };
 /** Used when MAP_STYLE_URL is not set. Any MapLibre-compatible style URL works. */
 export const DEFAULT_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty";
 // Links shared with clients. Every link expires; there is no permanent one.
@@ -39,8 +39,10 @@ export const SHARE_RECORD_RETENTION_DAYS = 30;
 // the mail server refused, or this many whose outcome is not known.
 export const MAX_ALERT_FAILURES = 5;
 export const MAX_UNCERTAIN_ALERT_SENDS = 3;
-// How long a "set your password" link sent by MLS staff works.
+// How long a "set your password" link works.
 export const PASSWORD_LINK_HOURS = 24;
+// How many links a member can have emailed to them within an hour by asking on the sign-in page.
+export const FORGOTTEN_LINKS_PER_HOUR = 3;
 export const MIN_PASSWORD_LENGTH = 12;
 
 // Compliance flags.
