@@ -875,7 +875,7 @@ The maintainer has since added one phase:
    | --- | --- | --- |
    | 1 | A clean start: no demonstration data unless it is asked for, and a command that makes the first administrator | Built 2026-12-17 and reviewed |
    | 2 | Getting back in: "forgot password" by email for members, and a separate command for the operator to restore an administrator without email | Built 2026-12-17 and reviewed |
-   | 3 | The installation guide, followed from the beginning on an empty system, and a tested upgrade | Built 2026-12-17, in review |
+   | 3 | The installation guide, followed from the beginning on an empty system, and a tested upgrade | Built 2026-12-17 and reviewed |
 
    Rules across the phase:
    - **The first administrator is made once.** When there is any member, the command
@@ -894,6 +894,10 @@ The maintainer has since added one phase:
 
    This makes OSMLS independently installable. It does not make it ready for an MLS to
    depend on.
+
+   Tried so far only on one Mac, by those who wrote the guide
+   ([what has been tried](docs/installation.md#what-has-been-tried)). A Linux server, a real
+   web address, and someone following it who did not write it are still to come.
 
    Not included: two-step sign-in, a screen for staff to manage fields, broker access,
    backups kept elsewhere, and migration.

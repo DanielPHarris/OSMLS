@@ -232,10 +232,13 @@ docker compose up -d --build
 The database is brought up to date by itself as it starts. Your members, listings, files
 and settings stay where they are.
 
-**5. Check it.** `docker compose ps` should again show four services, with `app` and `db`
-`(healthy)`. Sign in and open a listing you know, with its photos.
+**5. Check it yourself, at once, before telling anyone it is back.** `docker compose ps`
+should again show four services, with `app` and `db` `(healthy)`. Sign in, open a listing
+you know with its photos, and look at **Administration**, then **Operations**.
 
-If `app` is not healthy after a few minutes, go back.
+If `app` is not healthy after a few minutes, or something is wrong, go back now. From the
+moment it starts, people can sign in and enter things, and **going back to the backup loses
+whatever was entered after it was made.** The sooner you decide, the less that is.
 
 ## Go back to the version before
 
@@ -268,8 +271,12 @@ ls drizzle/*.sql | wc -l
 
 - **The database has more:** it has moved on, and the older version cannot use it. Return
   to the backup you made in step 3 of the upgrade, by following
-  [Restore a backup](#restore-a-backup). Nobody could use OSMLS after that backup was made,
-  so nothing they entered is lost.
+  [Restore a backup](#restore-a-backup).
+
+  **This loses everything entered after that backup was made.** If the new version never
+  started, that is nothing, since nobody could use OSMLS in between. If it started and
+  people used it before the problem was found, their work since then is lost. Tell them, and
+  first note what you can of it from the screens, if they still open.
 
 When you are ready to upgrade again, run `git checkout main` before `git pull`.
 
@@ -278,7 +285,8 @@ When you are ready to upgrade again, run `git checkout main` before `git pull`.
 For going back, for a new server, or after losing a disk.
 
 A backup is restored only into an empty OSMLS, so nothing is ever overwritten by mistake.
-That means any data already on this computer is deleted first. **Check the backup before
+That means any data already on this computer is deleted first, and **whatever was entered
+after the backup was made is lost.** **Check the backup before
 deleting anything,** as step 2 does. If you can, restore on a different computer and leave
 this one as it is until the other works.
 
