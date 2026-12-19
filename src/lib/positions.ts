@@ -3,7 +3,7 @@ import { db, type Tx } from "../db";
 import { brokerage, member, office, position, type Member } from "../db/schema";
 import { can } from "./access";
 import { ListingError } from "./listings";
-import { POSITIONS, type Position } from "./lookups";
+import { MAY_HOLD, POSITIONS, type Position } from "./lookups";
 import { actingStaff, checkedReason, recordChanges, takeAuthorityTurn } from "./members";
 
 /*
@@ -15,9 +15,10 @@ import { actingStaff, checkedReason, recordChanges, takeAuthorityTurn } from "./
  * starting another: no listing, member or permission is touched, and what the
  * last one did stays recorded as theirs.
  *
- * Only MLS staff who manage offices give and end positions. Holding a position
- * gives no power over listings yet: that is what authority.ts will read these
- * for. OSMLS never works out for itself who a responsible broker is. Until
+ * Only MLS staff who manage offices give and end positions. What a position
+ * allows over a listing is decided in access.ts (authorityOver), from the
+ * positions a member holds as loaded with them (brokerage.ts). OSMLS never
+ * works out for itself who a responsible broker is. Until
  * staff put someone in the position there is none, and nothing depends on
  * there being one.
  */
@@ -26,13 +27,6 @@ const notFound = () => new ListingError("Not found.");
 const isKey = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(v);
 const refuse = (message: string, field: string): never => {
   throw new ListingError(message, { [field]: message });
-};
-
-/** Which kinds of member may hold each position. The responsible broker and a manager are agents. */
-const MAY_HOLD: Record<Position, readonly string[]> = {
-  "Responsible Broker": ["agent"],
-  Manager: ["agent"],
-  Administrator: ["agent", "brokerage"],
 };
 
 /** A position as it is written into history and shown: "Responsible Broker, Lakeside" or "Manager, the whole of Harborview". */
@@ -234,4 +228,31 @@ export async function candidatesFor(reader: Pick<typeof db, "select">, officeKey
     .innerJoin(office, eq(office.OfficeKey, member.OfficeKey))
     .where(and(eq(office.OsmlsBrokerageKey, at.OsmlsBrokerageKey), eq(member.MemberStatus, "Active"), inArray(member.OsmlsRole, ["agent", "brokerage"])))
     .orderBy(asc(member.MemberLastName), asc(member.MemberFirstName));
+}
+
+/**
+ * Who answers for a listing: the responsible broker of the office it is
+ * serviced from, or failing that of the brokerage that holds it. Only a
+ * position in the brokerage that holds the listing counts, so an office that
+ * has gone to another brokerage brings nobody with it. Null where there is
+ * none, or the one there is suspended or has left.
+ */
+export async function responsibleBrokerOfListing(reader: Pick<typeof db, "select">, listing: { ListOfficeKey: string; OsmlsBrokerageKey: string }): Promise<{ MemberKey: string; name: string; email: string } | null> {
+  const rows = await reader
+    .select({ MemberKey: member.MemberKey, name: member.MemberFullName, email: member.MemberEmail, forOffice: position.OfficeKey })
+    .from(position)
+    .innerJoin(member, eq(member.MemberKey, position.MemberKey))
+    .innerJoin(office, eq(office.OfficeKey, member.OfficeKey))
+    .where(
+      and(
+        eq(position.Position, "Responsible Broker"),
+        isNull(position.EndTimestamp),
+        eq(position.BrokerageKey, listing.OsmlsBrokerageKey),
+        or(isNull(position.OfficeKey), eq(position.OfficeKey, listing.ListOfficeKey)),
+        eq(member.MemberStatus, "Active"),
+        eq(member.OsmlsRole, "agent"),
+        eq(office.OsmlsBrokerageKey, listing.OsmlsBrokerageKey),
+      ),
+    );
+  return rows.find((r) => r.forOffice != null) ?? rows[0] ?? null;
 }

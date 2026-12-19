@@ -233,7 +233,7 @@ describe("a brokerage is a record, and a listing names the one that holds it", (
     }
     // Nobody at Summit gained anything over it.
     const atSummit = await addAgent(summit);
-    await expect(updateListing(atSummit, made.ListingKey, fields({ StreetNumber: made.StreetNumber, ListPrice: "1" }))).rejects.toThrow("Only the listing agent or MLS staff can change this listing.");
+    await expect(updateListing(atSummit, made.ListingKey, fields({ StreetNumber: made.StreetNumber, ListPrice: "1" }))).rejects.toThrow("Only the listing agent, someone with a position over it at its brokerage, or MLS staff can change this listing.");
     expect((await getListing(made.ListingKey, await asLoaded(atSummit)))!.documents).toHaveLength(0);
     // Nor did an agent who stayed at Harborview, who was never on this listing; and MLS staff still can correct it.
     await expect(updateListing(stays, made.ListingKey, fields({ StreetNumber: made.StreetNumber, ListPrice: "1" }))).rejects.toThrow("Only the listing agent");

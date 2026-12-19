@@ -1,5 +1,5 @@
 import type { Member, Property } from "../db/schema";
-import type { Capability, DocumentPermission } from "./lookups";
+import { MAY_HOLD, POSITIONS, type Capability, type DocumentPermission, type Position } from "./lookups";
 import { SHOWING_OPEN_TO_MEMBERS_STATUSES } from "./rules/status";
 
 /*
@@ -10,8 +10,18 @@ import { SHOWING_OPEN_TO_MEMBERS_STATUSES } from "./rules/status";
  */
 
 export type Viewer =
-  | (Pick<Member, "MemberKey" | "OfficeKey" | "OsmlsRole" | "MemberStatus"> & Partial<Pick<Member, "OsmlsCapabilities">> & InBrokerage)
+  | (Pick<Member, "MemberKey" | "OfficeKey" | "OsmlsRole" | "MemberStatus"> & Partial<Pick<Member, "OsmlsCapabilities">> & InBrokerage & WithPositions)
   | null;
+
+/** A position a member holds now: which, in which brokerage, and for which office (null for the whole brokerage). */
+export type HeldNow = { Position: string; BrokerageKey: string; OfficeKey: string | null };
+
+/**
+ * The positions the member holds now, as found when the member was loaded
+ * (brokerage.ts). Where they were not loaded, the member has no authority from
+ * any: less, never more.
+ */
+export type WithPositions = { OsmlsPositions?: readonly HeldNow[] };
 
 /**
  * The brokerage of the office the member is in, as found when the member was
@@ -70,6 +80,44 @@ export const isListingAgent = (viewer: Viewer, listing: Pick<Property, "ListAgen
   isActive(viewer) && viewer.OsmlsRole === "agent" && viewer.MemberKey === listing.ListAgentKey && isWithListingBrokerage(viewer, listing);
 
 /**
+ * The authority a member has over a listing from a position they hold, as the
+ * highest such position, or null. A position reaches a listing when:
+ *
+ * - its holder is active, and of a kind that may hold it;
+ * - its holder is still with the brokerage the position is in;
+ * - that brokerage is the one that holds the listing; and
+ * - it is held for the whole brokerage, or for the office the listing is
+ *   serviced from.
+ *
+ * So it ends with the position, with a suspension, and with either the member
+ * or the listing's office leaving the brokerage, at once and with nothing to
+ * clear. A responsible broker and a manager may do the same things. An
+ * administrator may work on the listing as its agent can, and is not shown
+ * when its agreement ends.
+ */
+export function authorityOver(viewer: Viewer, listing: Pick<Property, "ListOfficeKey" | "OsmlsBrokerageKey">): Position | null {
+  if (!isActive(viewer) || viewer.OsmlsBrokerageKey == null) return null;
+  const reaching = (viewer.OsmlsPositions ?? []).filter(
+    (p) =>
+      (MAY_HOLD[p.Position as Position] ?? []).includes(viewer.OsmlsRole) &&
+      p.BrokerageKey === viewer.OsmlsBrokerageKey &&
+      p.BrokerageKey === listing.OsmlsBrokerageKey &&
+      (p.OfficeKey == null || p.OfficeKey === listing.ListOfficeKey),
+  );
+  return POSITIONS.find((held) => reaching.some((p) => p.Position === held)) ?? null;
+}
+
+/** The responsible broker, or a manager, with reach over the listing: those who answer for it, or act for whoever does. */
+export const managesListing = (viewer: Viewer, listing: Pick<Property, "ListOfficeKey" | "OsmlsBrokerageKey">): boolean => {
+  const held = authorityOver(viewer, listing);
+  return held === "Responsible Broker" || held === "Manager";
+};
+
+/** May change the listing as its agent can: its agent, or anyone with authority over it. MLS staff correct it, which is asked separately. */
+export const worksOnListing = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey" | "OsmlsBrokerageKey">): boolean =>
+  isListingAgent(viewer, listing) || authorityOver(viewer, listing) != null;
+
+/**
  * An agent in the one office named on the listing (not the whole brokerage),
  * while that office is still with the brokerage that holds the listing. An
  * office that has gone to another brokerage keeps none of what it could see.
@@ -81,9 +129,9 @@ const isInListingOffice = (viewer: Viewer, listing: ListingSide): boolean =>
   viewer.OfficeKey === listing.ListOfficeKey &&
   isWithListingBrokerage(viewer, listing);
 
-/** The people a listing belongs to: its listing agent, and agents in its listing office. */
+/** The people a listing belongs to: its listing agent, agents in its listing office, and anyone with authority over it. */
 export const isListingSide = (viewer: Viewer, listing: ListingSide): boolean =>
-  isListingAgent(viewer, listing) || isInListingOffice(viewer, listing);
+  isListingAgent(viewer, listing) || isInListingOffice(viewer, listing) || authorityOver(viewer, listing) != null;
 
 const isAgent = (viewer: Viewer): boolean => isActive(viewer) && viewer.OsmlsRole === "agent";
 
@@ -111,9 +159,10 @@ export function canViewDocument(
     case "Private":
       return isAgent(viewer);
     case "Office Only":
-      return isListingAgent(viewer, listing) || isInListingOffice(viewer, listing);
+      return isListingSide(viewer, listing);
     case "Agent Only":
-      return isListingAgent(viewer, listing);
+      // Whoever may work on the listing's documents is shown them.
+      return worksOnListing(viewer, listing);
     default:
       // An unknown or missing permission admits no one but staff.
       return false;
@@ -122,15 +171,16 @@ export function canViewDocument(
 
 /**
  * The date a listing's agreement ends is confidential: for the listing agent,
- * while still with the brokerage that holds the listing, and MLS staff. Not for
- * colleagues in the same office, and not for a broker until there is one.
+ * while still with the brokerage that holds the listing, the responsible
+ * broker and managers with reach over it, and MLS staff. Not for colleagues in
+ * the same office, and not for an administrator.
  */
-export const canViewExpiration = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "OsmlsBrokerageKey">): boolean =>
-  isStaff(viewer) || isListingAgent(viewer, listing);
+export const canViewExpiration = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey" | "OsmlsBrokerageKey">): boolean =>
+  isStaff(viewer) || isListingAgent(viewer, listing) || managesListing(viewer, listing);
 
 export function canViewShowing(viewer: Viewer, listing: ListingSide): boolean {
   if (isStaff(viewer)) return true;
-  if (isListingAgent(viewer, listing) || isInListingOffice(viewer, listing)) return true;
+  if (isListingSide(viewer, listing)) return true;
   return (
     isAgent(viewer) &&
     (SHOWING_OPEN_TO_MEMBERS_STATUSES as readonly string[]).includes(listing.StandardStatus)

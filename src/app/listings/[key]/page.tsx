@@ -28,7 +28,7 @@ import { ActionForm } from "@/components/action-form";
 import { ShareSection } from "@/components/share-section";
 import { isClientCopyStatus } from "@/lib/rules/client-copy";
 import { FlagsSection, RelistingLinkSection } from "@/components/flags-section";
-import { isListingSide } from "@/lib/access";
+import { authorityOver, isListingAgent, isListingSide } from "@/lib/access";
 import { flagsOnListing, getRelistingLink, listFlags } from "@/lib/compliance";
 
 
@@ -56,6 +56,8 @@ export default async function ListingPage({
   const editable = canEdit(current, listing) && (isStaff || !isTerminal(listing.StandardStatus as StandardStatus));
   // Still named as the listing agent, but no longer with the brokerage that holds the listing.
   const leftBrokerage = !isStaff && listing.ListAgentKey === current.MemberKey && !canEdit(current, listing);
+  // Not its agent, and able to work on it by a position held at its brokerage.
+  const capacity = !isStaff && !isListingAgent(current, listing) ? authorityOver(current, listing) : null;
   const history = canViewHistory(current) ? await getHistory(listing.ListingKey) : null;
   const marketTime = (await getMarketTime([listing.ListingKey])).get(listing.ListingKey);
   const timeline = await getMarketTimeline(listing.ListingKey);
@@ -77,6 +79,11 @@ export default async function ListingPage({
     <div className="space-y-6">
       {notice && (
         <Message tone="done">{notice}</Message>
+      )}
+      {capacity && (
+        <p className="text-sm text-muted" data-testid="acting-capacity">
+          You can work on this listing as {capacity}. What you change is recorded as yours, in that position.
+        </p>
       )}
       {leftBrokerage && (
         <Message tone="attention" role="note" testId="left-brokerage">{LEFT_BROKERAGE}</Message>
@@ -118,7 +125,7 @@ export default async function ListingPage({
           ["On market date", formatDate(listing.OnMarketDate)],
           ["Original list price", formatMoney(listing.OriginalListPrice)],
           // Confidential: here only for the listing agent and MLS staff.
-          ...(expirationDate ? ([["Listing agreement expires", `${formatDate(expirationDate)} (seen only by the listing agent and MLS staff)`]] as [string, string][]) : []),
+          ...(expirationDate ? ([["Listing agreement expires", `${formatDate(expirationDate)} (seen only by the listing agent, the responsible broker and managers, and MLS staff)`]] as [string, string][]) : []),
           ...(listing.StandardStatus === "Closed"
             ? ([
                 ["Close price", formatMoney(listing.ClosePrice)],
@@ -309,6 +316,11 @@ export default async function ListingPage({
                       <span className="block">
                         <strong>Rule:</strong> {entry.OsmlsRule}
                         {entry.OsmlsRuleVersion != null && ` (settings version ${entry.OsmlsRuleVersion})`}
+                      </span>
+                    )}
+                    {entry.OsmlsCapacity && (
+                      <span className="block text-muted" data-testid="history-capacity">
+                        As {entry.OsmlsCapacity}
                       </span>
                     )}
                     {entry.OsmlsStaffCorrection && (

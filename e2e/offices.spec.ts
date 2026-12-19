@@ -328,3 +328,80 @@ test("staff put a responsible broker into an office, replace them, and end a pos
   await expect(broker.getByRole("alert")).toContainText("Put their replacement into the position instead: that ends this one.");
   await expect(page.getByTestId("office-answers-for")).toContainText(`Agent MB${run} answers for this office`);
 });
+
+test("a manager and an administrator work on their office's listing by their positions; the administrator is not shown when its agreement ends; nobody else can", async ({ browser }) => {
+  const office = async (id: string, name: string) => (await db.query(`insert into "Office" ("OfficeMlsId", "OfficeName") values ($1, $2) returning "OfficeKey", "OsmlsBrokerageKey"`, [id, name])).rows[0];
+  const firm = await office(`AU${run}`, `Authority Firm ${run}`);
+  const elsewhere = await office(`AX${run}`, `Authority Elsewhere ${run}`);
+  const agent = await insertAgent(`au-agent-${run}@osmls.example`, `AUA${run}`, firm.OfficeKey);
+  const people = { manager: `au-manager-${run}@osmls.example`, administrator: `au-admin-${run}@osmls.example`, colleague: `au-colleague-${run}@osmls.example`, outsider: `au-outsider-${run}@osmls.example` };
+  const manager = await insertAgent(people.manager, `AUM${run}`, firm.OfficeKey);
+  const administrator = await insertAgent(people.administrator, `AUD${run}`, firm.OfficeKey);
+  await insertAgent(people.colleague, `AUC${run}`, firm.OfficeKey);
+  const outsider = await insertAgent(people.outsider, `AUO${run}`, elsewhere.OfficeKey);
+  const hold = (who: string, position: string, at: { OfficeKey: string; OsmlsBrokerageKey: string }) =>
+    db.query(`insert into "OsmlsPosition" ("MemberKey", "Position", "BrokerageKey", "OfficeKey") values ($1, $2, $3, $4)`, [who, position, at.OsmlsBrokerageKey, at.OfficeKey]);
+  await hold(manager, "Manager", firm);
+  await hold(administrator, "Administrator", firm);
+  // A responsible broker somewhere else has nothing over this listing.
+  await hold(outsider, "Responsible Broker", elsewhere);
+  const listing = await insertListing("77", agent, firm.OfficeKey);
+  await db.query(`insert into "OsmlsListingAgreement" ("ListingKey", "ExpirationDate") values ($1, '2999-12-31')`, [listing]);
+
+  const as = async (email: string) => {
+    const page = await (await browser.newContext()).newPage();
+    await signIn(page, email);
+    await page.goto(`/listings/${listing}`);
+    return page;
+  };
+  const expires = "Listing agreement expires";
+
+  // The manager: told in what position they act, shown the date, and able to change the listing.
+  const m = await as(people.manager);
+  await expect(m.getByTestId("acting-capacity")).toHaveText("You can work on this listing as Manager. What you change is recorded as yours, in that position.");
+  await expect(m.getByText(expires)).toBeVisible();
+  await m.getByRole("link", { name: "Edit listing" }).click();
+  await expect(m.getByLabel(expires)).toHaveValue("2999-12-31");
+  await m.getByLabel("List price").fill("510000");
+  await m.getByRole("button", { name: "Save changes" }).click();
+  await expect(m.getByTestId("list-price")).toHaveText("$510,000");
+
+  // The administrator: able to change it, and neither shown nor asked the date, which stays as it was.
+  const a = await as(people.administrator);
+  await expect(a.getByTestId("acting-capacity")).toContainText("as Administrator");
+  await expect(a.getByText(expires)).toHaveCount(0);
+  await a.getByRole("link", { name: "Edit listing" }).click();
+  await expect(a.getByLabel("List price")).toHaveValue("510000");
+  await expect(a.getByLabel(expires)).toHaveCount(0);
+  expect(await a.content()).not.toContain("2999-12-31");
+  await a.getByLabel("List price").fill("520000");
+  await a.getByRole("button", { name: "Save changes" }).click();
+  await expect(a.getByTestId("list-price")).toHaveText("$520,000");
+  expect((await db.query(`select "ExpirationDate"::text as d from "OsmlsListingAgreement" where "ListingKey" = $1`, [listing])).rows[0].d).toBe("2999-12-31");
+
+  // A colleague with no position, and another brokerage's responsible broker: no way in, by the page or by its address.
+  for (const email of [people.colleague, people.outsider]) {
+    const page = await as(email);
+    await expect(page.getByTestId("acting-capacity")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Edit listing" })).toHaveCount(0);
+    await expect(page.getByText(expires)).toHaveCount(0);
+    await page.goto(`/listings/${listing}/edit`);
+    await expect(page).toHaveURL(new RegExp(`/listings/${listing}$`));
+    await page.context().close();
+  }
+
+  // The position ends while the manager has the form open: what they then send is refused, and saves nothing.
+  await m.getByRole("link", { name: "Edit listing" }).click();
+  await m.getByLabel("List price").fill("1");
+  await db.query(`update "OsmlsPosition" set "EndTimestamp" = now() where "MemberKey" = $1`, [manager]);
+  await m.getByRole("button", { name: "Save changes" }).click();
+  await expect(m.getByRole("alert").first()).toContainText("Only the listing agent, someone with a position over it at its brokerage, or MLS staff can change this listing.");
+  expect((await db.query(`select "ListPrice"::int as p from "Property" where "ListingKey" = $1`, [listing])).rows[0].p).toBe(520000);
+
+  // What each did is in the listing's history as theirs, in the position they did it by.
+  const staff = await as(STAFF);
+  const rows = staff.getByTestId("history-table").getByRole("row").filter({ hasText: "List Price" });
+  await expect(rows.filter({ hasText: `AUM${run}` }).getByTestId("history-capacity")).toHaveText("As Manager");
+  await expect(rows.filter({ hasText: `AUD${run}` }).getByTestId("history-capacity")).toHaveText("As Administrator");
+  for (const page of [m, a, staff]) await page.context().close();
+});

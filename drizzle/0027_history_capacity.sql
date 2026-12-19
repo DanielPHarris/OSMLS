@@ -1,0 +1,2 @@
+ALTER TABLE "HistoryTransactional" ADD COLUMN "OsmlsCapacity" text;--> statement-breakpoint
+ALTER TABLE "HistoryTransactional" ADD CONSTRAINT "HistoryTransactional_OsmlsCapacity_valid" CHECK ("HistoryTransactional"."OsmlsCapacity" IS NULL OR ("HistoryTransactional"."OsmlsCapacity" IN ('Responsible Broker', 'Manager', 'Administrator') AND NOT "HistoryTransactional"."OsmlsStaffCorrection" AND NOT "HistoryTransactional"."OsmlsChangedBySystem"));

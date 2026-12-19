@@ -153,7 +153,7 @@ describe("changing the date", () => {
     const edit = (changes: Record<string, unknown>) => input({ StreetNumber: made.StreetNumber, ...changes });
     expect(await fieldErrors(updateListing(listingAgent, made.ListingKey, edit({ ExpirationDate: day(30) })))).toEqual({ ExpirationDate: "Only MLS staff can move the expiration date earlier." });
     expect(await fieldErrors(updateListing(listingAgent, made.ListingKey, edit({ ExpirationDate: "2026-01-10" })))).toEqual({ ExpirationDate: "Expiration date must be after the listing contract date." });
-    await expect(updateListing(otherAgent, made.ListingKey, edit({ ExpirationDate: day(200) }))).rejects.toThrow("Only the listing agent or MLS staff can change this listing.");
+    await expect(updateListing(otherAgent, made.ListingKey, edit({ ExpirationDate: day(200) }))).rejects.toThrow("Only the listing agent, someone with a position over it at its brokerage, or MLS staff can change this listing.");
     await expect(updateListing(staff, made.ListingKey, edit({ ExpirationDate: day(30) }))).rejects.toThrow("A staff correction needs a reason.");
     expect(await stored(made.ListingKey)).toBe(day(90));
 

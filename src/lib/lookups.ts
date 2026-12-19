@@ -164,3 +164,10 @@ export type RelistingLinkMode = (typeof RELISTING_LINK_MODES)[number];
 
 /** Separates the chosen values of a multiple-choice field when it travels as one string. */
 export const MULTI_VALUE_SEPARATOR = "|";
+
+/** Which kinds of member may hold each position. The responsible broker and a manager are agents. */
+export const MAY_HOLD: Record<Position, readonly string[]> = {
+  "Responsible Broker": ["agent"],
+  Manager: ["agent"],
+  Administrator: ["agent", "brokerage"],
+};

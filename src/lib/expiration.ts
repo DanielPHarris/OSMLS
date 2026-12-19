@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { responsibleBrokerOfListing } from "./positions";
 import { db } from "../db";
 import { expirationSettings, historyTransactional, listingAgreement, member, office, property, type Member } from "../db/schema";
 import { can, isStaff } from "./access";
@@ -269,10 +270,13 @@ export type Send = (mail: Mail) => Promise<void>;
  * expired. Each is told once: a warning is marked with the date it was about,
  * so an extended agreement is warned about afresh when its new date nears.
  *
- * Only the listing agent is told, and only while they are active and still
- * with the brokerage that holds the listing: the date is confidential, and an
- * agent who has left is no longer shown it. Where there is no one to tell,
- * nothing is sent, and the listing expires on its date all the same. A message
+ * The listing agent is told, while they are active and still with the
+ * brokerage that holds the listing: the date is confidential, and an agent who
+ * has left is no longer shown it. Where the agent cannot be told, whoever
+ * answers for the listing is told in their place: the responsible broker of
+ * the office it is serviced from, or failing that of the brokerage that holds
+ * it (positions.ts). Where there is no one to tell, nothing is sent, and the
+ * listing expires on its date all the same. A message
  * the mail server did not take is tried again at the next run.
  */
 export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {}): Promise<{ warned: number; told: number; noOne: number; failed: number }> {
@@ -286,8 +290,8 @@ export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {
   const expiring = Object.keys(rules.expiresAfterDays);
   const from = {
     ListingKey: property.ListingKey, ListingId: property.ListingId, UnparsedAddress: property.UnparsedAddress, StandardStatus: property.StandardStatus,
-    heldBy: property.OsmlsBrokerageKey, ExpirationDate: listingAgreement.ExpirationDate,
-    agentEmail: member.MemberEmail, agentStatus: member.MemberStatus, agentRole: member.OsmlsRole, agentBrokerage: office.OsmlsBrokerageKey,
+    heldBy: property.OsmlsBrokerageKey, servicedFrom: property.ListOfficeKey, ExpirationDate: listingAgreement.ExpirationDate,
+    agentEmail: member.MemberEmail, agentName: member.MemberFullName, agentStatus: member.MemberStatus, agentRole: member.OsmlsRole, agentBrokerage: office.OsmlsBrokerageKey,
   };
   const listed = () =>
     db
@@ -298,7 +302,14 @@ export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {
       .leftJoin(office, eq(office.OfficeKey, member.OfficeKey));
   type Row = Awaited<ReturnType<typeof listed>>[number];
   // Active, an agent, and in an office of the brokerage that holds the listing.
-  const toTell = async (r: Row): Promise<boolean> => r.agentStatus === "Active" && r.agentRole === "agent" && r.agentBrokerage != null && r.agentBrokerage === r.heldBy;
+  const agentCanBeTold = (r: Row): boolean => r.agentStatus === "Active" && r.agentRole === "agent" && r.agentBrokerage != null && r.agentBrokerage === r.heldBy;
+  /** Who is told, and whether in the agent's place. Null where there is no one. */
+  const toTell = async (r: Row): Promise<{ email: string; inPlaceOf: string | null } | null> => {
+    if (agentCanBeTold(r)) return { email: r.agentEmail, inPlaceOf: null };
+    const broker = await responsibleBrokerOfListing(db, { ListOfficeKey: r.servicedFrom, OsmlsBrokerageKey: r.heldBy });
+    return broker ? { email: broker.email, inPlaceOf: r.agentName } : null;
+  };
+  const inPlace = (name: string) => `You are told as the responsible broker: the listing's agent, ${name}, has left the brokerage or is suspended, and cannot be.`;
   const link = (r: Row) => `${appUrl()}/listings/${r.ListingKey}`;
 
   // Agreements within the warning period, not yet warned about for this date.
@@ -313,7 +324,8 @@ export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {
     );
     for (const r of due) {
       const mark = () => db.update(listingAgreement).set({ OsmlsNoticeSentFor: r.ExpirationDate }).where(and(eq(listingAgreement.ListingKey, r.ListingKey), eq(listingAgreement.ExpirationDate, r.ExpirationDate)));
-      if (!(await toTell(r))) {
+      const who = await toTell(r);
+      if (!who) {
         await mark();
         out.noOne++;
         continue;
@@ -321,7 +333,7 @@ export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {
       const days = rules.expiresAfterDays[r.StandardStatus as StandardStatus] ?? 0;
       try {
         await send({
-          to: r.agentEmail,
+          to: who.email,
           subject: `Listing ${r.ListingId}: the listing agreement ends on ${r.ExpirationDate}`,
           text: [
             `The listing agreement for ${r.UnparsedAddress} (listing ${r.ListingId}) ends on ${r.ExpirationDate}.`,
@@ -333,7 +345,7 @@ export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {
             `If the agreement has been extended, open the listing, choose Edit listing, and change "Listing agreement expires" to the new date before then:`,
             link(r),
             "",
-            "Only you and MLS staff are shown this date.",
+            who.inPlaceOf ? inPlace(who.inPlaceOf) : "Only you, your responsible broker and managers, and MLS staff are shown this date.",
           ].join("\n"),
         });
         await mark();
@@ -348,20 +360,22 @@ export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {
   const owed = await listed().where(eq(listingAgreement.OsmlsExpiredNoticeOwed, true));
   for (const r of owed) {
     const settle = () => db.update(listingAgreement).set({ OsmlsExpiredNoticeOwed: false }).where(eq(listingAgreement.ListingKey, r.ListingKey));
-    if (r.StandardStatus !== "Expired" || !(await toTell(r))) {
+    const who = r.StandardStatus === "Expired" ? await toTell(r) : null;
+    if (!who) {
       await settle();
       out.noOne++;
       continue;
     }
     try {
       await send({
-        to: r.agentEmail,
+        to: who.email,
         subject: `Listing ${r.ListingId} has expired`,
         text: [
           `The listing agreement for ${r.UnparsedAddress} (listing ${r.ListingId}) ended on ${r.ExpirationDate}, and the listing has been marked Expired. It is no longer on the market.`,
           "",
           "If the agreement was extended, ask MLS staff to put the listing back, and have the new date ready.",
           link(r),
+          ...(who.inPlaceOf ? ["", inPlace(who.inPlaceOf)] : []),
         ].join("\n"),
       });
       await settle();

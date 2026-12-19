@@ -190,6 +190,13 @@
       "when": 1797662100200,
       "tag": "0026_positions_and_brokerage_staff",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797664325652,
+      "tag": "0027_history_capacity",
+      "breakpoints": true
     }
   ]
 }

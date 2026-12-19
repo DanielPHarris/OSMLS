@@ -95,8 +95,8 @@ demo you start above has simpler data.*
 
 - **Enter and maintain listings.** Required fields and formats are validated, only
   permitted status changes are allowed, and every change is recorded.
-- **Record when the listing agreement ends,** seen only by the listing agent and MLS
-  staff. The listing is marked Expired by itself when it does, and the agent is warned
+- **Record when the listing agreement ends,** seen only by the listing agent, their
+  responsible broker and managers, and MLS staff. The listing is marked Expired by itself when it does, and the agent is warned
   first. Extend the date to keep it on the market.
 - **Close a sale with the buyer's side:** an agent of the MLS, an outside agent, or none.
 - **Start with whatever you have.** A new listing is a private draft, saved as you type,

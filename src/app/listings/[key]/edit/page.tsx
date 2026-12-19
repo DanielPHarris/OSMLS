@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { canViewExpiration } from "@/lib/access";
 import { notFound, redirect } from "next/navigation";
 import { ListingForm } from "@/components/listing-form";
 import { correctOriginalPrice, deletePhoto, savePhotoOrder, uploadPhoto } from "@/app/actions";
@@ -63,6 +64,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
         <p className="text-sm text-muted">{listing.UnparsedAddress}</p>
       </div>
       <ListingForm
+        withoutExpiration={!canViewExpiration(current, listing)}
         listingKey={listing.ListingKey}
         initial={initial}
         statusOptions={isStaff ? STANDARD_STATUSES : [status, ...STATUS_TRANSITIONS[status]]}

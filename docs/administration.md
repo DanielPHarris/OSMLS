@@ -188,11 +188,38 @@ the office's page, each time with a reason.
   brokerage, its holder becoming a kind of member that cannot hold it, and its
   office going to another brokerage. Moving between offices of one brokerage ends
   nothing. Each ending is recorded on the member with the reason.
-- **Positions give no powers over listings yet.** They record who holds what.
+### What a position allows
 
-Not included: powers over listings for the holders of positions, brokers appointing
-their own people, moving listings between offices, bulk moves, and licence or
-membership data.
+A position gives authority over listings, as far as it reaches.
+
+- **How far it reaches.** A position held for one office reaches the listings
+  serviced from that office. One held for the whole brokerage reaches every listing
+  the brokerage holds. In both cases only listings held by that brokerage: an
+  office that has joined from another brokerage brings no listings under it.
+- **What all three may do.** Work on a listing as its agent can: change its fields
+  and status, and add, change and remove its photos and documents. They are shown
+  its documents, showing details and compliance flags as its agent is.
+- **Where it stops.** At what the agent may do. A listing that has ended, or whose
+  agreement has run out, is still changed only by MLS staff, as a correction.
+- **The date an agreement ends** is shown to the responsible broker and managers,
+  who may extend it as the agent may. An administrator is not shown it, is not
+  asked it, and cannot change it; the date recorded stays when they save.
+- **Recorded as theirs.** Each change is in the listing's history under the name of
+  whoever made it, with the position they made it by: "As Manager". The listing's
+  own agent acts as its agent whatever else they hold.
+- **Taken away at once.** Authority is worked out afresh each time something is
+  read or saved. It is gone the moment the position ends, its holder is suspended,
+  its holder leaves the brokerage or can no longer hold it, or the listing's office
+  goes to another brokerage. A form opened before and sent after saves nothing.
+- **Expiry notices.** The agent is told as before. Where the agent cannot be
+  told, because they have left the brokerage or are suspended, the responsible
+  broker is told in their place: the office's own, or failing that the
+  brokerage's. If there is none, or they are suspended too, nobody is told; the
+  listing is on the staff list of agreements needing attention all the same.
+
+Not included: a list for a broker of the listings they answer for, brokers
+appointing their own people, moving listings between agents or brokerages, bulk
+moves, and licence or membership data.
 
 ## Staff permissions and market-time settings
 

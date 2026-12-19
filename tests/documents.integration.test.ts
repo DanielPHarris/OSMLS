@@ -342,7 +342,7 @@ describe("who may manage documents", () => {
     const listing = await newListing();
     const doc = await addDocument(who.listingAgent, listing.ListingKey, { bytes: pdf("x"), name: "Mine", permission: "Private" });
     for (const outsider of [who.sameOffice, who.otherOffice]) {
-      const refused = /Only the listing agent or MLS staff/;
+      const refused = /Only the listing agent, someone with a position over it at its brokerage, or MLS staff/;
       await expect(addDocument(outsider, listing.ListingKey, { bytes: pdf("y"), name: "Theirs", permission: "Private" })).rejects.toThrow(refused);
       await expect(replaceDocument(outsider, doc.MediaKey, pdf("y"))).rejects.toThrow(refused);
       await expect(updateDocument(outsider, doc.MediaKey, { name: "Renamed", permission: "Private" })).rejects.toThrow(refused);

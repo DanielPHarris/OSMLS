@@ -1,6 +1,7 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "../db";
-import { office } from "../db/schema";
+import { office, position } from "../db/schema";
+import type { HeldNow } from "./access";
 
 type Reader = Pick<typeof db, "select">;
 
@@ -25,15 +26,35 @@ export async function brokerageKeyOf(reader: Reader, officeKey: string | null, l
 }
 
 /**
- * A viewer with their brokerage, read now if whoever loaded them did not. The
- * rules in access.ts allow nothing that depends on a brokerage to a viewer
- * whose brokerage is not known, so every reading that applies them begins here.
+ * The positions a member holds now. Inside a write, pass the transaction and
+ * `lock`: each is then held shared until the write ends, so a position being
+ * ended either finished first, and is not here, or waits.
  */
-export async function withBrokerage<V extends { OfficeKey: string | null; OsmlsBrokerageKey?: string | null }>(reader: Reader, viewer: V): Promise<V & { OsmlsBrokerageKey: string | null }>;
+export async function positionsOf(reader: Reader, memberKey: string, lock = false): Promise<HeldNow[]> {
+  const rows = reader
+    .select({ Position: position.Position, BrokerageKey: position.BrokerageKey, OfficeKey: position.OfficeKey })
+    .from(position)
+    .where(and(eq(position.MemberKey, memberKey), isNull(position.EndTimestamp)));
+  return lock ? rows.for("share") : rows;
+}
+
+type Loadable = { MemberKey: string; OfficeKey: string | null; OsmlsBrokerageKey?: string | null; OsmlsPositions?: readonly HeldNow[] };
+type Loaded<V> = V & { OsmlsBrokerageKey: string | null; OsmlsPositions: readonly HeldNow[] };
+
+/**
+ * A viewer with their brokerage and the positions they hold, read now if
+ * whoever loaded them did not. The rules in access.ts allow nothing that
+ * depends on either to a viewer for whom it is not known, so every reading
+ * that applies them begins here.
+ */
+export async function withBrokerage<V extends Loadable>(reader: Reader, viewer: V): Promise<Loaded<V>>;
 export async function withBrokerage(reader: Reader, viewer: null): Promise<null>;
-export async function withBrokerage<V extends { OfficeKey: string | null; OsmlsBrokerageKey?: string | null }>(reader: Reader, viewer: V | null): Promise<(V & { OsmlsBrokerageKey: string | null }) | null>;
-export async function withBrokerage<V extends { OfficeKey: string | null; OsmlsBrokerageKey?: string | null }>(reader: Reader, viewer: V | null) {
+export async function withBrokerage<V extends Loadable>(reader: Reader, viewer: V | null): Promise<Loaded<V> | null>;
+export async function withBrokerage<V extends Loadable>(reader: Reader, viewer: V | null) {
   if (!viewer) return null;
-  if (viewer.OsmlsBrokerageKey !== undefined) return viewer as V & { OsmlsBrokerageKey: string | null };
-  return { ...viewer, OsmlsBrokerageKey: await brokerageKeyOf(reader, viewer.OfficeKey) };
+  return {
+    ...viewer,
+    OsmlsBrokerageKey: viewer.OsmlsBrokerageKey !== undefined ? viewer.OsmlsBrokerageKey : await brokerageKeyOf(reader, viewer.OfficeKey),
+    OsmlsPositions: viewer.OsmlsPositions ?? (await positionsOf(reader, viewer.MemberKey)),
+  };
 }

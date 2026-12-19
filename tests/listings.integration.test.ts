@@ -101,7 +101,7 @@ describe("listing changes and their history", () => {
   it("refuses edits from an agent who is not the listing agent", async () => {
     const created = await createListing(listingAgent, input());
     await expect(updateListing(otherAgent, created.ListingKey, input({ ListPrice: "1000" }))).rejects.toThrow(
-      /listing agent or MLS staff/,
+      /or MLS staff can change this listing/,
     );
   });
 

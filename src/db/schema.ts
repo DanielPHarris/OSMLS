@@ -415,6 +415,9 @@ export const historyTransactional = pgTable(
     // True when MLS staff, rather than the listing agent, made the change.
     OsmlsStaffCorrection: boolean().notNull().default(false),
     OsmlsCorrectionReason: text(),
+    // The position a member made the change by, where it was not as the listing's own agent or as MLS staff:
+    // "Responsible Broker", "Manager" or "Administrator". Kept as it was then, whatever they hold since.
+    OsmlsCapacity: text(),
     // True when OSMLS made the change by itself, by a rule, with no person acting. It is never given a member's name:
     // a made-up account could be suspended or edited, and would make an automatic change look like someone's decision.
     OsmlsChangedBySystem: boolean().notNull().default(false),
@@ -431,6 +434,7 @@ export const historyTransactional = pgTable(
         ELSE ${t.ChangedByMemberKey} IS NOT NULL AND ${t.ChangedByMemberID} IS NOT NULL AND ${t.OsmlsRule} IS NULL AND ${t.OsmlsRuleVersion} IS NULL
       END`,
     ),
+    check("HistoryTransactional_OsmlsCapacity_valid", sql`${t.OsmlsCapacity} IS NULL OR (${t.OsmlsCapacity} IN (${sql.raw(POSITIONS.map((p) => `'${p}'`).join(", "))}) AND NOT ${t.OsmlsStaffCorrection} AND NOT ${t.OsmlsChangedBySystem})`),
     check(
       "HistoryTransactional_correction_has_reason",
       sql`NOT ${t.OsmlsStaffCorrection} OR length(trim(${t.OsmlsCorrectionReason})) > 0`,

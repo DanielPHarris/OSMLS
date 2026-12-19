@@ -68,7 +68,7 @@ describe("brokerage staff", () => {
     // They cannot enter a listing, change one, or see what agents see of one, even in their own office.
     await expect(listing(support)).rejects.toThrow("Only agents can enter listings.");
     const made = await listing(agent);
-    await expect(updateListing(support, made.ListingKey, { ...made, ListPrice: "1" } as never)).rejects.toThrow("Only the listing agent or MLS staff can change this listing.");
+    await expect(updateListing(support, made.ListingKey, { ...made, ListPrice: "1" } as never)).rejects.toThrow("Only the listing agent, someone with a position over it at its brokerage, or MLS staff can change this listing.");
     const seen = (await getListing(made.ListingKey, support))!;
     expect([seen.showingVisible, seen.expirationDate, seen.documents.length]).toEqual([false, null, 0]);
     // They count as people in the office: it cannot be deactivated around them, and they can be moved.
@@ -144,15 +144,6 @@ describe("giving a position", () => {
     expect((await db.select().from(member).where(eq(member.MemberKey, agent.MemberKey)))[0].OsmlsRole).toBe("agent");
     // Those who may be chosen from an office's page are the active people of its brokerage.
     expect((await candidatesFor(db, main.OfficeKey)).map((c) => c.MemberMlsId).sort()).toEqual([agent.MemberMlsId, support.MemberMlsId].sort());
-  });
-
-  it("gives nobody any power over listings yet", async () => {
-    const office = await addOffice();
-    const [agent, broker] = [await add(office), await add(office)];
-    const made = await listing(agent);
-    await give(broker, "Responsible Broker", office);
-    await expect(updateListing(broker, made.ListingKey, { ...made, ListPrice: "1" } as never)).rejects.toThrow("Only the listing agent or MLS staff can change this listing.");
-    expect((await getListing(made.ListingKey, broker))!.expirationDate).toBeNull();
   });
 });
 
