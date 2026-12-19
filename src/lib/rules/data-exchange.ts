@@ -79,6 +79,8 @@ export const SERVED_RESOURCES: readonly ServedResource[] = [
       // LivingArea is a decimal in the Data Dictionary, though OSMLS stores whole numbers.
       whole("BedroomsTotal"), whole("BathroomsTotalInteger"), decimal("LivingArea"), decimal("LotSizeAcres"), whole("YearBuilt"), text("PublicRemarks"),
       text("ListAgentKey"), text("ListOfficeKey"),
+      // The buyer's side of a sale. The keys are there only for an agent of this MLS; a sale with no buyer's agent has none of the four.
+      text("BuyerAgentKey"), text("BuyerOfficeKey"), text("BuyerAgentFullName"), text("BuyerOfficeName"),
       moment("OriginalEntryTimestamp"), moment("ModificationTimestamp"), moment("StatusChangeTimestamp"), moment("PriceChangeTimestamp"),
       { ...whole("DaysOnMarket"), derived: true, queryable: true }, { ...whole("CumulativeDaysOnMarket"), derived: true, queryable: true },
     ],

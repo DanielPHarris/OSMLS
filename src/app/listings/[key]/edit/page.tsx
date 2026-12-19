@@ -10,6 +10,7 @@ import { listFieldDefinitions } from "@/lib/field-definitions";
 import { formatFileSize, formatFileType } from "@/lib/format";
 import { answerAsInput, answersOf } from "@/lib/listing-fields";
 import { canEdit, getListing } from "@/lib/listings";
+import { buyerAgentChoice, listAgentChoices } from "@/lib/members";
 import {
   DEFAULT_DOCUMENT_PERMISSION,
   DOCUMENT_PERMISSIONS,
@@ -41,6 +42,13 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
     else if (v != null && typeof v !== "object") initial[k] = String(v);
   }
   for (const [name, answer] of Object.entries(answersOf(listing))) initial[name] = answerAsInput(answer);
+  // The buyer's agent is asked for by name and member ID, and stored by key.
+  const buyerAgent = await buyerAgentChoice(listing);
+  if (buyerAgent) {
+    initial.BuyerAgentMemberId = buyerAgent;
+    delete initial.BuyerAgentFullName;
+    delete initial.BuyerOfficeName;
+  }
 
   return (
     <div className="space-y-6">
@@ -63,6 +71,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
         cancelHref={`/listings/${listing.ListingKey}`}
         mapConfig={getMapConfig()}
         showingChoices={{ requirements: SHOWING_REQUIREMENTS, contactTypes: SHOWING_CONTACT_TYPES, lockBoxTypes: LOCK_BOX_TYPES }}
+        members={await listAgentChoices()}
       />
       {isStaff && (
         <section className="card space-y-3" aria-labelledby="original-price-heading" data-testid="original-price">

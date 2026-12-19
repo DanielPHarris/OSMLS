@@ -41,7 +41,7 @@ async function listing(steps: Step[], options: Options = {}) {
     ParcelNumber: options.parcel === undefined ? newParcel() : (options.parcel ?? ""),
     UnitNumber: options.unit ?? "",
     ...options.address,
-    ...(status === "Closed" ? { ClosePrice: "495000", CloseDate: date } : {}),
+    ...(status === "Closed" ? { ClosePrice: "495000", CloseDate: date, OsmlsBuyerRepresentation: "No agent" } : {}),
   });
   const [[firstStatus, firstDate], ...rest] = steps;
   const created = await createListing(agent, fields(firstStatus, firstDate), { at: on(firstDate) });

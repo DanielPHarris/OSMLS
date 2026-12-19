@@ -260,7 +260,7 @@ describe("land without bedrooms and bathrooms", () => {
   });
 
   it("is blank in reports, files and the feed, and finds comparable land", async () => {
-    const sold = { StandardStatus: "Closed", ClosePrice: "90000", CloseDate: new Date().toISOString().slice(0, 10) };
+    const sold = { StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "90000", CloseDate: new Date().toISOString().slice(0, 10) };
     const fresh = await createListing(agent, unasked({ StreetNumber: "75" }));
     const old = await createListing(agent, land({ StreetNumber: "76", BedroomsTotal: "0", BathroomsTotalInteger: "0" }));
     await updateListing(agent, fresh.ListingKey, unasked({ StreetNumber: "75", StandardStatus: "Pending" }));

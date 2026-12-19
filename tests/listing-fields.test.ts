@@ -197,7 +197,7 @@ describe("the sections of the entry form", () => {
     const listing = questionsFor([], "Residential", false).map((q) => q.name);
     const draft = questionsFor([], "Residential", true).map((q) => q.name);
     expect(new Set(listing).size).toBe(listing.length);
-    expect(listing.filter((n) => !draft.includes(n))).toEqual(["StandardStatus", "ClosePrice", "CloseDate"]);
+    expect(listing.filter((n) => !draft.includes(n))).toEqual(["StandardStatus", "ClosePrice", "CloseDate", "OsmlsBuyerRepresentation", "BuyerAgentMemberId", "BuyerAgentFullName", "BuyerOfficeName"]);
     expect(sectionsOf(questionsFor([], "Residential", false), false).flatMap((s) => s.questions)).toHaveLength(listing.length);
   });
 });

@@ -1,4 +1,5 @@
 import { fieldsFor, type FieldDefinition } from "./listing-fields";
+import { BUYER_REPRESENTATIONS } from "./lookups";
 import { hasRooms } from "./rules/local";
 
 /*
@@ -33,6 +34,8 @@ export type EntryField = {
   listingOnly?: boolean;
   rooms?: boolean;
   choices?: readonly string[];
+  /** Offered as the person types: the agents of this MLS. */
+  suggest?: "members";
 };
 
 const BUILT_IN: readonly EntryField[] = [
@@ -51,6 +54,10 @@ const BUILT_IN: readonly EntryField[] = [
   { name: "ListingContractDate", label: "Listing contract date", section: AGREEMENT, width: 2, input: "date", required: true },
   { name: "ClosePrice", label: "Close price", section: AGREEMENT, width: 2, input: "decimal", hint: "Only for closed listings.", listingOnly: true },
   { name: "CloseDate", label: "Close date", section: AGREEMENT, width: 2, input: "date", hint: "Only for closed listings.", listingOnly: true },
+  { name: "OsmlsBuyerRepresentation", label: "Buyer represented by", section: AGREEMENT, width: 2, input: "choice", choices: BUYER_REPRESENTATIONS, hint: "Only for closed listings.", listingOnly: true },
+  { name: "BuyerAgentMemberId", label: "Buyer's agent", section: AGREEMENT, width: 4, input: "text", hint: "For an agent of this MLS. Type their name and choose them.", listingOnly: true, suggest: "members" },
+  { name: "BuyerAgentFullName", label: "Buyer's agent's name", section: AGREEMENT, width: 3, input: "text", maxLength: 150, hint: "For an agent outside this MLS.", listingOnly: true },
+  { name: "BuyerOfficeName", label: "Buyer's agent's office", section: AGREEMENT, width: 3, input: "text", maxLength: 150, hint: "For an agent outside this MLS.", listingOnly: true },
   { name: "PropertyType", label: "Property type", section: PROPERTY, width: 2, input: "type", required: true },
   { name: "BedroomsTotal", label: "Bedrooms", section: PROPERTY, width: 2, input: "whole", required: true, rooms: true },
   { name: "BathroomsTotalInteger", label: "Bathrooms", section: PROPERTY, width: 2, input: "whole", required: true, rooms: true, hint: "All of them, of every size." },

@@ -91,8 +91,9 @@ function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswer
   const described = checkedAnswers(definitions, type, given);
   note(described.errors);
 
-  const { StandardStatus: _status, ClosePrice: _price, CloseDate: _date, ...input } = parsed.data;
-  void [_status, _price, _date];
+  // A draft has no status and no sale.
+  const { StandardStatus: _status, ClosePrice: _price, CloseDate: _date, OsmlsBuyerRepresentation: _who, BuyerAgentMemberId: _id, BuyerAgentFullName: _name, BuyerOfficeName: _office, ...input } = parsed.data;
+  void [_status, _price, _date, _who, _id, _name, _office];
   const asListing = {
     ...Object.fromEntries(Object.entries(input).map(([name, value]) => [name, isOwnKey(errors, name) ? null : value])),
     OsmlsLocalFields: Object.fromEntries(Object.entries(described.answers).filter(([name]) => !isOwnKey(errors, name))),

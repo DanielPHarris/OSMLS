@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  BUYER_REPRESENTATIONS,
   LOCK_BOX_TYPES,
   MULTI_VALUE_SEPARATOR,
   PROPERTY_TYPES,
@@ -27,6 +28,28 @@ const isoDate = (label: string) =>
     .regex(/^\d{4}-\d{2}-\d{2}$/, `${label} must be a date.`)
     .refine(isCalendarDate, `${label} must be a real date.`);
 const today = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * An amount of money, stored to the cent. Its decimal places are counted in
+ * what was written, before it becomes a number: arithmetic on the number
+ * cannot tell 150,000,000.02 from a finer amount, or a billionth from nothing.
+ * An amount finer than a cent is refused, since storing it would round it: to
+ * zero, or to what is already there.
+ */
+export const money = (label: string) =>
+  z.unknown().transform((v, ctx): number => {
+    const fail = (message: string) => {
+      ctx.addIssue({ code: "custom", message });
+      return z.NEVER;
+    };
+    const written = typeof v === "number" ? (Number.isFinite(v) && Number(v.toFixed(2)) === v ? v.toFixed(2) : Number.isFinite(v) ? "0.001" : "") : typeof v === "string" ? v.trim() : "";
+    if (!/^(\d+\.?\d*|\.\d+)$/.test(written)) return fail(`${label} must be a number.`);
+    if ((written.split(".")[1] ?? "").replace(/0+$/, "").length > 2) return fail(`${label} can have at most two decimal places.`);
+    const amount = Number(written);
+    if (!(amount > 0)) return fail(`${label} must be greater than zero.`);
+    if (amount > 99_999_999_999) return fail(`${label} is too large.`);
+    return amount;
+  });
 
 const multiChoice = (label: string, allowed: readonly string[]) =>
   z.preprocess(
@@ -65,10 +88,7 @@ export const listingInputSchema = z
   .object({
     StandardStatus: z.enum(STANDARD_STATUSES, { error: "Choose a status." }),
     PropertyType: z.enum(PROPERTY_TYPES, { error: "Choose a property type." }),
-    ListPrice: z.coerce
-      .number({ error: "List price must be a number." })
-      .positive("List price must be greater than zero.")
-      .max(99_999_999_999, "List price is too large."),
+    ListPrice: money("List price"),
     ListingContractDate: isoDate("Listing contract date").refine(
       (s) => s <= today(),
       "Listing contract date cannot be in the future.",
@@ -116,16 +136,19 @@ export const listingInputSchema = z
     LockBoxLocation: optionalText(255),
     Latitude: coordinate("Latitude", 90),
     Longitude: coordinate("Longitude", 180),
-    ClosePrice: z.preprocess(
-      blankToNull,
-      z.coerce.number().positive("Close price must be greater than zero.").max(99_999_999_999).nullable(),
-    ),
+    ClosePrice: z.preprocess(blankToNull, money("Close price").nullable()),
     CloseDate: z.preprocess(
       blankToNull,
       isoDate("Close date")
         .refine((s) => s <= today(), "Close date cannot be in the future.")
         .nullable(),
     ),
+    // The buyer's side of a sale. Which of the three below it needs depends on this answer; the others are set aside.
+    OsmlsBuyerRepresentation: z.preprocess(blankToNull, z.enum(BUYER_REPRESENTATIONS, { error: "Choose who represented the buyer." }).nullable()).optional(),
+    // An agent of this MLS, by member ID. The entry form offers "Name, Office (ID)" and the ID is read from the end.
+    BuyerAgentMemberId: z.preprocess(blankToNull, z.preprocess((v) => (typeof v === "string" ? (/\(([^()]+)\)\s*$/.exec(v)?.[1] ?? v).trim() : v), z.string().max(60)).nullable()).optional(),
+    BuyerAgentFullName: optionalText(150).optional(),
+    BuyerOfficeName: optionalText(150).optional(),
   })
   .superRefine((v, ctx) => {
     if (v.StandardStatus === "Closed") {
@@ -138,6 +161,14 @@ export const listingInputSchema = z
         ctx.addIssue({ code: "custom", path: ["ClosePrice"], message: "Close price applies only to closed listings." });
       if (v.CloseDate != null)
         ctx.addIssue({ code: "custom", path: ["CloseDate"], message: "Close date applies only to closed listings." });
+      if (v.OsmlsBuyerRepresentation != null)
+        ctx.addIssue({ code: "custom", path: ["OsmlsBuyerRepresentation"], message: "The buyer's side applies only to closed listings." });
+    }
+    if (v.OsmlsBuyerRepresentation === "Agent of this MLS" && v.BuyerAgentMemberId == null)
+      ctx.addIssue({ code: "custom", path: ["BuyerAgentMemberId"], message: "Choose the buyer's agent." });
+    if (v.OsmlsBuyerRepresentation === "Agent outside this MLS") {
+      if (v.BuyerAgentFullName == null) ctx.addIssue({ code: "custom", path: ["BuyerAgentFullName"], message: "Enter the buyer's agent's name." });
+      if (v.BuyerOfficeName == null) ctx.addIssue({ code: "custom", path: ["BuyerOfficeName"], message: "Enter the buyer's agent's office." });
     }
     if (hasRooms(v.PropertyType)) {
       if (v.BedroomsTotal == null) ctx.addIssue({ code: "custom", path: ["BedroomsTotal"], message: "Bedrooms is required. Enter 0 if there are none." });
@@ -163,7 +194,20 @@ export function parseListingInput(
   raw: Record<string, unknown>,
 ): { ok: true; data: ListingInput } | { ok: false; errors: FieldErrors } {
   const result = listingInputSchema.safeParse(raw);
-  if (result.success) return { ok: true, data: result.data };
+  if (result.success) {
+    // The answer to who represented the buyer decides which of the rest count. What does not apply is dropped, not refused.
+    const who = result.data.OsmlsBuyerRepresentation ?? null;
+    return {
+      ok: true,
+      data: {
+        ...result.data,
+        OsmlsBuyerRepresentation: who,
+        BuyerAgentMemberId: who === "Agent of this MLS" ? (result.data.BuyerAgentMemberId ?? null) : null,
+        BuyerAgentFullName: who === "Agent outside this MLS" ? (result.data.BuyerAgentFullName ?? null) : null,
+        BuyerOfficeName: who === "Agent outside this MLS" ? (result.data.BuyerOfficeName ?? null) : null,
+      },
+    };
+  }
   const errors: FieldErrors = {};
   for (const issue of result.error.issues) {
     const field = String(issue.path[0] ?? "form");

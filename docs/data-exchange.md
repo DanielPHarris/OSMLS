@@ -199,7 +199,7 @@ a header row, then one row for each listing, and nothing else.
 | Kind | Columns, in this order |
 | --- | --- |
 | Client export | ListingId, StandardStatus, PropertyType, ListPrice, ClosePrice, CloseDate, UnparsedAddress, City, StateOrProvince, PostalCode, BedroomsTotal, BathroomsTotalInteger, LivingArea, LotSizeAcres, YearBuilt, PublicRemarks, ListAgentFullName, ListOfficeName |
-| Agent export | The client export's columns, then OriginalListPrice, CountyOrParish, ParcelNumber, DaysOnMarket, CumulativeDaysOnMarket |
+| Agent export | The client export's columns, then OriginalListPrice, CountyOrParish, ParcelNumber, DaysOnMarket, CumulativeDaysOnMarket, BuyerAgentFullName, BuyerOfficeName |
 
 - **The client export is a client copy as a file**: the same rule builds it, so it
   holds the four client-copy statuses, and a sale price and date only for a sale.

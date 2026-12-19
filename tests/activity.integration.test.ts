@@ -163,7 +163,7 @@ describe("what counts as activity", () => {
     const entered = await make(city);
     await change(priced, { ListPrice: "490000" });
     await change(sold, { StandardStatus: "Pending" });
-    await change(sold, { StandardStatus: "Closed", ClosePrice: "495000", CloseDate: "2026-03-03" });
+    await change(sold, { StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "495000", CloseDate: "2026-03-03" });
     // Not events: remarks, beds, and the address.
     await change(quiet, { PublicRemarks: "New remarks.", BedroomsTotal: "4", StreetName: "Quiet Ct" });
 

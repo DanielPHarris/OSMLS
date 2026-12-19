@@ -285,7 +285,7 @@ describe("collections belong to their creator", () => {
     expect(JSON.stringify(before)).not.toContain(secret);
 
     await updateListing(owner, listing.ListingKey, { ...fields, StandardStatus: "Pending" });
-    await updateListing(owner, listing.ListingKey, { ...fields, StandardStatus: "Closed", ClosePrice: "490000", CloseDate: "2026-02-01" });
+    await updateListing(owner, listing.ListingKey, { ...fields, StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "490000", CloseDate: "2026-02-01" });
     const after = (await getCollection(who.otherOffice, theirs.CollectionKey))!;
     // The listing stays in the collection and shows as it is now.
     expect(after.rows[0].listing).toMatchObject({ StandardStatus: "Closed", ClosePrice: 490000 });

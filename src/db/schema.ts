@@ -28,6 +28,7 @@ import {
   OFFICE_STATUSES,
   PROPERTY_TYPES,
   ROLES,
+  BUYER_REPRESENTATIONS,
   STANDARD_STATUSES,
   sqlList,
 } from "../lib/lookups";
@@ -213,6 +214,15 @@ export const property = pgTable(
       .notNull()
       .references(() => office.OfficeKey),
 
+    // The buyer's side of a sale. Null on a listing that has not closed, and on one closed before this was asked.
+    OsmlsBuyerRepresentation: text(),
+    // An agent of this MLS, and the office they were in when the sale was recorded: it does not follow them if they move.
+    BuyerAgentKey: uuid().references(() => member.MemberKey),
+    BuyerOfficeKey: uuid().references(() => office.OfficeKey),
+    // As they were when the sale was recorded; for an agent outside this MLS, as typed.
+    BuyerAgentFullName: text(),
+    BuyerOfficeName: text(),
+
     // Answers to described fields (OsmlsFieldDefinition), by field name. Written only through checkAnswers.
     OsmlsLocalFields: jsonb().notNull().default({}),
 
@@ -235,6 +245,15 @@ export const property = pgTable(
     check(
       "Property_Closed_has_price_and_date",
       sql`${t.StandardStatus} <> 'Closed' OR (${t.ClosePrice} IS NOT NULL AND ${t.CloseDate} IS NOT NULL)`,
+    ),
+    check("Property_OsmlsBuyerRepresentation_valid", sql.raw(`"OsmlsBuyerRepresentation" IN (${sqlList(BUYER_REPRESENTATIONS)})`)),
+    check(
+      "Property_buyer_side_fits_its_representation",
+      sql`CASE ${t.OsmlsBuyerRepresentation}
+        WHEN 'Agent of this MLS' THEN ${t.BuyerAgentKey} IS NOT NULL AND ${t.BuyerOfficeKey} IS NOT NULL AND ${t.BuyerAgentFullName} IS NOT NULL AND ${t.BuyerOfficeName} IS NOT NULL
+        WHEN 'Agent outside this MLS' THEN ${t.BuyerAgentKey} IS NULL AND ${t.BuyerOfficeKey} IS NULL AND ${t.BuyerAgentFullName} IS NOT NULL AND ${t.BuyerOfficeName} IS NOT NULL
+        ELSE ${t.BuyerAgentKey} IS NULL AND ${t.BuyerOfficeKey} IS NULL AND ${t.BuyerAgentFullName} IS NULL AND ${t.BuyerOfficeName} IS NULL
+      END`,
     ),
     check("Property_Latitude_range", sql`${t.Latitude} BETWEEN -90 AND 90`),
     check("Property_Longitude_range", sql`${t.Longitude} BETWEEN -180 AND 180`),

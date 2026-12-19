@@ -27,6 +27,22 @@ Rules behind it:
   correction page, with a reason. That is recorded as a correction, not as a price
   change: the list price and the time it last changed stay as they were, and
   saved-search activity and alerts do not report a price movement.
+- **Closing a sale** needs a close price, a close date, and who represented the
+  buyer, one of three:
+  - an agent of this MLS, chosen by typing their name. They are recorded with the
+    office they are in at that moment, and the sale keeps both if they later move;
+  - an agent outside this MLS, by their name and their office's name;
+  - no agent.
+
+  The listing agent may be the buyer's agent too. Members see the buyer's side on
+  the sold listing and in the agent export. It is not on a client copy or in the
+  public display feed; the full feed carries it (BuyerAgentKey, BuyerOfficeKey,
+  BuyerAgentFullName, BuyerOfficeName; the keys only for an agent of this MLS, and
+  none of the four where the buyer had no agent). Sales recorded before this was
+  asked show "Not recorded" until MLS staff add it. Afterwards, like anything on a
+  closed listing, it is changed only by a staff correction.
+- Prices are kept to the cent. A list, close or original list price written more
+  finely than that is refused, not rounded.
 - An agent who has left the brokerage that holds a listing can no longer change it,
   or read what only its listing agent may read, though the listing still names
   them. Moving between a brokerage's own offices changes nothing. See

@@ -204,7 +204,7 @@ describe("the public display feed", () => {
     const base = (l: typeof sold) => ({ ...fields(city), StreetNumber: l.StreetNumber, ParcelNumber: l.ParcelNumber! });
     await updateListing(agent, pending.ListingKey, { ...base(pending), StandardStatus: "Pending" });
     await updateListing(agent, sold.ListingKey, { ...base(sold), StandardStatus: "Pending" });
-    await updateListing(agent, sold.ListingKey, { ...base(sold), StandardStatus: "Closed", ClosePrice: "480000", CloseDate: "2026-03-01" });
+    await updateListing(agent, sold.ListingKey, { ...base(sold), StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "480000", CloseDate: "2026-03-01" });
     // A pending listing that already holds the agreed figures, as a record can.
     await db.execute(sql`update "Property" set "ClosePrice" = 470000, "CloseDate" = '2026-04-01' where "ListingKey" = ${pending.ListingKey}`);
     const inCity = (rest: string) => `/Property?$select=ListingKey,ClosePrice,CloseDate&$filter=City eq '${city}'${rest}`;
@@ -330,7 +330,7 @@ describe("exporting search results to a file", () => {
     const clientFile = (await searchExport(agent, criteria(city), "client"))!;
     expect(agentFile.columns).toEqual([...AGENT_EXPORT_COLUMNS]);
     expect(clientFile.columns).toEqual([...CLIENT_EXPORT_COLUMNS]);
-    expect([...AGENT_EXPORT_COLUMNS]).toEqual([...CLIENT_EXPORT_COLUMNS, "OriginalListPrice", "CountyOrParish", "ParcelNumber", "DaysOnMarket", "CumulativeDaysOnMarket"]);
+    expect([...AGENT_EXPORT_COLUMNS]).toEqual([...CLIENT_EXPORT_COLUMNS, "OriginalListPrice", "CountyOrParish", "ParcelNumber", "DaysOnMarket", "CumulativeDaysOnMarket", "BuyerAgentFullName", "BuyerOfficeName"]);
     expect(agentFile).toMatchObject({ listings: 2, omittedForStatus: 0, searchCutOff: false });
     expect(clientFile).toMatchObject({ listings: 1, omittedForStatus: 1, searchCutOff: false });
     expect(clientFile.fileName).toMatch(/^osmls-client-export-1-listing-\d{4}-\d{2}-\d{2}\.csv$/);

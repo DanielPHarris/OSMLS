@@ -63,7 +63,7 @@ const fields = (status: string, options: Options, date?: string) => ({
   StreetNumber: "1", StreetName: options.street ?? `Compliance Rd ${run}-${++serial}`, City: `Compliance${run}`, StateOrProvince: "WA", PostalCode: "98995",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", CountyOrParish: "Test County",
   ParcelNumber: options.parcel === undefined ? `C${run}-${++serial}` : (options.parcel ?? ""),
-  ...(status === "Closed" ? { ClosePrice: "495000", CloseDate: date } : {}),
+  ...(status === "Closed" ? { ClosePrice: "495000", CloseDate: date, OsmlsBuyerRepresentation: "No agent" } : {}),
 });
 /** Enters a listing and takes it through status changes on the dates given. */
 async function listing(steps: Step[] = [["Active", "2026-03-01"]], options: Options = {}) {

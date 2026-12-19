@@ -19,8 +19,7 @@ import { brokerageOfficeKeys } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
 import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
-import { z } from "zod";
-import { parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
+import { money, parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
 import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStatus } from "./lookups";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
 import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from "./market-time";
@@ -72,6 +71,9 @@ const TRACKED_FIELDS = [
   "Longitude",
   "ClosePrice",
   "CloseDate",
+  "OsmlsBuyerRepresentation",
+  "BuyerAgentFullName",
+  "BuyerOfficeName",
 ] as const satisfies readonly (keyof ListingInput)[];
 
 const asText = (v: unknown): string | null =>
@@ -256,6 +258,52 @@ export type ListingOrigin = { note: string };
  * member importing. The caller has validated the fields with
  * validatedNewListing and taken the property's turn.
  */
+/** A listing's fields as columns: the buyer's agent's member ID is a question asked on the form, not something stored. */
+function asColumns(input: ListingInput) {
+  const columns = { ...input };
+  delete columns.BuyerAgentMemberId;
+  return columns;
+}
+
+type BuyerSide = Pick<Property, "OsmlsBuyerRepresentation" | "BuyerAgentKey" | "BuyerOfficeKey" | "BuyerAgentFullName" | "BuyerOfficeName">;
+const NO_BUYER_SIDE: BuyerSide = { OsmlsBuyerRepresentation: null, BuyerAgentKey: null, BuyerOfficeKey: null, BuyerAgentFullName: null, BuyerOfficeName: null };
+
+/**
+ * The buyer's side of a sale, as it is to be stored.
+ *
+ * A listing being closed must say who represented the buyer. One closed before
+ * that was asked may stay as it is, with nothing recorded, but once it has an
+ * answer it keeps one. An agent of this MLS is recorded with the office they
+ * are in now, and both stay as recorded if the same agent is named again later:
+ * the sale does not follow them to another office.
+ */
+async function buyerSideOf(tx: Tx, current: Property, input: ListingInput): Promise<BuyerSide> {
+  if (input.StandardStatus !== "Closed") return NO_BUYER_SIDE;
+  const refuse = (field: string, message: string): never => {
+    throw new ListingError("Some fields need attention.", { [field]: message });
+  };
+  const who = input.OsmlsBuyerRepresentation ?? null;
+  if (who == null) {
+    if (current.StandardStatus === "Closed" && current.OsmlsBuyerRepresentation == null) return NO_BUYER_SIDE;
+    return refuse("OsmlsBuyerRepresentation", "A closed listing needs to say who represented the buyer.");
+  }
+  if (who === "No agent") return { ...NO_BUYER_SIDE, OsmlsBuyerRepresentation: who };
+  if (who === "Agent outside this MLS")
+    return { ...NO_BUYER_SIDE, OsmlsBuyerRepresentation: who, BuyerAgentFullName: input.BuyerAgentFullName ?? null, BuyerOfficeName: input.BuyerOfficeName ?? null };
+  const [agent] = await tx
+    .select({ MemberKey: member.MemberKey, MemberFullName: member.MemberFullName, OfficeKey: member.OfficeKey, OfficeName: office.OfficeName })
+    .from(member)
+    .leftJoin(office, eq(office.OfficeKey, member.OfficeKey))
+    .where(and(eq(member.MemberMlsId, input.BuyerAgentMemberId ?? ""), eq(member.OsmlsRole, "agent")));
+  if (!agent) return refuse("BuyerAgentMemberId", "No agent of this MLS has that member ID. Choose one from the list.");
+  if (current.OsmlsBuyerRepresentation === who && current.BuyerAgentKey === agent.MemberKey) {
+    const { OsmlsBuyerRepresentation, BuyerAgentKey, BuyerOfficeKey, BuyerAgentFullName, BuyerOfficeName } = current;
+    return { OsmlsBuyerRepresentation, BuyerAgentKey, BuyerOfficeKey, BuyerAgentFullName, BuyerOfficeName };
+  }
+  if (!agent.OfficeKey || !agent.OfficeName) return refuse("BuyerAgentMemberId", "That agent is not in an office.");
+  return { OsmlsBuyerRepresentation: who, BuyerAgentKey: agent.MemberKey, BuyerOfficeKey: agent.OfficeKey, BuyerAgentFullName: agent.MemberFullName, BuyerOfficeName: agent.OfficeName };
+}
+
 export async function createListingIn(
   tx: Tx,
   made: {
@@ -270,7 +318,9 @@ export async function createListingIn(
     origin?: ListingOrigin;
   },
 ): Promise<Property> {
-  const { input, answers = {}, listingAgent, actor, now, today, origin } = made;
+  const { answers = {}, listingAgent, actor, now, today, origin } = made;
+  // A listing does not begin closed, so it begins with no buyer's side.
+  const input = asColumns(made.input);
   if (!listingAgent.OfficeKey) throw new ListingError("Only agents can enter listings.");
   const [created] = await tx
     .insert(property)
@@ -353,7 +403,10 @@ export async function updateListing(
     const { answers, errors } = checkedAnswers(definitions, propertyType, raw, { propertyType: current.PropertyType, answers: answersBefore });
     if (!parsed.ok || Object.keys(errors).length > 0)
       throw new ListingError("Some fields need attention.", { ...errors, ...(parsed.ok ? {} : parsed.errors) });
-    const input = { ...parsed.data };
+    const input = asColumns(parsed.data);
+    const buyer = await buyerSideOf(tx, current, parsed.data);
+    // What is recorded, so that history compares like with like: for an agent of this MLS, their name and office as stored.
+    Object.assign(input, { OsmlsBuyerRepresentation: buyer.OsmlsBuyerRepresentation, BuyerAgentFullName: buyer.BuyerAgentFullName, BuyerOfficeName: buyer.BuyerOfficeName });
     // Land is not asked for these, so its form does not send them. What such a listing already recorded stays, zeros included.
     if (!hasRooms(input.PropertyType) && input.PropertyType === current.PropertyType)
       for (const f of ["BedroomsTotal", "BathroomsTotalInteger"] as const) if (raw[f] === undefined) input[f] = current[f];
@@ -379,6 +432,7 @@ export async function updateListing(
       .update(property)
       .set({
         ...input,
+        ...buyer,
         OsmlsLocalFields: answers,
         UnparsedAddress: unparsedAddress(input),
         OnMarketDate: current.OnMarketDate ?? (to === "Active" ? localDate(now, settings.timeZone) : null),
@@ -413,12 +467,7 @@ export async function updateListing(
   });
 }
 
-const originalPrice = z.coerce
-  .number({ error: "Original list price must be a number." })
-  .positive("Original list price must be greater than zero.")
-  .max(99_999_999_999, "Original list price is too large.")
-  // Stored to the cent. A finer amount would be rounded on the way in: to zero, or to what is already there.
-  .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Original list price can have at most two decimal places.");
+const originalPrice = money("Original list price");
 
 /**
  * Corrects the price a listing was first entered at, where that was entered

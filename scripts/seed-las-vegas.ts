@@ -76,7 +76,7 @@ const home = (
 });
 const pending = (daysAgo: number) => ({ daysAgo, set: { StandardStatus: "Pending" as const } });
 // The sale date is filled in from daysAgo when the change is applied.
-const closed = (daysAgo: number, price: number) => ({ daysAgo, set: { StandardStatus: "Closed" as const, ClosePrice: price } });
+const closed = (daysAgo: number, price: number) => ({ daysAgo, set: { StandardStatus: "Closed" as const, OsmlsBuyerRepresentation: "No agent" as const, ClosePrice: price } });
 
 const homes: Home[] = [
   // For sale. The first is also the subject of the comparables below.

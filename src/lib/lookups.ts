@@ -13,6 +13,13 @@ export const STANDARD_STATUSES = [
 ] as const;
 export type StandardStatus = (typeof STANDARD_STATUSES)[number];
 
+/**
+ * Who represented the buyer in a sale. Asked when a listing is closed. A
+ * listing closed before this was asked has none recorded.
+ */
+export const BUYER_REPRESENTATIONS = ["Agent of this MLS", "Agent outside this MLS", "No agent"] as const;
+export type BuyerRepresentation = (typeof BUYER_REPRESENTATIONS)[number];
+
 export const PROPERTY_TYPES = [
   "Residential",
   "Residential Lease",

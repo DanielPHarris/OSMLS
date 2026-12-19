@@ -140,7 +140,7 @@ async function story(agent: Actor, fields: ListingInput, enteredDaysAgo: number,
 
 const closed = (daysAgo: number, price: number): Change => ({
   daysAgo,
-  set: { StandardStatus: "Closed", ClosePrice: price, CloseDate: dateAgo(daysAgo) },
+  set: { StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: price, CloseDate: dateAgo(daysAgo) },
 });
 const status = (daysAgo: number, to: ListingInput["StandardStatus"]): Change => ({ daysAgo, set: { StandardStatus: to } });
 

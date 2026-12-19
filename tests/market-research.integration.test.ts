@@ -40,7 +40,7 @@ async function sale(changes: Record<string, unknown>, active: string, pending: s
   const base = fields(changes);
   const created = await createListing(agent, base, { at: on(active) });
   await updateListing(agent, created.ListingKey, { ...base, StandardStatus: "Pending" }, null, { at: on(pending) });
-  await updateListing(agent, created.ListingKey, { ...base, StandardStatus: "Closed", ClosePrice: closePrice, CloseDate: closedOn }, null, { at: on(closedOn) });
+  await updateListing(agent, created.ListingKey, { ...base, StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: closePrice, CloseDate: closedOn }, null, { at: on(closedOn) });
   return created;
 }
 

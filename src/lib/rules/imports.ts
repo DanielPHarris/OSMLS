@@ -8,7 +8,7 @@ export const LISTING_COLUMNS = [
   "StandardStatus", "PropertyType", "ListPrice", "ListingContractDate", "StreetNumber", "StreetName", "UnitNumber", "City", "CountyOrParish", "ParcelNumber",
   "StateOrProvince", "PostalCode", "BedroomsTotal", "BathroomsTotalInteger", "LivingArea", "LotSizeAcres", "YearBuilt", "PublicRemarks",
   "ShowingInstructions", "ShowingRequirements", "ShowingContactName", "ShowingContactPhone", "ShowingContactType", "LockBoxType", "LockBoxLocation",
-  "Latitude", "Longitude", "ClosePrice", "CloseDate",
+  "Latitude", "Longitude", "ClosePrice", "CloseDate", "OsmlsBuyerRepresentation", "BuyerAgentMemberId", "BuyerAgentFullName", "BuyerOfficeName",
 ] as const;
 
 /** The listing agent, by member ID, and the listing's identifier in the system it came from. */

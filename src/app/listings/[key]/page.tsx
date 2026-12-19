@@ -120,6 +120,14 @@ export default async function ListingPage({
             ? ([
                 ["Close price", formatMoney(listing.ClosePrice)],
                 ["Close date", formatDate(listing.CloseDate)],
+                [
+                  "Buyer represented by",
+                  listing.OsmlsBuyerRepresentation === "No agent"
+                    ? "No agent"
+                    : listing.OsmlsBuyerRepresentation
+                      ? `${listing.BuyerAgentFullName}, ${listing.BuyerOfficeName}${listing.OsmlsBuyerRepresentation === "Agent outside this MLS" ? " (outside this MLS)" : ""}`
+                      : "Not recorded",
+                ],
               ] as [string, string][])
             : []),
           ["Last changed", formatDateTime(listing.ModificationTimestamp)],
