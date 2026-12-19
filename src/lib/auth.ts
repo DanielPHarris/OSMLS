@@ -11,7 +11,11 @@ import * as schema from "../db/schema";
  */
 export function createAuth(options: { allowSignUp?: boolean } = {}) {
   return betterAuth({
-    database: drizzleAdapter(db, { provider: "pg", schema }),
+    // `transaction`: what the library does in several steps, it does in one database transaction. Without it, setting a
+    // password with a link spends the link and then writes the password as two separate acts, and something done to
+    // the account between them (an administrator's access restored, which ends every link and password) is undone by
+    // the second: the old link's password would stand. It is off unless asked for.
+    database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
     emailAndPassword: {
       enabled: true,
       disableSignUp: !options.allowSignUp,

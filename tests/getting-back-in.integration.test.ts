@@ -172,11 +172,13 @@ describe("an administrator the operator restores", () => {
   });
 
   it("is never left with a password set by an earlier link used at the same moment", async () => {
-    for (let i = 0; i < 5; i++) {
+    // Many attempts, a couple of milliseconds apart: the moment that matters is between the old link being spent and
+    // its password being written, which is that short. Five attempts 25 ms apart found it about once in a dozen runs.
+    for (let i = 0; i < 40; i++) {
       const m = await add("staff", ["staff"]);
       await sendPasswordLink(staff, m.MemberKey);
       const earlier = tokenIn(post.sent.pop()!.text);
-      await Promise.all([setPasswordWithLink(earlier, "set-by-the-old-link").catch(() => {}), new Promise((r) => setTimeout(r, i * 25)).then(() => restoreAdministrator(m.MemberEmail))]);
+      await Promise.all([setPasswordWithLink(earlier, "set-by-the-old-link").catch(() => {}), new Promise((r) => setTimeout(r, i * 2)).then(() => restoreAdministrator(m.MemberEmail))]);
       expect(await db.select().from(account).where(eq(account.userId, m.OsmlsUserId))).toEqual([]);
       expect(await links(m)).toHaveLength(1);
     }
