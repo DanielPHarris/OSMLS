@@ -14,7 +14,7 @@ import { createListing, getHistory, mlsDate, updateListing } from "../src/lib/li
 import type { Mail } from "../src/lib/mail";
 import { MailError } from "../src/lib/mail";
 import { currentSettings } from "../src/lib/market-time";
-import { SCHEDULED_TASKS } from "../src/lib/operations";
+import { SCHEDULED_TASKS, runScheduled } from "../src/lib/operations";
 
 let agent: Member;
 let other: Member;
@@ -410,5 +410,16 @@ describe("telling the listing agent", () => {
 describe("the scheduled command", () => {
   it("expires listings and tells their agents before anything else it does", () => {
     expect(SCHEDULED_TASKS.slice(0, 3).map((t) => t.name)).toEqual(["Expire listings", "Tell agents of expiring listings", "Send alerts"]);
+  });
+
+  it("run as it is run every hour, expires a listing whose agreement has ended, tells its agent, and records both tasks", async () => {
+    const l = await listing(d(-1));
+    const sent: Mail[] = [];
+    const run = await runScheduled({ now: now(), send: async (m) => void sent.push(m), tasks: SCHEDULED_TASKS.slice(0, 2) });
+    expect(run.tasks.map((t) => [t.name, t.outcome])).toEqual([["Expire listings", "Succeeded"], ["Tell agents of expiring listings", "Succeeded"]]);
+    expect(run.tasks[0].detail).toMatch(/^\d+ expired, \d+ left as they are/);
+    expect(await statusOf(l.key)).toBe("Expired");
+    expect((await bySystem(l.key))[0]).toMatchObject({ NewValue: "Expired", OsmlsRule: expect.stringContaining(`Listing agreement ended ${d(-1)}`) });
+    expect(sent.filter((m) => m.subject === `Listing ${l.id} has expired`).map((m) => m.to)).toEqual([agent.MemberEmail]);
   });
 });
