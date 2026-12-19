@@ -5,6 +5,7 @@ import { DOCUMENT_PERMISSIONS, STANDARD_STATUSES } from "../src/lib/lookups";
 const listing = (status = "Active"): ListingSide => ({
   ListAgentKey: "agent-1",
   ListOfficeKey: "office-1",
+  OsmlsBrokerageKey: "brokerage-1",
   StandardStatus: status,
 });
 
@@ -13,6 +14,8 @@ const member = (changes: Partial<NonNullable<Viewer>>): NonNullable<Viewer> => (
   OfficeKey: "office-9",
   OsmlsRole: "agent",
   MemberStatus: "Active",
+  // Offices 1 and 2 are of the brokerage that holds the listing; any other office is of another.
+  OsmlsBrokerageKey: changes.OfficeKey === "office-1" || changes.OfficeKey === "office-2" ? "brokerage-1" : changes.OfficeKey === null ? null : "brokerage-9",
   ...changes,
 });
 

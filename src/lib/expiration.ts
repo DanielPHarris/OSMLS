@@ -1,8 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "../db";
-import { expirationSettings, historyTransactional, listingAgreement, member, property, type Member } from "../db/schema";
+import { expirationSettings, historyTransactional, listingAgreement, member, office, property, type Member } from "../db/schema";
 import { can, isStaff } from "./access";
-import { brokerageOfficeKeys } from "./brokerage";
 import {
   EXPIRING_CHOICES,
   MAX_DAYS_AFTER,
@@ -143,22 +142,19 @@ export async function agreementsNeedingAttention(actor: Member | null, limit = 2
   const rows = await db
     .select({
       ListingKey: property.ListingKey, ListingId: property.ListingId, UnparsedAddress: property.UnparsedAddress, StandardStatus: property.StandardStatus,
-      ListOfficeKey: property.ListOfficeKey, ExpirationDate: listingAgreement.ExpirationDate,
-      agentName: member.MemberFullName, agentStatus: member.MemberStatus, agentRole: member.OsmlsRole, agentOffice: member.OfficeKey,
+      heldBy: property.OsmlsBrokerageKey, ExpirationDate: listingAgreement.ExpirationDate,
+      agentName: member.MemberFullName, agentStatus: member.MemberStatus, agentRole: member.OsmlsRole, agentBrokerage: office.OsmlsBrokerageKey,
     })
     .from(property)
     .innerJoin(member, eq(member.MemberKey, property.ListAgentKey))
+    .leftJoin(office, eq(office.OfficeKey, member.OfficeKey))
     .leftJoin(listingAgreement, eq(listingAgreement.ListingKey, property.ListingKey))
     .where(inArray(property.StandardStatus, OPEN as string[]))
     .orderBy(asc(listingAgreement.ExpirationDate), asc(property.ListingId));
-  const brokerages = new Map<string, Set<string>>();
   const out: AgreementRow[] = [];
   for (const r of rows) {
-    let withBrokerage = r.agentStatus === "Active" && r.agentRole === "agent" && r.agentOffice != null;
-    if (withBrokerage && r.agentOffice !== r.ListOfficeKey) {
-      if (!brokerages.has(r.agentOffice!)) brokerages.set(r.agentOffice!, new Set(await brokerageOfficeKeys(db, r.agentOffice)));
-      withBrokerage = brokerages.get(r.agentOffice!)!.has(r.ListOfficeKey);
-    }
+    // Active, an agent, and in an office of the brokerage that holds the listing.
+    const withBrokerage = r.agentStatus === "Active" && r.agentRole === "agent" && r.agentBrokerage != null && r.agentBrokerage === r.heldBy;
     out.push({ ListingKey: r.ListingKey, ListingId: r.ListingId, UnparsedAddress: r.UnparsedAddress, StandardStatus: r.StandardStatus, ExpirationDate: r.ExpirationDate, agentName: r.agentName, agentWithBrokerage: withBrokerage });
   }
   const pastDate = out.filter((r) => r.ExpirationDate != null && r.ExpirationDate < today);
@@ -290,18 +286,19 @@ export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {
   const expiring = Object.keys(rules.expiresAfterDays);
   const from = {
     ListingKey: property.ListingKey, ListingId: property.ListingId, UnparsedAddress: property.UnparsedAddress, StandardStatus: property.StandardStatus,
-    ListOfficeKey: property.ListOfficeKey, ExpirationDate: listingAgreement.ExpirationDate,
-    agentEmail: member.MemberEmail, agentStatus: member.MemberStatus, agentRole: member.OsmlsRole, agentOffice: member.OfficeKey,
+    heldBy: property.OsmlsBrokerageKey, ExpirationDate: listingAgreement.ExpirationDate,
+    agentEmail: member.MemberEmail, agentStatus: member.MemberStatus, agentRole: member.OsmlsRole, agentBrokerage: office.OsmlsBrokerageKey,
   };
-  const listed = () => db.select(from).from(property).innerJoin(listingAgreement, eq(listingAgreement.ListingKey, property.ListingKey)).innerJoin(member, eq(member.MemberKey, property.ListAgentKey));
+  const listed = () =>
+    db
+      .select(from)
+      .from(property)
+      .innerJoin(listingAgreement, eq(listingAgreement.ListingKey, property.ListingKey))
+      .innerJoin(member, eq(member.MemberKey, property.ListAgentKey))
+      .leftJoin(office, eq(office.OfficeKey, member.OfficeKey));
   type Row = Awaited<ReturnType<typeof listed>>[number];
-  const brokerages = new Map<string, Set<string>>();
-  const toTell = async (r: Row): Promise<boolean> => {
-    if (r.agentStatus !== "Active" || r.agentRole !== "agent" || r.agentOffice == null) return false;
-    if (r.agentOffice === r.ListOfficeKey) return true;
-    if (!brokerages.has(r.agentOffice)) brokerages.set(r.agentOffice, new Set(await brokerageOfficeKeys(db, r.agentOffice)));
-    return brokerages.get(r.agentOffice)!.has(r.ListOfficeKey);
-  };
+  // Active, an agent, and in an office of the brokerage that holds the listing.
+  const toTell = async (r: Row): Promise<boolean> => r.agentStatus === "Active" && r.agentRole === "agent" && r.agentBrokerage != null && r.agentBrokerage === r.heldBy;
   const link = (r: Row) => `${appUrl()}/listings/${r.ListingKey}`;
 
   // Agreements within the warning period, not yet warned about for this date.

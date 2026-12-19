@@ -42,6 +42,22 @@ import {
 
 const timestamptz = () => timestamp({ withTimezone: true, mode: "date" });
 
+/** Stands for a brokerage not named in an insert. The database replaces it before the row is stored (migration 0025). */
+const NOT_GIVEN = sql`'00000000-0000-0000-0000-000000000000'::uuid`;
+
+/**
+ * A brokerage: the firm that holds listing agreements, and that offices belong
+ * to. It is a record of its own, and not worked out from how offices are
+ * grouped, so that regrouping offices can never move a listing from one firm
+ * to another. A listing names the brokerage that holds it (Property).
+ */
+export const brokerage = pgTable("OsmlsBrokerage", {
+  BrokerageKey: uuid().primaryKey().defaultRandom(),
+  BrokerageName: text().notNull(),
+  OriginalEntryTimestamp: timestamptz().notNull().defaultNow(),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
+
 export const office = pgTable(
   "Office",
   {
@@ -53,6 +69,13 @@ export const office = pgTable(
     // the rules tying an office's status to its agents and branches, are kept by
     // src/lib/offices.ts, which makes every such change one at a time.
     MainOfficeKey: uuid().references((): AnyPgColumn => office.OfficeKey),
+    // The brokerage this office belongs to. A branch belongs to its main office's (offices.ts keeps that so).
+    // Left out of an insert, the database fills it in: the main office's brokerage, or a new one named for the
+    // office (migration 0025). NOT_GIVEN is how "left out" reaches the database.
+    OsmlsBrokerageKey: uuid()
+      .notNull()
+      .default(NOT_GIVEN)
+      .references(() => brokerage.BrokerageKey),
     OfficeStatus: text().notNull().default("Active"),
     OfficePhone: text(),
     OfficeCity: text(),
@@ -213,6 +236,13 @@ export const property = pgTable(
     ListOfficeKey: uuid()
       .notNull()
       .references(() => office.OfficeKey),
+    // The brokerage that holds the listing agreement. Three separate facts: this, the office that services the
+    // listing (ListOfficeKey), and the agent assigned to it (ListAgentKey). It is set when the listing is made, to
+    // its office's brokerage, and after that changes only by a transfer. Regrouping offices never changes it.
+    OsmlsBrokerageKey: uuid()
+      .notNull()
+      .default(NOT_GIVEN)
+      .references(() => brokerage.BrokerageKey),
 
     // The buyer's side of a sale. Null on a listing that has not closed, and on one closed before this was asked.
     OsmlsBuyerRepresentation: text(),

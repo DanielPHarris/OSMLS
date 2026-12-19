@@ -250,7 +250,7 @@ test("changing the brokerage of an office with open listings says how many, and 
   await signIn(page, STAFF);
   await page.goto(`/admin/offices/${held.OfficeKey}`);
   const brokerage = page.getByTestId("office-brokerage");
-  await expect(brokerage.getByTestId("brokerage-warning")).toContainText(`Holding Office ${run} holds 2 open listings.`);
+  await expect(brokerage.getByTestId("brokerage-warning")).toContainText(`Holding Office ${run} services 2 open listings. Changing the office's brokerage does not move them`);
   await brokerage.getByLabel("Branch of").selectOption({ label: `Other Brokerage ${run}` });
   await brokerage.getByLabel("Reason").fill("Entered under the wrong brokerage");
   await brokerage.getByRole("button", { name: "Save brokerage" }).click();
@@ -263,5 +263,11 @@ test("changing the brokerage of an office with open listings says how many, and 
   await brokerage.getByRole("button", { name: "Save brokerage" }).click();
   await expect(brokerage.getByRole("status")).toContainText("Brokerage saved.");
   expect((await db.query(`select "MainOfficeKey" from "Office" where "OfficeKey" = $1`, [held.OfficeKey])).rows[0].MainOfficeKey).toBe(other.OfficeKey);
-  await expect(page.getByTestId("office-history")).toContainText("Entered under the wrong brokerage (2 open listings at the time)");
+  await expect(page.getByTestId("office-history")).toContainText("Entered under the wrong brokerage (2 open listings at the time, left with the brokerage that held them)");
+  // The listings did not go with the office: they are still held by the brokerage that had them, and the page says so.
+  await expect(page.getByTestId("office-brokerage-name")).toHaveText(`Other Brokerage ${run}`);
+  await expect(page.getByTestId("held-elsewhere")).toContainText("2 open listings serviced from this office are held by another brokerage");
+  const { rows } = await db.query(`select count(distinct p."OsmlsBrokerageKey")::int as n, bool_and(p."OsmlsBrokerageKey" <> o."OsmlsBrokerageKey") as apart
+    from "Property" p join "Office" o on o."OfficeKey" = p."ListOfficeKey" where p."ListOfficeKey" = $1`, [held.OfficeKey]);
+  expect(rows[0]).toEqual({ n: 1, apart: true });
 });

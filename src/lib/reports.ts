@@ -2,6 +2,7 @@ import { eq, inArray } from "drizzle-orm";
 import { db } from "../db";
 import { office, property, type Member, type Property } from "../db/schema";
 import { canViewShowing, isActive } from "./access";
+import { withBrokerage } from "./brokerage";
 import { getListing, mlsDate, searchListings } from "./listings";
 import { getMarketTime } from "./market-time";
 import {
@@ -129,7 +130,8 @@ async function showingFor(viewer: Member, keys: string[]): Promise<Map<string, S
   const out = new Map<string, ShowingDetails>();
   if (keys.length === 0) return out;
   const rows = await db.select().from(property).where(inArray(property.ListingKey, keys));
-  for (const row of rows) if (canViewShowing(viewer, row)) out.set(row.ListingKey, showingOf(row));
+  const who = await withBrokerage(db, viewer);
+  for (const row of rows) if (canViewShowing(who, row)) out.set(row.ListingKey, showingOf(row));
   return out;
 }
 

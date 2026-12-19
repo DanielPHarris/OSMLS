@@ -14,12 +14,13 @@ export type Viewer =
   | null;
 
 /**
- * The offices of the member's brokerage, their own included, as found when the
- * member was loaded (brokerage.ts). Where it was not loaded, the member is taken
- * to belong to their own office alone, which allows less, never more.
+ * The brokerage of the office the member is in, as found when the member was
+ * loaded (brokerage.ts). Null for a member with no office. Where it was not
+ * loaded at all, nothing that depends on a brokerage is allowed: less, never
+ * more.
  */
-export type InBrokerage = { OsmlsBrokerageOfficeKeys?: readonly string[] };
-export type ListingSide = Pick<Property, "ListAgentKey" | "ListOfficeKey" | "StandardStatus">;
+export type InBrokerage = { OsmlsBrokerageKey?: string | null };
+export type ListingSide = Pick<Property, "ListAgentKey" | "ListOfficeKey" | "OsmlsBrokerageKey" | "StandardStatus">;
 
 /** An inactive (suspended) account can do nothing, whatever its role. */
 export const isActive = (viewer: Viewer): viewer is NonNullable<Viewer> =>
@@ -50,31 +51,35 @@ export const capabilityOver = (target: Pick<Member, "OsmlsRole">): Capability =>
 export const canSeeMembers = (viewer: Viewer): boolean => can(viewer, "members") || can(viewer, "staff");
 
 /**
- * Whether a member is still with the brokerage that holds a listing: in the
- * office named on it, or in another office of the same brokerage. An agent who
- * has left for another brokerage is not, though the listing still names them.
+ * Whether a member is with the brokerage that holds a listing. The listing
+ * names that brokerage itself (Property.OsmlsBrokerageKey): it does not follow
+ * the office the listing is serviced from, or how offices are grouped. So an
+ * agent who has left for another brokerage is not, though the listing still
+ * names them; nor is anyone in an office that has itself gone to another
+ * brokerage, though the listing still names that office.
  */
-export const isWithListingBrokerage = (
-  member: Pick<Member, "OfficeKey"> & InBrokerage,
-  listing: Pick<Property, "ListOfficeKey">,
-): boolean =>
-  member.OfficeKey != null &&
-  (member.OsmlsBrokerageOfficeKeys ?? [member.OfficeKey]).includes(listing.ListOfficeKey);
+export const isWithListingBrokerage = (member: InBrokerage, listing: Pick<Property, "OsmlsBrokerageKey">): boolean =>
+  member.OsmlsBrokerageKey != null && member.OsmlsBrokerageKey === listing.OsmlsBrokerageKey;
 
 /**
  * The listing agent, while still with the brokerage that holds the listing.
  * This is the one meaning of "the listing agent" for what may be read or
  * changed: an agent who has left the brokerage, or is suspended, has none of it.
  */
-export const isListingAgent = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey">): boolean =>
+export const isListingAgent = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "OsmlsBrokerageKey">): boolean =>
   isActive(viewer) && viewer.OsmlsRole === "agent" && viewer.MemberKey === listing.ListAgentKey && isWithListingBrokerage(viewer, listing);
 
-/** An agent in the one office named on the listing (not the whole brokerage). */
+/**
+ * An agent in the one office named on the listing (not the whole brokerage),
+ * while that office is still with the brokerage that holds the listing. An
+ * office that has gone to another brokerage keeps none of what it could see.
+ */
 const isInListingOffice = (viewer: Viewer, listing: ListingSide): boolean =>
   isActive(viewer) &&
   viewer.OsmlsRole === "agent" &&
   viewer.OfficeKey != null &&
-  viewer.OfficeKey === listing.ListOfficeKey;
+  viewer.OfficeKey === listing.ListOfficeKey &&
+  isWithListingBrokerage(viewer, listing);
 
 /** The people a listing belongs to: its listing agent, and agents in its listing office. */
 export const isListingSide = (viewer: Viewer, listing: ListingSide): boolean =>
@@ -120,7 +125,7 @@ export function canViewDocument(
  * while still with the brokerage that holds the listing, and MLS staff. Not for
  * colleagues in the same office, and not for a broker until there is one.
  */
-export const canViewExpiration = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey">): boolean =>
+export const canViewExpiration = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "OsmlsBrokerageKey">): boolean =>
   isStaff(viewer) || isListingAgent(viewer, listing);
 
 export function canViewShowing(viewer: Viewer, listing: ListingSide): boolean {

@@ -139,10 +139,13 @@ describe("brokerages", () => {
     // Made a main office again.
     await setMainOffice(staff, loose.OfficeKey, "", "probe");
     expect((await freshOffice(loose)).MainOfficeKey).toBeNull();
-    expect((await recordOf(loose)).slice(1)).toEqual([
+    // Each change is on record twice over: the main office it is under, and the brokerage it belongs to.
+    const changes = (await recordOf(loose)).slice(1);
+    expect(changes.filter((line) => line.includes("MainOfficeKey"))).toEqual([
       `Brokerage Change MainOfficeKey:  → ${main.OfficeKey} (probe)`,
       `Brokerage Change MainOfficeKey: ${main.OfficeKey} →  (probe)`,
     ]);
+    expect(changes.filter((line) => line.includes("OsmlsBrokerageKey"))).toHaveLength(2);
     expect(await recordOf(branch)).toEqual(["New Office OfficeStatus:  → Active", `New Office MainOfficeKey:  → ${main.OfficeKey}`]);
   });
 

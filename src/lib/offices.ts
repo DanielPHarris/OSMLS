@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "../db";
-import { historyTransactional, member, office, property, type Member, type Office } from "../db/schema";
+import { brokerage, historyTransactional, member, office, property, type Member, type Office } from "../db/schema";
 import { can } from "./access";
 import { ListingError } from "./listings";
 import { OFFICE_STATUSES, STANDARD_STATUSES } from "./lookups";
@@ -144,19 +144,32 @@ export async function openListingCount(reader: Pick<typeof db, "select">, office
   return row.n;
 }
 
-/** What staff are told, and must confirm, before an office with open listings changes brokerage. */
-export const brokerageChangeWarning = (officeName: string, open: number) =>
-  `${officeName} holds ${open} open ${open === 1 ? "listing" : "listings"}. Changing its brokerage also changes which brokerage OSMLS treats as holding ${open === 1 ? "it" : "them"}. ` +
-  `That can change who may change ${open === 1 ? "that listing" : "those listings"} and who may read ${open === 1 ? "its" : "their"} private details. No listing is transferred by this, and nothing records one.`;
+/**
+ * What staff are told, and must confirm, before an office with open listings
+ * changes brokerage. A listing is held by a brokerage, not by an office, so the
+ * listings do not go with it.
+ */
+export const brokerageChangeWarning = (officeName: string, open: number) => {
+  const [them, those, their] = open === 1 ? ["it", "that listing", "its"] : ["them", "those listings", "their"];
+  return (
+    `${officeName} services ${open} open ${open === 1 ? "listing" : "listings"}. Changing the office's brokerage does not move ${them}: ` +
+    `${open === 1 ? "it stays" : "they stay"} held by the brokerage that holds ${them} now, which keeps its authority over ${them}. ` +
+    `This office and its people will no longer be able to change ${those} or see ${their} confidential details, ` +
+    `and the brokerage the office joins has no authority over ${them} until each is transferred.`
+  );
+};
 
 /**
  * Puts an office under a main office, or makes it a main office again (""),
  * with a reason. An office that has branches of its own cannot become a branch,
  * so a brokerage stays one level deep and no chain or cycle can form.
  *
- * A listing is held by the brokerage its office belongs to (access.ts), so this
- * changes who holds the office's listings. Where it has open listings the
- * change is refused until `confirmed`, and says how many there are.
+ * The office then belongs to its main office's brokerage; made a main office
+ * again, it begins a brokerage of its own. Its listings do not move: each
+ * stays held by the brokerage that held it (Property.OsmlsBrokerageKey), so the
+ * office and its people lose their authority over them, and the brokerage the
+ * office joins gains none. Where the office has open listings the change is
+ * refused until `confirmed`, and says how many there are.
  */
 export async function setMainOffice(actor: Member | null, key: unknown, mainOfficeKey: unknown, reason: unknown, confirmed = false): Promise<void> {
   if (!can(actor, "offices") || !isKey(key)) throw notFound();
@@ -180,9 +193,13 @@ export async function setMainOffice(actor: Member | null, key: unknown, mainOffi
     if (open > 0 && !confirmed) {
       refuse(`${brokerageChangeWarning(target.OfficeName, open)} Tick the box to confirm that you are authorized to make this change.`, "confirmed");
     }
-    await tx.update(office).set({ MainOfficeKey: next, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
+    // Under a main office, that office's brokerage. A main office again, a brokerage of its own, new and named for it.
+    const joins = main ? main.OsmlsBrokerageKey : (await tx.insert(brokerage).values({ BrokerageName: target.OfficeName }).returning())[0].BrokerageKey;
+    await tx.update(office).set({ MainOfficeKey: next, OsmlsBrokerageKey: joins, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
+    const because = open > 0 ? `${why} (${open} open ${open === 1 ? "listing" : "listings"} at the time, left with the brokerage that held ${open === 1 ? "it" : "them"})` : why;
     await record(tx, by, target, [
-      { field: "MainOfficeKey", previous: target.MainOfficeKey, next, type: "Brokerage Change", reason: open > 0 ? `${why} (${open} open ${open === 1 ? "listing" : "listings"} at the time)` : why },
+      { field: "MainOfficeKey", previous: target.MainOfficeKey, next, type: "Brokerage Change", reason: because },
+      { field: "OsmlsBrokerageKey", previous: target.OsmlsBrokerageKey, next: joins, type: "Brokerage Change", reason: because },
     ]);
   });
 }
@@ -281,5 +298,11 @@ export async function getOfficeForAdmin(actor: Member | null, key: unknown) {
     .innerJoin(member, eq(member.MemberKey, historyTransactional.ChangedByMemberKey))
     .where(and(eq(historyTransactional.ResourceName, "Office"), eq(historyTransactional.ResourceRecordKey, key)))
     .orderBy(desc(historyTransactional.OsmlsSequence));
-  return { office: row, main: main ?? null, branches, members, history, openListings: await openListingCount(db, key) };
+  const [firm] = await db.select().from(brokerage).where(eq(brokerage.BrokerageKey, row.OsmlsBrokerageKey));
+  // Open listings this office services that are held by another brokerage: left behind when the office changed brokerage.
+  const [{ n: heldElsewhere }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(property)
+    .where(and(eq(property.ListOfficeKey, key), inArray(property.StandardStatus, OPEN_STATUSES), sql`${property.OsmlsBrokerageKey} <> ${row.OsmlsBrokerageKey}`));
+  return { office: row, brokerage: firm, main: main ?? null, branches, members, history, openListings: await openListingCount(db, key), heldElsewhere };
 }

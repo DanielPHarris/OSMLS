@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { flag, historyTransactional, member, office, property, relistingLink, type Flag, type Member } from "../db/schema";
 import { can, isActive, isListingSide } from "./access";
+import { withBrokerage } from "./brokerage";
 import { ListingError, lockListing, mlsDate } from "./listings";
 import { FLAG_CATEGORIES, FLAG_STATES, type FlagState, type RelistingLinkMode } from "./lookups";
 import { relistingLinkRefusal } from "./market-time";
@@ -127,7 +128,7 @@ export async function flagsOnListing(viewer: Member | null, listingKey: unknown)
   if (!isActive(viewer) || !isKey(listingKey)) return [];
   const [listing] = await db.select().from(property).where(eq(property.ListingKey, listingKey));
   if (!listing) return [];
-  const all = isListingSide(viewer, listing) || can(viewer, "compliance");
+  const all = isListingSide(await withBrokerage(db, viewer), listing) || can(viewer, "compliance");
   const rows = await db
     .select()
     .from(flag)

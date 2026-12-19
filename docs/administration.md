@@ -91,11 +91,18 @@ office, and move an agent from one office to another, at **Offices** in the page
 header and on each member's page.
 
 - **Who may.** Staff who hold "Manage offices".
-- **A brokerage is a main office and its branches**, one level deep. A branch's
-  main office must itself be a main office, an office with branches cannot become
-  a branch, and an office cannot be its own main office.
-- **Grouping changes no one's access.** Office-only documents and showing details
-  stay with the one office named on a listing, not its brokerage.
+- **A brokerage is a record of its own.** It has a name, and offices belong to it:
+  a main office and its branches, one level deep, or an office standing alone. A
+  branch's main office must itself be a main office, an office with branches
+  cannot become a branch, and an office cannot be its own main office. An office
+  entered alone begins a brokerage named for it.
+- **A listing records three things:** the brokerage that holds its agreement, the
+  office that services it, and the agent assigned to it. The first is set when the
+  listing is made, to its office's brokerage, and does not change when offices are
+  regrouped.
+- **Office-only documents and showing details** stay with the one office named on a
+  listing, not its whole brokerage, and only while that office is still with the
+  brokerage that holds the listing.
 - **An active agent is always in an active office.** An office with active agents
   cannot be deactivated; staff move or suspend them first. An inactive office
   cannot be given an agent by any route: adding a member, making MLS staff an
@@ -119,13 +126,21 @@ header and on each member's page.
   them see of colleagues' listings goes on their next request, including in a
   session already open, and the new office's comes. Saved work, client links, and
   alerts are untouched.
-- **Changing an office's brokerage** needs a reason. A listing is held by the
-  brokerage its office belongs to, so putting an office under another main office
-  changes which brokerage holds its listings, and with that who may change them and
-  read their private details. Where the office has open listings, the screen says
-  how many, and the change is refused until staff confirm they are authorized to
-  make it. The number is kept with the reason. No listing is transferred by this;
-  it is meant for correcting how offices are grouped.
+- **Changing an office's brokerage** needs a reason. Put under another main office,
+  the office joins that office's brokerage; made a main office again, it begins a
+  brokerage of its own. **Its listings do not move.**
+  - The brokerage that held them still holds them.
+  - The office that left, and everyone in it, can no longer change them or see what
+    is confidential in them: agent-only and office-only documents, showing details
+    once off the market, and when the agreement ends.
+  - The brokerage the office joined has no authority over them.
+  - Their history and days on market are untouched.
+
+  Where the office has open listings, the screen says how many and what follows,
+  and the change is refused until staff confirm they are authorized to make it.
+  The number is kept with the reason. Afterwards the office's page says how many
+  listings it services that another brokerage holds. Until a listing can be
+  transferred or given to another agent, only MLS staff can change those.
 - **Changes OSMLS makes by itself.** A listing's history can record a change that
   no person made: it shows OSMLS as the author, with the rule that was applied in
   words, and where the rule came from settings, which version of them. OSMLS is

@@ -8,7 +8,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { historyTransactional, listingAgreement, member, property, type Member } from "../src/db/schema";
-import { brokerageOfficeKeys } from "../src/lib/brokerage";
+import { brokerageKeyOf } from "../src/lib/brokerage";
 import { draftState } from "../src/lib/drafts";
 import { AGENT_EXPORT_COLUMNS } from "../src/lib/exports";
 import { createListing, expirationFor, getHistory, getListing, localDate, mlsDate, searchListings, updateListing, validatedNewListing } from "../src/lib/listings";
@@ -37,7 +37,7 @@ const dateRows = async (key: string) =>
   (await db.select().from(historyTransactional).where(eq(historyTransactional.ResourceRecordKey, key)).orderBy(historyTransactional.OsmlsSequence))
     .filter((h) => h.FieldName === "ExpirationDate")
     .map((h) => [h.PreviousValue, h.NewValue, h.ChangeType, h.ChangedByMemberID, h.OsmlsCorrectionReason]);
-const loaded = async (m: Member) => ({ ...m, OsmlsBrokerageOfficeKeys: await brokerageOfficeKeys(db, m.OfficeKey) });
+const loaded = async (m: Member) => ({ ...m, OsmlsBrokerageKey: await brokerageKeyOf(db, m.OfficeKey) });
 
 beforeAll(async () => {
   const members = await db.select().from(member);
@@ -114,7 +114,7 @@ describe("who is shown the date", () => {
     expect((await getListing(made.ListingKey, null))!.expirationDate).toBeNull();
     expect((await getListing(made.ListingKey, { ...(await loaded(listingAgent)), MemberStatus: "Inactive" }))!.expirationDate).toBeNull();
     // The listing agent, once with another brokerage.
-    expect((await getListing(made.ListingKey, { ...listingAgent, OfficeKey: otherAgent.OfficeKey, OsmlsBrokerageOfficeKeys: await brokerageOfficeKeys(db, otherAgent.OfficeKey) }))!.expirationDate).toBeNull();
+    expect((await getListing(made.ListingKey, { ...listingAgent, OfficeKey: otherAgent.OfficeKey, OsmlsBrokerageKey: await brokerageKeyOf(db, otherAgent.OfficeKey) }))!.expirationDate).toBeNull();
   });
 
   it("is not on the listing at all, so nothing that reads a listing can pass it on", async () => {

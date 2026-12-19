@@ -16,7 +16,7 @@ import {
   type Property,
 } from "../db/schema";
 import { canViewDocument, canViewExpiration, canViewShowing, isListingAgent, type InBrokerage, type Viewer } from "./access";
-import { brokerageOfficeKeys } from "./brokerage";
+import { brokerageKeyOf, withBrokerage } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
 import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
@@ -115,7 +115,7 @@ export const mlsDate = async (at: Date): Promise<string> => localDate(at, (await
  */
 export type ChangeTime = { at?: Date };
 
-export function canEdit(actor: Actor, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey">): boolean {
+export function canEdit(actor: Actor, listing: Pick<Property, "ListAgentKey" | "OsmlsBrokerageKey">): boolean {
   return actor.OsmlsRole === "staff" || isListingAgent(actor, listing);
 }
 
@@ -208,7 +208,7 @@ export async function actingNow(tx: Tx, actor: Actor, refusal: () => Error = () 
     .where(eq(member.MemberKey, actor.MemberKey))
     .for("share");
   if (!now || now.MemberStatus !== "Active") throw refusal();
-  return { ...now, OsmlsBrokerageOfficeKeys: await brokerageOfficeKeys(tx, now.OfficeKey, true) };
+  return { ...now, OsmlsBrokerageKey: await brokerageKeyOf(tx, now.OfficeKey, true) };
 }
 
 export async function lockListing(tx: Tx, listingKey: string): Promise<Property> {
@@ -1140,8 +1140,9 @@ export async function countUnanswered(
  * the viewer is not allowed to see are left out here, so no screen can pass them
  * on by mistake.
  */
-export async function getListing(listingKey: string, viewer: Viewer) {
+export async function getListing(listingKey: string, seenBy: Viewer) {
   if (!/^[0-9a-f-]{36}$/i.test(listingKey)) return null;
+  const viewer = await withBrokerage(db, seenBy);
   const [row] = await db
     .select({ listing: property, agent: member, office })
     .from(property)

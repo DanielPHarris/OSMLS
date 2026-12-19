@@ -15,7 +15,7 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
   // Null for anyone who may not administer, and for an office that does not exist, alike.
   const found = await getOfficeForAdmin(current, (await params).key);
   if (!found) notFound();
-  const { office: o, main, branches, members, history, openListings } = found;
+  const { office: o, brokerage, main, branches, members, history, openListings, heldElsewhere } = found;
   const mainOffices = await listMainOffices();
   const officeNames = new Map(mainOffices.map((m) => [m.OfficeKey, m.OfficeName]));
   const active = o.OfficeStatus === "Active";
@@ -30,8 +30,17 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
         <p className="text-sm text-muted" data-testid="office-summary">
           {o.OfficeMlsId} · {main ? `Branch of ${main.OfficeName}` : "Main office"}
           {branches.length > 0 && ` with ${branches.length} ${branches.length === 1 ? "branch" : "branches"}`}
+          {" · Brokerage: "}
+          <span data-testid="office-brokerage-name">{brokerage.BrokerageName}</span>
         </p>
       </div>
+
+      {heldElsewhere > 0 && (
+        <Message tone="attention" role="note" testId="held-elsewhere">
+          {heldElsewhere} open {heldElsewhere === 1 ? "listing" : "listings"} serviced from this office {heldElsewhere === 1 ? "is" : "are"} held by another brokerage,
+          left with it when this office changed brokerage. This office&rsquo;s people cannot change {heldElsewhere === 1 ? "it" : "them"}. Only MLS staff can, as a correction.
+        </Message>
+      )}
 
       <section className="card space-y-3" aria-labelledby="details-heading" data-testid="office-details">
         <h2 id="details-heading" className="text-base font-semibold">

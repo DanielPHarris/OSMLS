@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { db, type Tx } from "../db";
 import { historyTransactional, media, property, type Media, type Property } from "../db/schema";
 import { canViewDocument, type Viewer } from "./access";
+import { withBrokerage } from "./brokerage";
 import { ListingError, actingNow, authorizeChange, authorizeChangeNow, holdFilesShared, lockListing, mediaDir, type Actor } from "./listings";
 import { DOCUMENT_PERMISSIONS, DEFAULT_DOCUMENT_PERMISSION, type DocumentPermission } from "./lookups";
 import { MAX_DOCUMENT_BYTES, MAX_DOCUMENTS_PER_LISTING } from "./rules/local";
@@ -286,6 +287,6 @@ export async function getDocumentForViewer(viewer: Viewer, mediaKey: string): Pr
     .from(media)
     .innerJoin(property, eq(property.ListingKey, media.ResourceRecordKey))
     .where(and(eq(media.MediaKey, mediaKey), eq(media.MediaCategory, "Document")));
-  if (!row || !canViewDocument(viewer, row.listing, row.document.Permission)) return null;
+  if (!row || !canViewDocument(await withBrokerage(db, viewer), row.listing, row.document.Permission)) return null;
   return row.document;
 }
