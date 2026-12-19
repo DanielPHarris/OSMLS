@@ -123,15 +123,34 @@ export function timeIsUp(settings: ExpirationSettings, status: string, expiratio
 }
 
 /**
- * Whether OSMLS expires the listing by itself. Its time is up, and it ran out
- * after the rule for its status became what it is: a change of rule never
- * reaches back to a listing that was already past its date when the rule
- * changed. Those are left as they are, for MLS staff to deal with.
+ * The earliest expiration date the rule for a status reaches, or null where the
+ * status never expires. A rule reaches an agreement only if the agreement
+ * itself ended after the rule became what it is: a change of rule never
+ * reaches back to an agreement that had already ended, however many days the
+ * rule then waits. It is the end of the agreement that is compared, not the
+ * day the listing would leave the market: with a rule that waits a week, an
+ * agreement that ended two days before the rule would otherwise be caught by
+ * it five days later.
+ */
+export function reachesFrom(settings: ExpirationSettings, status: string, timeZone: string): string | null {
+  const since = settings.inForceSince[status as StandardStatus];
+  if (since == null) return null;
+  // An agreement dated D ends as the day after D begins. The first D whose end is not before `since`:
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(since);
+  // `since` on the stroke of midnight is the end of the day before; any later, of that day itself.
+  return startOfDay(day, timeZone).getTime() === since.getTime() ? addDays(day, -1) : day;
+}
+
+/**
+ * Whether OSMLS expires the listing by itself: its time is up, and its
+ * agreement ended after the rule for its status became what it is
+ * (reachesFrom). A listing whose agreement had already ended when the rule
+ * changed is left as it is, for MLS staff to deal with.
  */
 export function expiresByRule(settings: ExpirationSettings, status: string, expirationDate: string, today: string, timeZone: string): boolean {
   if (!timeIsUp(settings, status, expirationDate, today)) return false;
-  const since = settings.inForceSince[status as StandardStatus];
-  return since != null && leavesAt(settings, status, expirationDate, timeZone)!.getTime() >= since.getTime();
+  const from = reachesFrom(settings, status, timeZone);
+  return from != null && expirationDate >= from;
 }
 
 /** The rule, in words, as it is written into history when OSMLS applies it. */

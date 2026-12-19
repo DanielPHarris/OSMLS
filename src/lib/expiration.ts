@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "../db";
 import { expirationSettings, historyTransactional, listingAgreement, member, property, type Member } from "../db/schema";
 import { can, isStaff } from "./access";
@@ -11,6 +11,7 @@ import {
   expiresByRule,
   latestExpirationSettings,
   leavesAt,
+  reachesFrom,
   ruleInWords,
   toExpirationSettings,
   type ExpirationSettings,
@@ -177,7 +178,8 @@ export async function agreementsNeedingAttention(actor: Member | null, limit = 2
 
 // ---- Expiring listings ----
 
-const MAX_PER_RUN = 500;
+const PAGE_SIZE = 500;
+const MAX_PAGES_PER_RUN = 20;
 
 /**
  * Expires every listing whose time is up, each in a transaction of its own, so
@@ -191,56 +193,75 @@ const MAX_PER_RUN = 500;
  * the feed asks about. A status change made since the agreement ran out is
  * never put after: the expiry is then dated to that change.
  */
-export async function expireListings(options: { now?: Date } = {}): Promise<{ expired: number; leftAsTheyAre: number; failed: number; more: boolean }> {
+export async function expireListings(options: { now?: Date; pageSize?: number } = {}): Promise<{ expired: number; leftAsTheyAre: number; failed: number; more: boolean }> {
   const now = options.now ?? new Date();
+  const PAGE = options.pageSize ?? PAGE_SIZE;
   const { timeZone } = await currentSettings();
   const today = localDate(now, timeZone);
   const rules = await latestExpirationSettings();
-  const expiring = Object.keys(rules.expiresAfterDays);
-  if (expiring.length === 0) return { expired: 0, leftAsTheyAre: 0, failed: 0, more: false };
-  // Every open listing past its date in a status that expires. Which of them these rules reach is decided one by one.
-  const found = await db
-    .select({ ListingKey: property.ListingKey })
-    .from(property)
-    .innerJoin(listingAgreement, eq(listingAgreement.ListingKey, property.ListingKey))
-    .where(and(inArray(property.StandardStatus, expiring), lt(listingAgreement.ExpirationDate, today)))
-    .orderBy(asc(listingAgreement.ExpirationDate), asc(property.ListingKey))
-    .limit(MAX_PER_RUN + 1);
-  let expired = 0, leftAsTheyAre = 0, failed = 0;
-  for (const { ListingKey } of found.slice(0, MAX_PER_RUN)) {
-    try {
-      const done = await db.transaction(async (tx) => {
-        const listing = await lockListing(tx, ListingKey);
-        const [agreement] = await tx.select().from(listingAgreement).where(eq(listingAgreement.ListingKey, ListingKey)).for("update");
-        // Read again inside: a rule saved a moment ago is the rule.
-        const inForce = await latestExpirationSettings(tx);
-        if (!agreement || !expiresByRule(inForce, listing.StandardStatus, agreement.ExpirationDate, today, timeZone)) return false;
-        const ranOut = leavesAt(inForce, listing.StandardStatus, agreement.ExpirationDate, timeZone)!;
-        const at = new Date(Math.max(ranOut.getTime(), listing.StatusChangeTimestamp.getTime()));
-        await tx.update(property).set({ StandardStatus: "Expired", StatusChangeTimestamp: at, ModificationTimestamp: now }).where(eq(property.ListingKey, ListingKey));
-        await tx.insert(historyTransactional).values({
-          ResourceRecordKey: listing.ListingKey,
-          ResourceRecordID: listing.ListingId,
-          ClassName: listing.PropertyType,
-          FieldName: "StandardStatus",
-          PreviousValue: listing.StandardStatus,
-          NewValue: "Expired",
-          ChangeType: "Expired",
-          ModificationTimestamp: at,
-          OsmlsChangedBySystem: true,
-          OsmlsRule: ruleInWords(inForce, listing.StandardStatus, agreement.ExpirationDate),
-          OsmlsRuleVersion: inForce.version,
-        });
-        await tx.update(listingAgreement).set({ OsmlsExpiredNoticeOwed: true }).where(eq(listingAgreement.ListingKey, ListingKey));
-        return true;
-      });
-      if (done) expired++;
-      else leftAsTheyAre++;
-    } catch {
-      failed++;
+  // Only the listings these rules expire: in a status that expires, its last day over, and its agreement ended since
+  // the rule for that status became what it is. Listings a rule does not reach are never read here, so however many
+  // of them there are, they cannot stand in front of one that is due.
+  const due = (Object.keys(rules.expiresAfterDays) as StandardStatus[]).flatMap((status) => {
+    const from = reachesFrom(rules, status, timeZone);
+    if (from == null) return [];
+    return [and(eq(property.StandardStatus, status), lt(listingAgreement.ExpirationDate, addDays(today, -rules.expiresAfterDays[status]!)), gte(listingAgreement.ExpirationDate, from))];
+  });
+  if (due.length === 0) return { expired: 0, leftAsTheyAre: 0, failed: 0, more: false };
+  let expired = 0, leftAsTheyAre = 0, failed = 0, more = false;
+  // In pages, each beginning after the last: one that fails, or is left alone when looked at again, is passed, not met again.
+  let after: { date: string; key: string } | null = null;
+  for (let page = 0; ; page++) {
+    const found: { ListingKey: string; ExpirationDate: string }[] = await db
+      .select({ ListingKey: property.ListingKey, ExpirationDate: listingAgreement.ExpirationDate })
+      .from(property)
+      .innerJoin(listingAgreement, eq(listingAgreement.ListingKey, property.ListingKey))
+      .where(and(or(...due), after ? sql`(${listingAgreement.ExpirationDate}, ${property.ListingKey}) > (${after.date}::date, ${after.key}::uuid)` : undefined))
+      .orderBy(asc(listingAgreement.ExpirationDate), asc(property.ListingKey))
+      .limit(PAGE);
+    if (found.length === 0) break;
+    if (page >= MAX_PAGES_PER_RUN) {
+      // A great many at once: the rest wait for the next run, which begins with them.
+      more = true;
+      break;
     }
+    after = { date: found[found.length - 1].ExpirationDate, key: found[found.length - 1].ListingKey };
+    for (const { ListingKey } of found) {
+      try {
+        const done = await db.transaction(async (tx) => {
+          const listing = await lockListing(tx, ListingKey);
+          const [agreement] = await tx.select().from(listingAgreement).where(eq(listingAgreement.ListingKey, ListingKey)).for("update");
+          // Read again inside: a rule saved a moment ago is the rule.
+          const inForce = await latestExpirationSettings(tx);
+          if (!agreement || !expiresByRule(inForce, listing.StandardStatus, agreement.ExpirationDate, today, timeZone)) return false;
+          const ranOut = leavesAt(inForce, listing.StandardStatus, agreement.ExpirationDate, timeZone)!;
+          const at = new Date(Math.max(ranOut.getTime(), listing.StatusChangeTimestamp.getTime()));
+          await tx.update(property).set({ StandardStatus: "Expired", StatusChangeTimestamp: at, ModificationTimestamp: now }).where(eq(property.ListingKey, ListingKey));
+          await tx.insert(historyTransactional).values({
+            ResourceRecordKey: listing.ListingKey,
+            ResourceRecordID: listing.ListingId,
+            ClassName: listing.PropertyType,
+            FieldName: "StandardStatus",
+            PreviousValue: listing.StandardStatus,
+            NewValue: "Expired",
+            ChangeType: "Expired",
+            ModificationTimestamp: at,
+            OsmlsChangedBySystem: true,
+            OsmlsRule: ruleInWords(inForce, listing.StandardStatus, agreement.ExpirationDate),
+            OsmlsRuleVersion: inForce.version,
+          });
+          await tx.update(listingAgreement).set({ OsmlsExpiredNoticeOwed: true }).where(eq(listingAgreement.ListingKey, ListingKey));
+          return true;
+        });
+        if (done) expired++;
+        else leftAsTheyAre++;
+      } catch {
+        failed++;
+      }
+    }
+    if (found.length < PAGE) break;
   }
-  return { expired, leftAsTheyAre, failed, more: found.length > MAX_PER_RUN };
+  return { expired, leftAsTheyAre, failed, more };
 }
 
 // ---- Telling the listing agent ----

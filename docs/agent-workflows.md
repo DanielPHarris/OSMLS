@@ -63,8 +63,8 @@ Rules behind it:
   - The listing agent is emailed beforehand, 7 days as shipped, and again when it has
     expired. To keep the listing on the market, extend the date before its last day
     is over.
-  - From the end of that day the agent can no longer change the listing, even in the
-    hour or so before OSMLS marks it. If the agreement was extended and the date was
+  - From the end of that day the agent can no longer change the listing, its photos or
+    its documents, even in the hour or so before OSMLS marks it. If the agreement was extended and the date was
     not, MLS staff put it right.
   - A listing does not go back to a status it would at once expire from. A sale that
     falls through after the agreement's date returns to Active only with a new date.

@@ -9,8 +9,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { historyTransactional, listingAgreement, member, property, type Member } from "../src/db/schema";
 import { agreementsNeedingAttention, expireListings, getExpirationHistory, getExpirationSettingsForAdmin, saveExpirationSettings, sendExpiryNotices } from "../src/lib/expiration";
-import { addDays, latestExpirationSettings, startOfDay } from "../src/lib/expiration-rules";
-import { createListing, getHistory, mlsDate, updateListing } from "../src/lib/listings";
+import { addDays, latestExpirationSettings, reachesFrom, startOfDay, type ExpirationSettings } from "../src/lib/expiration-rules";
+import { addDocument, removeDocument } from "../src/lib/documents";
+import { addPhoto, agreementEnded, createListing, getHistory, mlsDate, orderPhotos, removePhoto, updateListing } from "../src/lib/listings";
 import type { Mail } from "../src/lib/mail";
 import { MailError } from "../src/lib/mail";
 import { currentSettings } from "../src/lib/market-time";
@@ -151,6 +152,19 @@ describe("a listing whose agreement has ended", () => {
     expect(rows.filter((h) => h.FieldName === "StandardStatus").map((h) => h.NewValue)).toEqual(["Active", "Expired"]);
   });
 
+  it("are all reached in one run, however many the rules leave alone and however they are read", async () => {
+    // Left alone: pending, and so never expiring. Due: three, among them.
+    for (let i = 0; i < 4; i++) await listing(d(-9), "Pending");
+    const due = [await listing(d(-8)), await listing(d(-3)), await listing(d(-1), "Hold")];
+    // Read one at a time, so that a listing left alone, or one that could not be done, would stand in the way if it could.
+    const run = await expireListings({ now: now(), pageSize: 1 });
+    expect(run.more).toBe(false);
+    expect(run.expired).toBeGreaterThanOrEqual(3);
+    for (const l of due) expect([l.id, await statusOf(l.key)]).toEqual([l.id, "Expired"]);
+    // Nothing is left for a second run.
+    expect((await expireListings({ now: now(), pageSize: 1 })).expired).toBe(0);
+  });
+
   it("is left on the market when the agreement was extended, or the listing moved to a sale in progress, before OSMLS got to it", async () => {
     const extended = await listing(d(-1));
     const sold = await listing(d(-1));
@@ -176,6 +190,30 @@ describe("a listing whose agreement has ended", () => {
     await expireListings({ now: now() });
     expect(await statusOf(l.key)).toBe("Active");
     await updateListing(agent, l.key, l.edit({ ExpirationDate: d(30), ListPrice: "480000" }));
+  });
+
+  it("keeps its photos and documents as they are too: nothing about it is its agent's to change", async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46, 0x49, 0x46, 0, 1]);
+    const pdf = new TextEncoder().encode("%PDF-1.4\n% expiry test\n%%EOF\n");
+    const l = await listing(d(30));
+    const photo = await addPhoto(agent, l.key, jpeg);
+    const second = await addPhoto(agent, l.key, jpeg);
+    const document = await addDocument(agent, l.key, { bytes: pdf, name: "Agreement.pdf", permission: "Agent Only" });
+    // The agreement in fact ended yesterday; staff enter that. OSMLS has not yet marked the listing.
+    await updateListing(staff, l.key, l.edit({ ExpirationDate: d(-1) }), "Agreement ended yesterday; entered late");
+    expect(await statusOf(l.key)).toBe("Active");
+    const ended = agreementEnded(d(-1));
+    await expect(addPhoto(agent, l.key, jpeg)).rejects.toThrow(ended);
+    await expect(removePhoto(agent, photo.MediaKey)).rejects.toThrow(ended);
+    await expect(orderPhotos(agent, l.key, [second.MediaKey, photo.MediaKey], [[photo.MediaKey, second.MediaKey]])).rejects.toThrow(ended);
+    await expect(addDocument(agent, l.key, { bytes: pdf, name: "Another.pdf", permission: "Agent Only" })).rejects.toThrow(ended);
+    await expect(removeDocument(agent, document.MediaKey)).rejects.toThrow(ended);
+    const { media } = await import("../src/db/schema");
+    expect(await db.select().from(media).where(eq(media.ResourceRecordKey, l.key))).toHaveLength(3);
+    // MLS staff still can, as a correction with a reason.
+    await removePhoto(staff, second.MediaKey, "Removed at the seller's request");
+    await expect(removePhoto(staff, photo.MediaKey)).rejects.toThrow("A staff correction needs a reason.");
+    expect(await db.select().from(media).where(eq(media.ResourceRecordKey, l.key))).toHaveLength(2);
   });
 
   it("does not go back to a status it would at once expire from: the agreement is extended first", async () => {
@@ -255,6 +293,41 @@ describe("the rules, as settings", () => {
       await setRules(defaults);
       await longStanding();
     }
+  });
+
+  it("reach an agreement only if it ended after the rule was made, however many days the rule then waits", async () => {
+    // Pending listings are exempt. This one's agreement ended two days ago.
+    const before = await listing(d(-2), "Pending");
+    const after = await listing(d(0), "Pending");
+    const changed = await setRules({ days: { ...defaults.days, Pending: "7" }, noticeDays: "7" }, "Pending listings now expire a week after");
+    try {
+      // The rule reaches agreements that end today or later, in the MLS's time zone, and no earlier.
+      expect(reachesFrom(changed, "Pending", timeZone)).toBe(today);
+      // A week on, the day the rule would have taken the first: it is left alone, and stays so.
+      for (const days of [5, 6, 7, 40]) await expireListings({ now: now(days) });
+      expect(await statusOf(before.key)).toBe("Pending");
+      expect(await bySystem(before.key)).toEqual([]);
+      // The one whose agreement ended after the rule was made went a week after it ended, dated to then.
+      expect(await statusOf(after.key)).toBe("Expired");
+      expect((await read(after.key)).StatusChangeTimestamp.toISOString()).toBe(startOfDay(d(8), timeZone).toISOString());
+      const waiting = await listing(d(0), "Pending");
+      await expireListings({ now: now(7) });
+      expect(await statusOf(waiting.key)).toBe("Pending");
+      await expireListings({ now: now(8) });
+      expect(await statusOf(waiting.key)).toBe("Expired");
+    } finally {
+      await setRules(defaults);
+      await longStanding();
+    }
+  });
+
+  it("reach from the day a rule was made, or the day before if it was made on the stroke of midnight", () => {
+    const made = (at: string): ExpirationSettings => ({ version: 2, savedAt: new Date(at), expiresAfterDays: { Pending: 7 }, inForceSince: { Pending: new Date(at) }, noticeDays: 7 });
+    // Made at noon on the 12th in Los Angeles: an agreement dated the 12th ends that night, after the rule. One dated the 11th had ended.
+    expect(reachesFrom(made("2026-12-12T20:00:00Z"), "Pending", "America/Los_Angeles")).toBe("2026-12-12");
+    // Made at the very moment the 12th began, which is the moment an agreement dated the 11th ends.
+    expect(reachesFrom(made("2026-12-12T08:00:00Z"), "Pending", "America/Los_Angeles")).toBe("2026-12-11");
+    expect(reachesFrom(made("2026-12-12T08:00:00Z"), "Active", "America/Los_Angeles")).toBeNull();
   });
 
   it("go on reaching what they reached when something else about them is changed", async () => {

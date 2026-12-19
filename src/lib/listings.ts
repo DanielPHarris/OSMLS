@@ -119,6 +119,10 @@ export function canEdit(actor: Actor, listing: Pick<Property, "ListAgentKey" | "
   return actor.OsmlsRole === "staff" || isListingAgent(actor, listing);
 }
 
+/** What a listing agent is told of a listing whose agreement has run out, in the time before OSMLS marks it Expired. */
+export const agreementEnded = (date: string) =>
+  `This listing's agreement ended on ${date}, so the listing is expiring and can no longer be changed. If the agreement was extended, ask MLS staff.`;
+
 export const LEFT_BROKERAGE = "You are no longer with the brokerage that holds this listing. Only MLS staff can change it.";
 
 export const canViewHistory = (actor: Actor) => actor.OsmlsRole === "staff";
@@ -177,6 +181,26 @@ export async function holdFilesShared(tx: Tx): Promise<void> {
  * statement: a document's existence is not confirmed to someone who may not
  * see it, suspended members included.
  */
+/**
+ * authorizeChange, and for a listing agent also that the listing's agreement
+ * has not run out. An agreement's end takes effect at the end of its last day,
+ * whether or not OSMLS has yet marked the listing Expired; from then nothing
+ * about the listing is its agent's to change: not its fields, its photos or
+ * its documents. MLS staff still can, as a correction with a reason.
+ *
+ * Everything is read through the transaction, so that it never waits for a
+ * second connection.
+ */
+export async function authorizeChangeNow(tx: Tx, actor: Actor, listing: Property, correctionReason?: string | null, at: Date = new Date()) {
+  const correction = authorizeChange(actor, listing, correctionReason);
+  if (correction.OsmlsStaffCorrection) return correction;
+  const [agreement] = await tx.select({ ExpirationDate: listingAgreement.ExpirationDate }).from(listingAgreement).where(eq(listingAgreement.ListingKey, listing.ListingKey));
+  if (!agreement) return correction;
+  const [{ timeZone }] = await tx.select({ timeZone: marketTimeSettings.TimeZone }).from(marketTimeSettings).orderBy(desc(marketTimeSettings.Version)).limit(1);
+  if (expiresByRule(await latestExpirationSettings(tx), listing.StandardStatus, agreement.ExpirationDate, localDate(at, timeZone), timeZone)) throw new ListingError(agreementEnded(agreement.ExpirationDate));
+  return correction;
+}
+
 export async function actingNow(tx: Tx, actor: Actor, refusal: () => Error = () => new ListingError("Your account is suspended. Nothing was saved.")): Promise<Actor> {
   const [now] = await tx
     .select({ MemberKey: member.MemberKey, MemberMlsId: member.MemberMlsId, OsmlsRole: member.OsmlsRole, OfficeKey: member.OfficeKey, MemberStatus: member.MemberStatus })
@@ -453,7 +477,7 @@ export async function updateListing(
     // An agreement that has run out takes effect at the end of its last day, whether or not OSMLS has yet marked the
     // listing Expired. From then its agent cannot change it as an open listing; MLS staff still can, as a correction.
     if (!correction.OsmlsStaffCorrection && expiresBefore != null && expiresByRule(rules, from, expiresBefore, today, settings.timeZone))
-      throw new ListingError(`This listing's agreement ended on ${expiresBefore}, so the listing is expiring and can no longer be changed. If the agreement was extended, ask MLS staff.`);
+      throw new ListingError(agreementEnded(expiresBefore));
     if (expires !== expiresBefore && expires != null) {
       if (!correction.OsmlsStaffCorrection) {
         // The agent extends an agreement. Ending it sooner, or any other exception, is for MLS staff, with a reason.
@@ -635,7 +659,7 @@ export async function storePhoto<T extends { OsmlsStoragePath: string }>(
 export async function addPhoto(actor: Actor, listingKey: string, bytes: Uint8Array, correctionReason?: string | null, mediaKey: string = randomUUID()) {
   return storePhoto(actor, mediaKey, bytes, async (tx, actor, file) => {
     const listing = await lockListing(tx, listingKey);
-    const correction = authorizeChange(actor, listing, correctionReason);
+    const correction = await authorizeChangeNow(tx, actor, listing, correctionReason);
     const [already] = await tx.select().from(media).where(eq(media.MediaKey, mediaKey));
     if (already) {
       if (already.ResourceRecordKey === listingKey && already.MediaCategory === "Photo") return already;
@@ -675,7 +699,7 @@ export async function removePhoto(actor: Actor, mediaKey: string, correctionReas
     // Read the photo once the lock is held, so an overlapping removal is seen.
     const [photo] = await tx.select().from(media).where(isThisPhoto).for("update");
     if (!photo) throw new ListingError("Photo not found.");
-    const correction = authorizeChange(actor, listing, correctionReason);
+    const correction = await authorizeChangeNow(tx, actor, listing, correctionReason);
     await tx.delete(media).where(eq(media.MediaKey, mediaKey));
     await tx.insert(historyTransactional).values({
       ResourceRecordKey: listing.ListingKey,
@@ -722,7 +746,7 @@ export async function orderPhotos(actor: Actor, listingKey: string, mediaKeys: r
   return db.transaction(async (tx) => {
     actor = await actingNow(tx, actor);
     const listing = await lockListing(tx, listingKey);
-    const correction = authorizeChange(actor, listing, correctionReason);
+    const correction = await authorizeChangeNow(tx, actor, listing, correctionReason);
     const photos = await tx
       .select({ MediaKey: media.MediaKey, Order: media.Order })
       .from(media)

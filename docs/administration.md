@@ -227,21 +227,23 @@ the **Listing expiry** screen; those who hold "Manage settings" change its rules
 - **A change is a new version,** with who made it and why, shown in the change
   record. Nothing stored is altered.
 - **A change never reaches back.** A new rule for a status applies to agreements that
-  run out after it was saved. A listing already past its date at that moment is left
-  exactly as it is. So making Pending listings expire does not take every overdue
+  end after it was saved, however many days the rule then waits. A listing whose
+  agreement had already ended at that moment is left exactly as it is. So making Pending listings expire does not take every overdue
   pending sale off the market the moment it is saved. The screen says this before
   you save, with how many open listings are past their dates now. Changing something
   else, such as the days of warning, does not disturb a rule that was already in
   force.
 - **How a listing is expired.** The scheduled command does it, about once an hour as
-  shipped, each listing by itself. The status change is dated to the end of the
+  shipped, each listing by itself. It reads only the listings that are due, so
+  listings the rules leave alone, however many, never delay one that is. The status change is dated to the end of the
   agreement's last day, so days on market are right however late it runs; the
   listing's last-modified time is the real time, which is what a system reading the
   feed asks about. History shows OSMLS as the author, with the rule in words and the
   settings version.
 - **Until it is marked,** searches and the feeds show the listing in its earlier
   status: up to an hour as shipped, longer if the scheduled command is not running.
-  Its agent cannot change it in that time. Run the command more often to shorten it.
+  Its agent cannot change it, its photos or its documents in that time. Run the
+  command more often to shorten it.
 - **Staff can always correct.** Extend an agreement that was extended, or put an
   expired listing back with a new date. A listing cannot be moved, by anyone, into a
   status it would at once expire from: give it the new date in the same correction.

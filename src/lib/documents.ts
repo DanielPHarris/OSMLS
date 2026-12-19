@@ -5,7 +5,7 @@ import { and, eq } from "drizzle-orm";
 import { db, type Tx } from "../db";
 import { historyTransactional, media, property, type Media, type Property } from "../db/schema";
 import { canViewDocument, type Viewer } from "./access";
-import { ListingError, actingNow, authorizeChange, holdFilesShared, lockListing, mediaDir, type Actor } from "./listings";
+import { ListingError, actingNow, authorizeChange, authorizeChangeNow, holdFilesShared, lockListing, mediaDir, type Actor } from "./listings";
 import { DOCUMENT_PERMISSIONS, DEFAULT_DOCUMENT_PERMISSION, type DocumentPermission } from "./lookups";
 import { MAX_DOCUMENT_BYTES, MAX_DOCUMENTS_PER_LISTING } from "./rules/local";
 
@@ -151,7 +151,7 @@ export async function addDocument(
       actor = await actingNow(tx, actor);
       await storeFile(tx, storedName, input.bytes);
       const listing = await lockListing(tx, listingKey);
-      const correction = authorizeChange(actor, listing, correctionReason);
+      const correction = await authorizeChangeNow(tx, actor, listing, correctionReason);
       const existing = await tx
         .select({ Order: media.Order })
         .from(media)
@@ -199,7 +199,7 @@ export async function replaceDocument(
       actor = await actingNow(tx, actor, notFound);
       await storeFile(tx, storedName, bytes);
       const { current, listing } = await findForChange(tx, actor, mediaKey);
-      const correction = authorizeChange(actor, listing, correctionReason);
+      const correction = await authorizeChangeNow(tx, actor, listing, correctionReason);
       const [next] = await tx
         .update(media)
         .set({
@@ -239,7 +239,7 @@ export async function updateDocument(
   return db.transaction(async (tx) => {
     actor = await actingNow(tx, actor, notFound);
     const { current, listing } = await findForChange(tx, actor, mediaKey);
-    const correction = authorizeChange(actor, listing, correctionReason);
+    const correction = await authorizeChangeNow(tx, actor, listing, correctionReason);
     const entries: HistoryEntry[] = [];
     if (current.ShortDescription !== name)
       entries.push({ FieldName: "Document name", PreviousValue: current.ShortDescription, NewValue: name });
@@ -264,7 +264,7 @@ export async function removeDocument(actor: Actor, mediaKey: string, correctionR
   const removed = await db.transaction(async (tx) => {
     actor = await actingNow(tx, actor, notFound);
     const { current, listing } = await findForChange(tx, actor, mediaKey);
-    const correction = authorizeChange(actor, listing, correctionReason);
+    const correction = await authorizeChangeNow(tx, actor, listing, correctionReason);
     await tx.delete(media).where(eq(media.MediaKey, mediaKey));
     await record(tx, actor, listing, correction, [
       { FieldName: "Document", PreviousValue: `Deleted: ${describeFile(current)}`, NewValue: null },
