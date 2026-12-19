@@ -677,6 +677,18 @@ test("staff close an office in one sitting: its people moved or suspended, its l
     await giveTo(second);
     await expect(toGive.nth(1).getByTestId("closing-recipient")).toHaveText(`Agent CLU${run}`);
   };
+  // An agent chosen to take listings, and then marked for suspension before they are given: no longer chosen, and nothing to press.
+  await toGive.first().getByRole("checkbox").check();
+  await listingActions.getByLabel("Agent to give the ticked listings to").selectOption(stays);
+  await expect(listingActions.getByRole("button", { name: "Give to this agent" })).toBeEnabled();
+  await select(`CLS${run}`);
+  await actions.getByRole("button", { name: "Suspend" }).click();
+  await expect(listingActions.getByLabel("Agent to give the ticked listings to")).toHaveValue("");
+  await expect(listingActions.getByRole("button", { name: "Give to this agent" })).toBeDisabled();
+  await select(`CLS${run}`);
+  await actions.getByRole("button", { name: `Move to Closing Main ${run}` }).click();
+  await listingActions.getByRole("button", { name: "Clear selection" }).click();
+
   await chooseTaker();
   await expect(outcome(`CLL${run}`)).toHaveText("Suspend. 2 listings given to other agents, below.");
   await expect(page.getByTestId("closing-listing-counts")).toContainText("0 still to give");

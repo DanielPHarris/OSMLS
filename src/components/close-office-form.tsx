@@ -82,8 +82,11 @@ function Questions({ review }: Pick<Props, "review">) {
   /** Who a listing has been given to, if they can still take it: someone since marked for suspension no longer can. */
   const givenTo = (l: (typeof listings)[number]) => (given[l.ListingKey] && canTake(given[l.ListingKey], l) ? given[l.ListingKey] : "");
   const recipients = agents.filter((a) => !(a.here && suspended(a.MemberKey)));
+  /** The agent chosen to take what is ticked, while they still can: one since marked for suspension is no longer chosen. */
+  const chosen = recipients.some((a) => a.MemberKey === recipient) ? recipient : "";
   const assign = () => {
-    setGiven((now) => ({ ...now, ...Object.fromEntries(needing.filter((l) => tickedListings.includes(l.ListingKey) && canTake(recipient, l)).map((l) => [l.ListingKey, recipient])) }));
+    if (!chosen) return;
+    setGiven((now) => ({ ...now, ...Object.fromEntries(needing.filter((l) => tickedListings.includes(l.ListingKey) && canTake(chosen, l)).map((l) => [l.ListingKey, chosen])) }));
     setTickedListings([]);
     setRecipient("");
   };
@@ -243,7 +246,7 @@ function Questions({ review }: Pick<Props, "review">) {
                 ) : (
                   <>
                     <strong>{shownTicked.length} selected</strong>
-                    <select value={recipient} onChange={(e) => setRecipient(e.target.value)} className="field !mt-0 !w-auto" aria-label="Agent to give the ticked listings to">
+                    <select value={chosen} onChange={(e) => setRecipient(e.target.value)} className="field !mt-0 !w-auto" aria-label="Agent to give the ticked listings to">
                       <option value="">Give to…</option>
                       {recipients.map((a) => (
                         <option key={a.MemberKey} value={a.MemberKey}>
@@ -251,7 +254,7 @@ function Questions({ review }: Pick<Props, "review">) {
                         </option>
                       ))}
                     </select>
-                    <button type="button" className="btn-secondary !px-3 !py-1" disabled={!recipient} onClick={assign}>
+                    <button type="button" className="btn-secondary !px-3 !py-1" disabled={!chosen} onClick={assign}>
                       Give to this agent
                     </button>
                     <button type="button" className="text-brand underline" onClick={() => setTickedListings([])}>
