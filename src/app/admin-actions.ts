@@ -12,7 +12,7 @@ import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/li
 import { getCurrentMember } from "@/lib/session";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
 import { saveExpirationSettings } from "@/lib/expiration";
-import { agentKeyByMemberId, reassignAllOf, reassignListing, transferListing, transferWithOffice } from "@/lib/changing-hands";
+import { TransferMovedOn, reassignAllOf, reassignListing, transferListing, transferWithOffice } from "@/lib/changing-hands";
 import { endPosition, givePosition } from "@/lib/positions";
 import { STATUS_CHANGES, changeName, saveStatusChangeSettings } from "@/lib/status-changes";
 import { EXPIRING_CHOICES } from "@/lib/expiration-rules";
@@ -194,7 +194,8 @@ export async function reassignAllOfAction(fromAgentKey: string, _previous: FormS
   const current = await getCurrentMember();
   let given: number;
   try {
-    given = await reassignAllOf(current, fromAgentKey, formData.get("toAgent"), formData.get("reason"));
+    // Only the listings the page showed, named by it.
+    given = await reassignAllOf(current, fromAgentKey, formData.getAll("listings"), formData.get("toAgent"), formData.get("reason"));
   } catch (err) {
     return failure(err);
   }
@@ -202,25 +203,29 @@ export async function reassignAllOfAction(fromAgentKey: string, _previous: FormS
   return { ok: true, message: `${given} ${given === 1 ? "listing" : "listings"} reassigned.` };
 }
 
-/** The destination agent is named by member ID, as staff have it in front of them. */
-export async function transferListingAction(listingKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+/** A transfer as staff reviewed it: to that agent, at that brokerage. Refused if the agent is no longer with it. */
+export async function transferListingAction(listingKey: string, to: { agentKey: string; brokerageKey: string }, _previous: FormState, formData: FormData): Promise<FormState> {
   const current = await getCurrentMember();
   try {
-    await transferListing(current, listingKey, await agentKeyByMemberId(current, formData.get("toAgentId")), formData.get("reason"), formData.get("authorizedBy"));
+    await transferListing(current, listingKey, to, formData.get("reason"), formData.get("authorizedBy"));
   } catch (err) {
-    return failure(err);
+    // The review is drawn again, as things are now.
+    if (err instanceof TransferMovedOn) revalidatePath("/", "layout");
+    return { ...failure(err), startOver: err instanceof TransferMovedOn };
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Listing transferred." };
+  redirect(`/listings/${listingKey}?notice=transferred`);
 }
 
-export async function transferWithOfficeAction(officeKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+/** The listings ticked, to the brokerage the page showed the office as being in. Refused if the office is no longer in it. */
+export async function transferWithOfficeAction(officeKey: string, toBrokerageKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
   const current = await getCurrentMember();
   let moved: number;
   try {
-    moved = await transferWithOffice(current, officeKey, formData.getAll("listings"), formData.get("reason"), formData.get("authorizedBy"));
+    moved = await transferWithOffice(current, officeKey, toBrokerageKey, formData.getAll("listings"), formData.get("reason"), formData.get("authorizedBy"));
   } catch (err) {
-    return failure(err);
+    if (err instanceof TransferMovedOn) revalidatePath("/", "layout");
+    return { ...failure(err), startOver: err instanceof TransferMovedOn };
   }
   revalidatePath("/", "layout");
   return { ok: true, message: `${moved} ${moved === 1 ? "listing" : "listings"} transferred.` };

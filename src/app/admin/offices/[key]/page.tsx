@@ -56,7 +56,7 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
             {brokerage.BrokerageName} with the agent it has now, and its documents, showing instructions and agreement date go with it. Those you
             leave stay with the brokerage that holds them.
           </p>
-          <ActionForm action={transferWithOfficeAction.bind(null, o.OfficeKey)} className="space-y-3">
+          <ActionForm action={transferWithOfficeAction.bind(null, o.OfficeKey, brokerage.BrokerageKey)} className="space-y-3">
             <ul className="divide-y divide-line text-sm">
               {leftBehind.map((l) => (
                 <li key={l.ListingKey} className="py-2">

@@ -61,6 +61,10 @@ export default async function BrokeragePage() {
                 ))}
               </ul>
               <ActionForm action={reassignAllOfAction.bind(null, agentKey)} className="space-y-3 border-t border-line pt-3">
+                {/* The listings shown above, and only those: one that comes to this agent afterwards is not given with them. */}
+                {theirs.map((l) => (
+                  <input key={l.ListingKey} type="hidden" name="listings" value={l.ListingKey} />
+                ))}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="label">
                     Give {theirs.length === 1 ? "it" : `all ${theirs.length}`} to

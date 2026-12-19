@@ -444,21 +444,40 @@ test("a broker gives a departed agent's listings to another of her agents; staff
   // One goes with the agent: staff transfer it from the listing, saying why and on whose word.
   const staff = await page(STAFF);
   await staff.goto(`/listings/${goes}`);
-  const transfer = staff.getByTestId("transfer-form");
-  await transfer.getByLabel("Member ID of the agent it goes to").fill(`CHL${run}`);
-  await transfer.getByLabel("Reason").fill("The seller goes with the agent");
-  await transfer.getByRole("button", { name: "Transfer listing" }).click();
-  // Refused without who authorized it: the browser asks for it, and so does the server.
+  await staff.getByTestId("transfer-form").getByLabel("Member ID of the agent it goes to").fill(`CHL${run}`);
+  await staff.getByTestId("transfer-form").getByRole("button", { name: "Review transfer" }).click();
+  // Staff are shown which brokerage it would go to, by name and by its own key, and what goes with it, before anything moves.
+  const review = staff.getByTestId("transfer-review");
+  await expect(staff.getByTestId("transfer-from")).toHaveText(`Hands Firm ${run} (brokerage ${firm.OsmlsBrokerageKey})`);
+  await expect(staff.getByTestId("transfer-to")).toHaveText(`Hands Other ${run} (brokerage ${other.OsmlsBrokerageKey})`);
+  await expect(review).toContainText("the date its agreement ends");
   expect((await agentOf(goes)).b).toBe(firm.OsmlsBrokerageKey);
-  await transfer.getByLabel("Who authorized it").fill("Seller's release; both brokers by email");
-  await transfer.getByRole("button", { name: "Transfer listing" }).click();
-  await expect(transfer.getByRole("status")).toContainText("Listing transferred.");
+
+  // Meanwhile the agent goes to a third brokerage. What staff reviewed was the other: nothing is transferred, and they are told.
+  const third = await office(`CY${run}`, `Hands Third ${run}`);
+  await db.query(`update "Member" set "OfficeKey" = $1 where "MemberKey" = $2`, [third.OfficeKey, leaver]);
+  await review.getByLabel("Reason").fill("The seller goes with the agent");
+  await review.getByLabel("Who authorized it").fill("Seller's release; both brokers by email");
+  await review.getByRole("button", { name: /^Transfer to/ }).click();
+  await expect(staff.getByText("not the brokerage you were shown. Nothing was transferred.").first()).toBeVisible();
+  expect((await agentOf(goes)).b).toBe(firm.OsmlsBrokerageKey);
+  await db.query(`update "Member" set "OfficeKey" = $1 where "MemberKey" = $2`, [other.OfficeKey, leaver]);
+
+  // Looked at again as it stands, and made.
+  await staff.goto(`/listings/${goes}/transfer?to=CHL${run}`);
+  await expect(staff.getByTestId("transfer-to")).toHaveText(`Hands Other ${run} (brokerage ${other.OsmlsBrokerageKey})`);
+  await review.getByLabel("Reason").fill("The seller goes with the agent");
+  await review.getByLabel("Who authorized it").fill("Seller's release; both brokers by email");
+  await review.getByRole("button", { name: `Transfer to Hands Other ${run}` }).click();
+  await expect(staff).toHaveURL(new RegExp(`/listings/${goes}\\?notice=transferred`));
   expect(await agentOf(goes)).toEqual({ id: `CHL${run}`, b: other.OsmlsBrokerageKey });
   const row = staff.getByTestId("history-table").getByRole("row").filter({ hasText: "Brokerage" }).first();
-  await expect(row).toContainText(`Hands Firm ${run}`);
-  await expect(row).toContainText(`Hands Other ${run}`);
+  await expect(row).toContainText(`Hands Firm ${run} (brokerage ${firm.OsmlsBrokerageKey})`);
+  await expect(row).toContainText(`Hands Other ${run} (brokerage ${other.OsmlsBrokerageKey})`);
   await expect(row.getByTestId("history-authorized-by")).toHaveText("Authorized by: Seller's release; both brokers by email");
   await expect(row).toContainText("The seller goes with the agent");
+  // Nobody but staff has the review: not by its address either.
+  expect((await b.request.get(`/listings/${stays}/transfer?to=CHT${run}`)).status()).toBe(404);
 
   // The broker gives the two that stay to another of her agents, in one go.
   await b.reload();

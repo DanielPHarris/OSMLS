@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { agentsToReassignTo, brokerageName } from "@/lib/changing-hands";
-import { reassignListingAction, transferListingAction } from "@/app/admin-actions";
+import { reassignListingAction } from "@/app/admin-actions";
 import { roleLabel } from "@/lib/lookups";
 import { FieldError, Message } from "@/components/messages";
 import { notFound } from "next/navigation";
@@ -35,6 +35,7 @@ import { flagsOnListing, getRelistingLink, listFlags } from "@/lib/compliance";
 
 
 const NOTICES: Record<string, string> = {
+  transferred: "Listing transferred.",
   published: "Published. Other members can see this listing now.",
   saved: "Changes saved.",
   unchanged: "Nothing was changed.",
@@ -312,35 +313,18 @@ export default async function ListingPage({
             </div>
           )}
           {isStaff && (
-            <div data-testid="transfer-form">
-            <ActionForm action={transferListingAction.bind(null, listing.ListingKey)} className="space-y-3 border-t border-line pt-4">
+            <form action={`/listings/${listing.ListingKey}/transfer`} method="get" className="space-y-3 border-t border-line pt-4" data-testid="transfer-form">
               <h3 className="text-sm font-semibold">Transfer to another brokerage</h3>
-              <Message tone="attention" role="note">
-                The listing becomes the other brokerage&rsquo;s. Its documents, its showing instructions and the date its agreement ends go with it,
-                and that brokerage&rsquo;s people will then see them as {heldBy}&rsquo;s do now. Correct or remove first anything that should not go.
-                {" "}{heldBy} and its agents lose the listing at once.
-              </Message>
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label className="label">
-                  Member ID of the agent it goes to
-                  <input name="toAgentId" required maxLength={40} className="field" />
-                  <FieldError name="toAgentId" />
-                  <FieldError name="toAgent" />
-                </label>
-                <label className="label">
-                  Reason
-                  <input name="reason" required maxLength={500} className="field" />
-                  <FieldError name="reason" />
-                </label>
-                <label className="label">
-                  Who authorized it
-                  <input name="authorizedBy" required maxLength={500} className="field" placeholder="Seller's release, both brokers by email" />
-                  <FieldError name="authorizedBy" />
-                </label>
-              </div>
-              <button className="btn-secondary">Transfer listing</button>
-            </ActionForm>
-            </div>
+              <p className="text-sm text-muted">
+                For MLS staff, on someone&rsquo;s authorization. You will be shown which brokerage it would go to, and what goes with it, before
+                anything is transferred.
+              </p>
+              <label className="label block max-w-xs">
+                Member ID of the agent it goes to
+                <input name="to" required maxLength={40} className="field" />
+              </label>
+              <button className="btn-secondary">Review transfer</button>
+            </form>
           )}
         </section>
       )}

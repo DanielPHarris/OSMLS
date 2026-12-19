@@ -239,10 +239,17 @@ when its office goes to another brokerage. There are two ways it changes hands.
   page listing the open listings they answer for whose agent cannot act: suspended,
   gone to another brokerage, or in an office that has gone. They can work on each
   meanwhile, and give all of one agent's to another agent in one go, with one
-  reason. Nobody else has this page.
+  reason. Only the listings the page showed are given. If any of them has changed
+  since, none is given and the page shows them as they now are. Nobody else has
+  this page.
 - **Transferring.** On the listing's page, MLS staff enter the member ID of the
-  agent it goes to, a reason, and who authorized it. OSMLS records whose word it
-  was as staff wrote it; it does not decide whose word is enough.
+  agent it goes to. They are then shown which brokerage the listing would go to
+  and what goes with it, and give a reason and who authorized it. OSMLS records
+  whose word it was as staff wrote it; it does not decide whose word is enough.
+  - A transfer is held to the brokerage staff were shown. If the agent has gone to
+    another by the time it is sent, nothing is transferred and staff look again.
+    The same holds for listings following an office: if the office is no longer in
+    the brokerage the page showed, nothing is transferred.
   - The listing's documents, showing instructions and the date its agreement ends
     go with it and are then seen by the new brokerage's people. The screen says so.
     Correct or remove first anything that should not go.
@@ -259,7 +266,8 @@ when its office goes to another brokerage. There are two ways it changes hands.
   counted as the new brokerage's.
 - **A listing that has ended** keeps the agent and brokerage it had.
 - **On record.** Each change is in the listing's history: who was its agent, office
-  and brokerage before and after, who made the change and in what position, the
+  and brokerage before and after, each brokerage by name and by its own key so that
+  two of one name are told apart, who made the change and in what position, the
   reason, and for a transfer who authorized it.
 
 Not included: brokers appointing their own people, brokers releasing and

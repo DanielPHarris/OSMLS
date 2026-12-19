@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db, type Tx } from "../db";
-import { brokerage, historyTransactional, listingAgreement, member, office, property, type Member, type Property } from "../db/schema";
+import { brokerage, historyTransactional, listingAgreement, media, member, office, property, type Member, type Property } from "../db/schema";
 import { authorityOver, isActive, isStaff, managesListing, type Viewer } from "./access";
 import { withBrokerage } from "./brokerage";
 import { ListingError, actingNow, isKey, lockListing, type Actor } from "./listings";
@@ -54,6 +54,8 @@ async function destination(tx: Tx, memberKey: unknown, field = "toAgent"): Promi
 
 const named = (m: Pick<Member, "MemberFullName" | "MemberMlsId">) => `${m.MemberFullName} (${m.MemberMlsId})`;
 const officeNamed = (o: { OfficeName: string; OfficeMlsId: string }) => `${o.OfficeName} (${o.OfficeMlsId})`;
+/** A brokerage by name and by its own key: two may share a name, and the record must say which two were meant. */
+export const brokerageNamed = (b: { BrokerageName: string; BrokerageKey: string }) => `${b.BrokerageName} (brokerage ${b.BrokerageKey})`;
 
 /** Writes who and where a listing was, and now is, into its history: one row for each of the three that changed. */
 async function record(
@@ -67,7 +69,7 @@ async function record(
   const [wasOffice] = await tx.select().from(office).where(eq(office.OfficeKey, listing.ListOfficeKey));
   const [wasFirm] = await tx.select().from(brokerage).where(eq(brokerage.BrokerageKey, listing.OsmlsBrokerageKey));
   const rows = [
-    listing.OsmlsBrokerageKey !== to.firm.BrokerageKey && { FieldName: "OsmlsBrokerageKey", PreviousValue: wasFirm.BrokerageName, NewValue: to.firm.BrokerageName },
+    listing.OsmlsBrokerageKey !== to.firm.BrokerageKey && { FieldName: "OsmlsBrokerageKey", PreviousValue: brokerageNamed(wasFirm), NewValue: brokerageNamed(to.firm) },
     listing.ListOfficeKey !== to.office.OfficeKey && { FieldName: "ListOfficeKey", PreviousValue: officeNamed(wasOffice), NewValue: officeNamed(to.office) },
     listing.ListAgentKey !== to.agent.MemberKey && { FieldName: "ListAgentKey", PreviousValue: named(wasAgent), NewValue: named(to.agent) },
   ].filter((r) => r !== false);
@@ -121,32 +123,49 @@ export async function reassignListing(actor: Actor | null, listingKey: unknown, 
   });
 }
 
+export const MOVED_ON = "These listings have changed since you looked. They are shown as they are now: look again, and reassign what is still to be.";
+
+/** Why nobody can work on a listing as its agent, or null where its agent can. Read through the write's own transaction. */
+async function whyNoAgent(tx: Pick<typeof db, "select">, listing: Property): Promise<InNeed["why"] | null> {
+  const [agent] = await tx.select().from(member).where(eq(member.MemberKey, listing.ListAgentKey));
+  const [theirs] = agent.OfficeKey ? await tx.select().from(office).where(eq(office.OfficeKey, agent.OfficeKey)) : [];
+  const [servicedFrom] = await tx.select().from(office).where(eq(office.OfficeKey, listing.ListOfficeKey));
+  return cannotAct(listing, agent, theirs?.OsmlsBrokerageKey ?? null, servicedFrom.OsmlsBrokerageKey);
+}
+const cannotAct = (listing: Pick<Property, "OsmlsBrokerageKey">, agent: Pick<Member, "MemberStatus" | "OsmlsRole">, agentBrokerage: string | null, servicedBy: string): InNeed["why"] | null =>
+  servicedBy !== listing.OsmlsBrokerageKey ? "office left" : agent.MemberStatus !== "Active" ? "suspended" : agent.OsmlsRole !== "agent" || agentBrokerage !== listing.OsmlsBrokerageKey ? "left" : null;
+
 /**
- * Gives every open listing of one agent's, that the actor may reassign, to
+ * Gives the listings named, all of one agent's who cannot work on them, to
  * another agent, in one go and with one reason: for an agent who has left, or
- * is suspended, or whose office is closing. All of them or none. Returns how
- * many were given. Listings of that agent's which the actor's position does
- * not reach are left as they are; for MLS staff, it is those held by the
- * brokerage of the agent they are given to.
+ * is suspended, or whose office has gone. All of them or none. Returns how
+ * many were given.
+ *
+ * Only the listings named are given: they are the ones whoever is acting was
+ * shown. If any of them is no longer as it was shown (no longer open, no
+ * longer that agent's, no longer within the actor's reach, or its agent now
+ * able to work on it again) nothing is given, and they are asked to look
+ * again. A listing that has come to that agent since is not touched.
  */
-export async function reassignAllOf(actor: Actor | null, fromAgentKey: unknown, toAgentKey: unknown, reason: unknown): Promise<number> {
+export async function reassignAllOf(actor: Actor | null, fromAgentKey: unknown, listingKeys: unknown, toAgentKey: unknown, reason: unknown): Promise<number> {
   if (!isActive(actor) || typeof fromAgentKey !== "string" || !isKey(fromAgentKey)) throw notFound();
   const acting: Actor = actor;
+  const keys = Array.isArray(listingKeys) ? [...new Set(listingKeys.filter((k): k is string => typeof k === "string" && isKey(k)))] : [];
+  if (keys.length === 0) throw notFound();
   const why = checkedText(reason, "reason", "Give a reason.");
   return db.transaction(async (tx) => {
     const now = await actingNow(tx, acting, notFound);
-    const listings = await tx
-      .select()
-      .from(property)
-      .where(and(eq(property.ListAgentKey, fromAgentKey), inArray(property.StandardStatus, OPEN as string[])))
-      .orderBy(asc(property.ListingKey))
-      .for("update");
+    const listings = await tx.select().from(property).where(inArray(property.ListingKey, keys)).orderBy(asc(property.ListingKey)).for("update");
+    // Asked before anything is said: someone with no say over any of them learns nothing.
     if (!isStaff(now) && !listings.some((l) => managesListing(now, l))) throw notFound();
+    if (listings.length !== keys.length) throw new ListingError(MOVED_ON);
+    for (const l of listings) {
+      const asShown = OPEN.includes(l.StandardStatus) && l.ListAgentKey === fromAgentKey && (isStaff(now) || managesListing(now, l)) && (await whyNoAgent(tx, l)) != null;
+      if (!asShown) throw new ListingError(MOVED_ON);
+    }
     const to = await destination(tx, toAgentKey);
-    const mine = listings.filter((l) => (isStaff(now) ? l.OsmlsBrokerageKey === to.firm.BrokerageKey : managesListing(now, l)));
-    if (mine.length === 0) throw new ListingError(`That agent has no open listings held by ${to.firm.BrokerageName}.`);
-    for (const listing of mine) await reassignIn(tx, now, listing, to, why);
-    return mine.length;
+    for (const listing of listings) await reassignIn(tx, now, listing, to, why);
+    return listings.length;
   });
 }
 
@@ -157,7 +176,7 @@ export async function reassignAllOf(actor: Actor | null, fromAgentKey: unknown, 
  * the date its agreement ends go with it, and are then the new brokerage's to
  * see: staff are told so before they confirm, and correct what should not go.
  */
-export async function transferListing(actor: Actor | null, listingKey: unknown, toAgentKey: unknown, reason: unknown, authorizedBy: unknown): Promise<void> {
+export async function transferListing(actor: Actor | null, listingKey: unknown, to: { agentKey: unknown; brokerageKey: unknown }, reason: unknown, authorizedBy: unknown): Promise<void> {
   if (!isStaff(actor) || typeof listingKey !== "string" || !isKey(listingKey)) throw notFound();
   const acting: Actor = actor!;
   const why = checkedText(reason, "reason", "Give a reason.");
@@ -165,9 +184,16 @@ export async function transferListing(actor: Actor | null, listingKey: unknown, 
   await db.transaction(async (tx) => {
     const now = await actingNow(tx, acting, notFound);
     if (!isStaff(now)) throw notFound();
-    await transferIn(tx, now, await lockListing(tx, listingKey).catch(() => Promise.reject(notFound())), await destination(tx, toAgentKey), why, onWhoseWord);
+    const listing = await lockListing(tx, listingKey).catch(() => Promise.reject(notFound()));
+    const dest = await destination(tx, to.agentKey);
+    // What was authorized is a transfer to one brokerage. If the agent is no longer with the one staff were shown, it is not made.
+    if (dest.firm.BrokerageKey !== to.brokerageKey) throw new TransferMovedOn(`${dest.agent.MemberFullName} is now with ${brokerageNamed(dest.firm)}, not the brokerage you were shown. Nothing was transferred. Look at the transfer again before making it.`);
+    await transferIn(tx, now, listing, dest, why, onWhoseWord);
   });
 }
+
+/** What was reviewed is no longer what would happen: the receiving brokerage has changed. The screen is shown again as things are now. */
+export class TransferMovedOn extends ListingError {}
 
 async function transferIn(tx: Tx, staff: Actor, listing: Property, to: Destination, reason: string, authorizedBy: string): Promise<void> {
   if (!OPEN.includes(listing.StandardStatus)) throw new ListingError(`A listing that is ${listing.StandardStatus} stays with the brokerage that held it.`);
@@ -177,14 +203,15 @@ async function transferIn(tx: Tx, staff: Actor, listing: Property, to: Destinati
 }
 
 /**
- * Transfers chosen listings to the brokerage their office has gone to, each
- * to the agent it already names: for sellers who agreed to go with a branch
+ * Transfers chosen listings to the brokerage their office has gone to, which
+ * must still be `toBrokerageKey`, the one staff were shown, each to the agent
+ * it already names: for sellers who agreed to go with a branch
  * that was sold, or an office put right after being entered under the wrong
  * brokerage. MLS staff only, on recorded authorization, all of them or none.
  * A listing whose agent is not now an active agent of that brokerage is
  * refused: it is transferred by itself, to an agent staff choose.
  */
-export async function transferWithOffice(actor: Actor | null, officeKey: unknown, listingKeys: unknown, reason: unknown, authorizedBy: unknown): Promise<number> {
+export async function transferWithOffice(actor: Actor | null, officeKey: unknown, toBrokerageKey: unknown, listingKeys: unknown, reason: unknown, authorizedBy: unknown): Promise<number> {
   if (!isStaff(actor) || typeof officeKey !== "string" || !isKey(officeKey)) throw notFound();
   const acting: Actor = actor!;
   const keys = Array.isArray(listingKeys) ? [...new Set(listingKeys.filter((k): k is string => typeof k === "string" && isKey(k)))].sort() : [];
@@ -196,6 +223,8 @@ export async function transferWithOffice(actor: Actor | null, officeKey: unknown
     if (!isStaff(now)) throw notFound();
     const [at] = await tx.select().from(office).where(eq(office.OfficeKey, officeKey)).for("share");
     if (!at) throw notFound();
+    // The sellers and brokers agreed to one brokerage. If the office has since gone to another, nothing is transferred on that word.
+    if (at.OsmlsBrokerageKey !== toBrokerageKey) throw new TransferMovedOn(`${at.OfficeName} is no longer with the brokerage you were shown. Nothing was transferred. Look at the page again before transferring anything.`);
     const listings = await tx.select().from(property).where(inArray(property.ListingKey, keys)).orderBy(asc(property.ListingKey)).for("update");
     if (listings.length !== keys.length) throw notFound();
     for (const listing of listings) {
@@ -203,6 +232,7 @@ export async function transferWithOffice(actor: Actor | null, officeKey: unknown
       const to = await destination(tx, listing.ListAgentKey, "listings").catch((err) => {
         throw err instanceof ListingError ? new ListingError(`Listing ${listing.ListingId}: ${err.message} Transfer it by itself, to an agent you choose.`) : err;
       });
+      if (listing.OsmlsBrokerageKey === at.OsmlsBrokerageKey) throw new ListingError(`Listing ${listing.ListingId} is already held by the brokerage this office is in.`);
       if (to.office.OsmlsBrokerageKey !== at.OsmlsBrokerageKey)
         throw new ListingError(`Listing ${listing.ListingId}: its agent, ${to.agent.MemberFullName}, is not with the brokerage this office is now in. Transfer it by itself, to an agent you choose.`);
       await transferIn(tx, now, listing, to, why, onWhoseWord);
@@ -265,11 +295,7 @@ export async function listingsNeedingAnAgent(viewer: Viewer): Promise<InNeed[] |
   for (const r of rows) {
     // A position for the whole brokerage reaches a listing wherever it is serviced from. One for an office reaches that office's.
     if (!managesListing(who, r.listing)) continue;
-    const why =
-      r.servicedBy !== r.listing.OsmlsBrokerageKey ? "office left"
-      : r.agent.MemberStatus !== "Active" ? "suspended"
-      : r.agent.OsmlsRole !== "agent" || r.agentOffice?.OsmlsBrokerageKey !== r.listing.OsmlsBrokerageKey ? "left"
-      : null;
+    const why = cannotAct(r.listing, r.agent, r.agentOffice?.OsmlsBrokerageKey ?? null, r.servicedBy);
     if (!why) continue;
     out.push({
       ListingKey: r.listing.ListingKey, ListingId: r.listing.ListingId, UnparsedAddress: r.listing.UnparsedAddress, StandardStatus: r.listing.StandardStatus as StandardStatus,
@@ -304,3 +330,44 @@ export async function agentsToReassignTo(viewer: Viewer, listing: Pick<Property,
 /** A brokerage's name, to say on a screen which one holds a listing. */
 export const brokerageName = async (key: string): Promise<string | null> =>
   (await db.select({ name: brokerage.BrokerageName }).from(brokerage).where(eq(brokerage.BrokerageKey, key)))[0]?.name ?? null;
+
+export type TransferReview = {
+  listing: Pick<Property, "ListingKey" | "ListingId" | "UnparsedAddress" | "StandardStatus">;
+  from: { name: string; agent: string; office: string };
+  to: { agentKey: string; agent: string; office: string; brokerageKey: string; brokerage: string };
+  /** What goes with the listing and will be seen by the receiving brokerage. */
+  documents: number;
+  expirationDate: string | null;
+};
+
+/**
+ * What a transfer would do, for MLS staff to look at before they make it:
+ * which brokerage the listing would go to, and what goes with it. The
+ * receiving brokerage shown here is carried into the transfer, which is
+ * refused if it is no longer the one. Throws what is wrong with the choice;
+ * null for anyone who is not staff, or no such listing.
+ */
+export async function reviewTransfer(actor: Viewer, listingKey: unknown, memberId: unknown): Promise<TransferReview | null> {
+  if (!isStaff(actor) || typeof listingKey !== "string" || !isKey(listingKey)) return null;
+  const [listing] = await db.select().from(property).where(eq(property.ListingKey, listingKey));
+  if (!listing) return null;
+  const agentKey = await agentKeyByMemberId(actor, memberId);
+  return db.transaction(async (tx) => {
+    const to = await destination(tx, agentKey, "toAgentId");
+    if (!OPEN.includes(listing.StandardStatus)) throw new ListingError(`A listing that is ${listing.StandardStatus} stays with the brokerage that held it.`);
+    if (to.firm.BrokerageKey === listing.OsmlsBrokerageKey)
+      refuse(`${to.agent.MemberFullName} is with ${to.firm.BrokerageName}, which already holds this listing. Giving it to another of its agents is reassigning.`, "toAgentId");
+    const [wasAgent] = await tx.select().from(member).where(eq(member.MemberKey, listing.ListAgentKey));
+    const [wasOffice] = await tx.select().from(office).where(eq(office.OfficeKey, listing.ListOfficeKey));
+    const [wasFirm] = await tx.select().from(brokerage).where(eq(brokerage.BrokerageKey, listing.OsmlsBrokerageKey));
+    const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(media).where(and(eq(media.ResourceRecordKey, listing.ListingKey), eq(media.MediaCategory, "Document")));
+    const [agreement] = await tx.select().from(listingAgreement).where(eq(listingAgreement.ListingKey, listing.ListingKey));
+    return {
+      listing,
+      from: { name: brokerageNamed(wasFirm), agent: named(wasAgent), office: officeNamed(wasOffice) },
+      to: { agentKey: to.agent.MemberKey, agent: named(to.agent), office: officeNamed(to.office), brokerageKey: to.firm.BrokerageKey, brokerage: brokerageNamed(to.firm) },
+      documents: n,
+      expirationDate: agreement?.ExpirationDate ?? null,
+    };
+  });
+}
