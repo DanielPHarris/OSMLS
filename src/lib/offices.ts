@@ -225,7 +225,28 @@ export async function setOfficeStatus(actor: Member | null, key: unknown, status
     const [target] = await tx.select().from(office).where(eq(office.OfficeKey, key)).for("update");
     if (!target) throw notFound();
     if (target.OfficeStatus === status) return;
-    if (status === "Inactive") {
+    if (status === "Inactive") return deactivateIn(tx, by, target, why);
+    if (target.MainOfficeKey) {
+      const [main] = await tx.select().from(office).where(eq(office.OfficeKey, target.MainOfficeKey));
+      if (main.OfficeStatus !== "Active") {
+        throw new ListingError(`Its main office, ${main.OfficeName}, is inactive. Reactivate that first, or make this a main office.`);
+      }
+    }
+    await tx.update(office).set({ OfficeStatus: status, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
+    await record(tx, by, target, [{ field: "OfficeStatus", previous: target.OfficeStatus, next: status, type: "Reactivated", reason: why }]);
+  });
+}
+
+/**
+ * A deactivation itself, inside a change already under way and already
+ * allowed. Refused while the office has anyone active in it, or an active
+ * branch: used by a deactivation made by itself, and as the last act of
+ * closing an office (office-closing.ts), by when everyone has been moved.
+ */
+export async function deactivateIn(tx: Tx, by: Member, target: Office, why: string): Promise<void> {
+  const key = target.OfficeKey;
+  {
+    {
       const agents = await tx
         .select({ name: member.MemberFullName })
         .from(member)
@@ -246,17 +267,10 @@ export async function setOfficeStatus(actor: Member | null, key: unknown, status
           `This main office has ${branches.length} active ${branches.length === 1 ? "branch" : "branches"} (${branches.map((b) => b.name).join(", ")}). Deactivate or regroup them first.`,
         );
       }
-    } else if (target.MainOfficeKey) {
-      const [main] = await tx.select().from(office).where(eq(office.OfficeKey, target.MainOfficeKey));
-      if (main.OfficeStatus !== "Active") {
-        throw new ListingError(`Its main office, ${main.OfficeName}, is inactive. Reactivate that first, or make this a main office.`);
-      }
     }
-    await tx.update(office).set({ OfficeStatus: status, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
-    await record(tx, by, target, [
-      { field: "OfficeStatus", previous: target.OfficeStatus, next: status, type: status === "Inactive" ? "Deactivated" : "Reactivated", reason: why },
-    ]);
-  });
+    await tx.update(office).set({ OfficeStatus: "Inactive", ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
+    await record(tx, by, target, [{ field: "OfficeStatus", previous: target.OfficeStatus, next: "Inactive", type: "Deactivated", reason: why }]);
+  }
 }
 
 export type OfficeFilters = { q?: string; status?: string; brokerage?: string };

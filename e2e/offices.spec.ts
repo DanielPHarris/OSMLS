@@ -592,3 +592,67 @@ test("an agent names an assistant, who works the agent's listing on their behalf
     await db.query(`insert into "OsmlsAssistantSettings" ("Version", "AppointedBy", "Reason") select max("Version") + 1, $1, 'Browser test: restored' from "OsmlsAssistantSettings"`, [was.AppointedBy]);
   }
 });
+
+test("staff close an office in one sitting: its people moved or suspended, its listings kept with someone to work on them, or nothing at all", async ({ page }) => {
+  const office = async (id: string, name: string, main: string | null = null) =>
+    (await db.query(`insert into "Office" ("OfficeMlsId", "OfficeName", "MainOfficeKey") values ($1, $2, $3) returning "OfficeKey", "OsmlsBrokerageKey"`, [id, name, main])).rows[0];
+  const main = await office(`CM${run}`, `Closing Main ${run}`);
+  const closing = await office(`CC${run}`, `Closing Hilltop ${run}`, main.OfficeKey);
+  const [stays, leaves] = [await insertAgent(`cl-stays-${run}@osmls.example`, `CLS${run}`, closing.OfficeKey), await insertAgent(`cl-leaves-${run}@osmls.example`, `CLL${run}`, closing.OfficeKey)];
+  const taker = await insertAgent(`cl-taker-${run}@osmls.example`, `CLT${run}`, main.OfficeKey);
+  const [staysListing, leavesListing] = [await insertListing("95", stays, closing.OfficeKey), await insertListing("96", leaves, closing.OfficeKey)];
+  const state = async () => ({
+    office: (await db.query(`select "OfficeStatus" as s from "Office" where "OfficeKey" = $1`, [closing.OfficeKey])).rows[0].s,
+    people: (await db.query(`select "MemberMlsId" as id, "MemberStatus" as status, "OfficeKey" as office from "Member" where "MemberKey" = any($1) order by "MemberMlsId"`, [[stays, leaves]])).rows,
+    listings: (await db.query(`select "ListAgentKey" as agent, "ListOfficeKey" as office from "Property" where "ListingKey" = any($1) order by "StreetNumber"`, [[staysListing, leavesListing]])).rows,
+  });
+  const before = await state();
+
+  await signIn(page, STAFF);
+  await page.goto(`/admin/offices/${closing.OfficeKey}`);
+  await page.getByTestId("close-office-link").click();
+  // One screen: both people and both listings.
+  await expect(page.getByTestId("closing-people").getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByTestId("closing-listings").getByRole("listitem")).toHaveCount(2);
+
+  // One agent is suspended, and nobody is named for their listing: nothing at all is saved, the move of the other included.
+  await page.getByLabel(`What becomes of Agent CLL${run}`).selectOption("suspend");
+  await page.getByLabel("Reason, recorded on every change").fill("Hilltop closed");
+  await page.getByRole("button", { name: `Close Closing Hilltop ${run}` }).click();
+  await expect(page.getByText(`Choose who Agent CLL${run}'s listings go to. They cannot work on them.`).first()).toBeVisible();
+  expect(await state()).toEqual(before);
+
+  // Meanwhile a listing is entered in the office. What staff then send is of an office that has changed: nothing is saved.
+  const late = await insertListing("97", stays, closing.OfficeKey);
+  await page.getByLabel(`What becomes of Agent CLL${run}`).selectOption("suspend");
+  await page.getByTestId("closing-if-suspended").locator(`select[name="listings.${leaves}"]`).selectOption(taker);
+  await page.getByLabel("Reason, recorded on every change").fill("Hilltop closed");
+  await page.getByRole("button", { name: `Close Closing Hilltop ${run}` }).click();
+  await expect(page.getByText("have changed since you looked. Nothing was saved.").first()).toBeVisible();
+  expect(await state()).toEqual(before);
+
+  // Looked at again, with all three listings, and done.
+  await page.reload();
+  await expect(page.getByTestId("closing-listings").getByRole("listitem")).toHaveCount(3);
+  await page.getByLabel(`What becomes of Agent CLL${run}`).selectOption("suspend");
+  await page.getByTestId("closing-if-suspended").locator(`select[name="listings.${leaves}"]`).selectOption(taker);
+  await page.getByLabel("Reason, recorded on every change").fill("Hilltop closed");
+  await page.getByRole("button", { name: `Close Closing Hilltop ${run}` }).click();
+  await expect(page.getByTestId("office-closed")).toHaveText("Office closed. 1 moved, 1 suspended. 2 listings went with their agents, and 1 was given to another agent.");
+  await expect(page.getByTestId("office-status")).toHaveText("Inactive");
+  expect(await state()).toEqual({
+    office: "Inactive",
+    people: [{ id: `CLL${run}`, status: "Inactive", office: closing.OfficeKey }, { id: `CLS${run}`, status: "Active", office: main.OfficeKey }],
+    listings: [{ agent: stays, office: main.OfficeKey }, { agent: taker, office: main.OfficeKey }],
+  });
+  expect((await db.query(`select "ListAgentKey" as agent, "ListOfficeKey" as office from "Property" where "ListingKey" = $1`, [late])).rows[0]).toEqual({ agent: stays, office: main.OfficeKey });
+  // Every change carries the one reason.
+  const { rows } = await db.query(
+    `select distinct "OsmlsCorrectionReason" as r from "HistoryTransactional" where "ResourceRecordKey" = any($1) and "ModificationTimestamp" > now() - interval '5 minutes' and "ChangeType" in ('Office Move', 'Suspended', 'Reassigned', 'Deactivated')`,
+    [[stays, leaves, staysListing, leavesListing, late, closing.OfficeKey]],
+  );
+  expect(rows.map((r) => r.r)).toEqual(["Hilltop closed"]);
+  // The page for closing is gone for an office already closed, and was never there for an agent.
+  await page.goto(`/admin/offices/${closing.OfficeKey}/close`);
+  await expect(page.getByTestId("closing-stopped")).toContainText("is already inactive.");
+});

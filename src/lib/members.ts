@@ -575,12 +575,9 @@ export async function setMemberStatus(actor: Member | null, key: unknown, status
         );
       }
     }
-    // A suspension ends every appointment they are part of, as agent or as assistant. They are made again after a reinstatement.
-    if (status === "Inactive") await endAssistantsInvolving(tx, by, target.MemberKey, `Suspended. ${why}`);
+    if (status === "Inactive") return suspendIn(tx, by, target, why);
     await tx.update(member).set({ MemberStatus: status, ModificationTimestamp: new Date() }).where(eq(member.MemberKey, key));
-    await record(tx, by, target, [
-      { field: "MemberStatus", previous: target.MemberStatus, next: status, type: status === "Inactive" ? "Suspended" : "Reinstated", reason: why },
-    ]);
+    await record(tx, by, target, [{ field: "MemberStatus", previous: target.MemberStatus, next: status, type: "Reinstated", reason: why }]);
   });
 }
 
@@ -607,15 +604,32 @@ export async function moveMember(actor: Member | null, key: unknown, officeKey: 
       throw new ListingError(message, { officeKey: message });
     }
     if (destination.OfficeKey === target.OfficeKey) return;
-    // Leaving a brokerage ends every position held in it. Between two offices of one brokerage, they are kept.
-    const [origin] = target.OfficeKey ? await tx.select().from(office).where(eq(office.OfficeKey, target.OfficeKey)) : [];
-    if (origin && origin.OsmlsBrokerageKey !== destination.OsmlsBrokerageKey) {
-      await endPositionsNoLongerHeld(tx, by, target.MemberKey, `Left the brokerage. ${why}`);
-      await endAssistantsInvolving(tx, by, target.MemberKey, `Left the brokerage. ${why}`);
-    }
-    await tx.update(member).set({ OfficeKey: destination.OfficeKey, ModificationTimestamp: new Date() }).where(eq(member.MemberKey, key));
-    await record(tx, by, target, [{ field: "OfficeKey", previous: target.OfficeKey, next: destination.OfficeKey, type: "Office Move", reason: why }]);
+    await moveMemberIn(tx, by, target, destination, why);
   });
+}
+
+/**
+ * The move itself, inside a change already under way and already allowed: the
+ * member's office, what leaving a brokerage ends, and the record. Used by a
+ * move made by itself and by the closing of an office (office-closing.ts).
+ */
+export async function moveMemberIn(tx: Tx, by: Member, target: Member, destination: typeof office.$inferSelect, why: string): Promise<void> {
+  // Leaving a brokerage ends every position held in it. Between two offices of one brokerage, they are kept.
+  const [origin] = target.OfficeKey ? await tx.select().from(office).where(eq(office.OfficeKey, target.OfficeKey)) : [];
+  if (origin && origin.OsmlsBrokerageKey !== destination.OsmlsBrokerageKey) {
+    await endPositionsNoLongerHeld(tx, by, target.MemberKey, `Left the brokerage. ${why}`);
+    await endAssistantsInvolving(tx, by, target.MemberKey, `Left the brokerage. ${why}`);
+  }
+  await tx.update(member).set({ OfficeKey: destination.OfficeKey, ModificationTimestamp: new Date() }).where(eq(member.MemberKey, target.MemberKey));
+  await record(tx, by, target, [{ field: "OfficeKey", previous: target.OfficeKey, next: destination.OfficeKey, type: "Office Move", reason: why }]);
+}
+
+/** A suspension itself, inside a change already under way and already allowed: what it ends, the status, and the record. */
+export async function suspendIn(tx: Tx, by: Member, target: Member, why: string): Promise<void> {
+  // A suspension ends every appointment they are part of, as agent or as assistant. They are made again after a reinstatement.
+  await endAssistantsInvolving(tx, by, target.MemberKey, `Suspended. ${why}`);
+  await tx.update(member).set({ MemberStatus: "Inactive", ModificationTimestamp: new Date() }).where(eq(member.MemberKey, target.MemberKey));
+  await record(tx, by, target, [{ field: "MemberStatus", previous: target.MemberStatus, next: "Inactive", type: "Suspended", reason: why }]);
 }
 
 const capabilityText = (held: readonly string[]) => CAPABILITIES.filter((c) => held.includes(c)).join(", ") || null;

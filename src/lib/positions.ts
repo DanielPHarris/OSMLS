@@ -256,3 +256,10 @@ export async function responsibleBrokerOfListing(reader: Pick<typeof db, "select
     );
   return rows.find((r) => r.forOffice != null) ?? rows[0] ?? null;
 }
+
+/** Ends every position held for one office: the office is closing. Positions held for the whole brokerage are untouched. */
+export async function endPositionsForOffice(tx: Tx, by: Member, officeKey: string, why: string): Promise<number> {
+  const active = await tx.select().from(position).where(and(eq(position.OfficeKey, officeKey), isNull(position.EndTimestamp))).for("update");
+  for (const held of active) await endOne(tx, by, held, why);
+  return active.length;
+}

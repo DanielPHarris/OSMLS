@@ -274,6 +274,38 @@ when its office goes to another brokerage. There are two ways it changes hands.
   two of one name are told apart, who made the change and in what position, the
   reason, and for a transfer who authorized it.
 
+### Closing an office
+
+An office is closed in one sitting, from its page: **Close this office in one
+sitting**. It is for staff who hold both "Manage offices" and "Manage members".
+
+- **One screen** shows everyone active in the office and every open listing the
+  closing touches: those serviced from the office, and any others of its agents.
+- **People.** Choose where everyone goes, and choose differently for anyone:
+  another active office of the same brokerage, or suspended. Someone leaving for
+  another firm is moved by themself before the office is closed.
+- **Listings.** Each stays with the brokerage that holds it.
+  - A listing whose agent is moved goes with them to their new office. Nothing else
+    about it changes.
+  - A listing whose agent is suspended here, or who already cannot work on it, is
+    given to an agent you choose: all of that agent's together.
+- **One reason,** recorded on every change: each move, each suspension, each
+  listing, and the office.
+- **All of it or none of it.** Nothing is saved until everything can be. If one
+  choice is missing or cannot be made, nothing changes: nobody is left in a closed
+  office, and no open listing is left serviced from one or with nobody able to
+  work on it.
+- **What you were shown is what is done.** If anyone has joined or left the office,
+  or any of its listings has changed, since the screen was drawn, nothing is saved
+  and the screen is shown again as things are.
+- **With the office,** positions held for it end. Positions for the whole brokerage
+  are untouched. A suspended agent's assistants end, as with any suspension; an
+  agent who is moved keeps theirs.
+- **Dealt with first.** An office cannot be closed while it has an active branch,
+  or while it services open listings that another brokerage holds. The screen says
+  which, and nothing can be chosen until it is put right.
+- A listing's days on market are not changed by any of this.
+
 ### Assistants
 
 An assistant is a member appointed to one agent. They sign in as themself, and can

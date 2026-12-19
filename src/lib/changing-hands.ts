@@ -106,6 +106,17 @@ async function reassignIn(tx: Tx, actor: Actor, listing: Property, to: Destinati
 }
 
 /**
+ * Gives a listing to an agent of the brokerage that holds it, inside a change
+ * already under way: the closing of an office (office-closing.ts), where
+ * staff give listings to other agents, and where a listing follows its own
+ * agent to the office they are moved to. The same checks and the same record
+ * as a reassignment made by itself.
+ */
+export async function giveListingIn(tx: Tx, staff: Actor, listing: Property, toAgentKey: string, reason: string): Promise<void> {
+  await reassignIn(tx, staff, listing, await destination(tx, toAgentKey), reason);
+}
+
+/**
  * Gives a listing to another agent of the brokerage that holds it, with a
  * reason. The listing is then serviced from that agent's office. Nothing else
  * about it changes: not its status, its dates, its agreement or its history.

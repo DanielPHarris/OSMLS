@@ -14,6 +14,7 @@ import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
 import { saveExpirationSettings } from "@/lib/expiration";
 import { TransferMovedOn, reassignAllOf, reassignListing, transferListing, transferWithOffice } from "@/lib/changing-hands";
 import { appointAssistant, decideAssistant, endAssistant, memberKeyById, nameAssistant, saveAssistantSettings } from "@/lib/assistants";
+import { ClosingMovedOn, closeOffice } from "@/lib/office-closing";
 import { endPosition, givePosition } from "@/lib/positions";
 import { STATUS_CHANGES, changeName, saveStatusChangeSettings } from "@/lib/status-changes";
 import { EXPIRING_CHOICES } from "@/lib/expiration-rules";
@@ -177,6 +178,28 @@ export async function saveExpirationSettingsAction(basedOn: number, _previous: F
     revalidatePath("/", "layout");
   }
   return { ok: true, message: "Rules saved. They apply to agreements that end from now on." };
+}
+
+/**
+ * Closes an office as the screen showed it: each person as chosen for them, or as chosen for everyone; the listings of
+ * anyone who cannot work on them to the agent chosen. Held to the people and listings the screen showed.
+ */
+export async function closeOfficeAction(officeKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  const everyone = formData.get("everyone");
+  const shownPeople = formData.getAll("shownPeople").filter((k): k is string => typeof k === "string");
+  const people = Object.fromEntries(shownPeople.map((key) => [key, formData.get(`person.${key}`) || everyone]));
+  const listingsTo: Record<string, unknown> = {};
+  for (const [name, value] of formData.entries()) if (name.startsWith("listings.") && value) listingsTo[name.slice("listings.".length)] = value;
+  let done: Awaited<ReturnType<typeof closeOffice>>;
+  try {
+    done = await closeOffice(current, officeKey, { people, listingsTo, shownListings: formData.getAll("shownListings") }, formData.get("reason"));
+  } catch (err) {
+    if (err instanceof ClosingMovedOn) revalidatePath("/", "layout");
+    return { ...failure(err), startOver: err instanceof ClosingMovedOn };
+  }
+  revalidatePath("/", "layout");
+  redirect(`/admin/offices/${officeKey}?closed=${done.moved}-${done.suspended}-${done.followed}-${done.given}`);
 }
 
 /** An agent names their own assistant. */

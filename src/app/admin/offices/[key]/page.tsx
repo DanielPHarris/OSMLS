@@ -3,19 +3,21 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { FieldError, Message } from "@/components/messages";
 import { mlsTimes } from "@/lib/market-time";
-import { canSeeMembers, isStaff } from "@/lib/access";
+import { can, canSeeMembers, isStaff } from "@/lib/access";
 import { fieldLabel } from "@/lib/format";
 import { POSITIONS, roleLabel } from "@/lib/lookups";
 import { brokerageChangeWarning, getOfficeForAdmin, listMainOffices } from "@/lib/offices";
 import { requireMember } from "@/lib/session";
 import { endPositionAction, givePositionAction, transferWithOfficeAction, setMainOfficeAction, setOfficeStatusAction, updateOfficeAction } from "../../../admin-actions";
 
-export default async function OfficePage({ params }: { params: Promise<{ key: string }> }) {
+export default async function OfficePage({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ closed?: string }> }) {
   const formatDateTime = await mlsTimes();
   const current = await requireMember();
   // Null for anyone who may not administer, and for an office that does not exist, alike.
   const found = await getOfficeForAdmin(current, (await params).key);
   if (!found) notFound();
+  // After a closing: how many were moved, suspended, followed their agent, and were given to another.
+  const closed = /^\d+-\d+-\d+-\d+$/.test((await searchParams).closed ?? "") ? (await searchParams).closed!.split("-") : null;
   const { office: o, brokerage, main, branches, members, history, openListings, heldElsewhere, leftBehind, positions, candidates } = found;
   const responsible = positions.filter((p) => p.Position === "Responsible Broker" && p.inEffect);
   const answersFor = responsible.find((p) => p.OfficeKey != null) ?? responsible[0] ?? null;
@@ -38,6 +40,12 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
         </p>
       </div>
 
+      {closed && (
+        <Message tone="done" testId="office-closed">
+          Office closed. {closed[0]} moved, {closed[1]} suspended. {closed[2]} {closed[2] === "1" ? "listing" : "listings"} went with their agents, and {closed[3]} {closed[3] === "1" ? "was" : "were"} given to
+          another agent.
+        </Message>
+      )}
       {heldElsewhere > 0 && (
         <Message tone="attention" role="note" testId="held-elsewhere">
           {heldElsewhere} open {heldElsewhere === 1 ? "listing" : "listings"} serviced from this office {heldElsewhere === 1 ? "is" : "are"} held by another brokerage,
@@ -282,6 +290,14 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
           An office with active agents, or a main office with active branches, cannot be deactivated. An inactive office
           cannot be given agents. Listings keep the office recorded on them either way.
         </p>
+        {active && can(current, "offices") && can(current, "members") && (
+          <p className="text-sm">
+            <Link href={`/admin/offices/${o.OfficeKey}/close`} className="text-brand underline" data-testid="close-office-link">
+              Close this office in one sitting
+            </Link>
+            : move or suspend everyone in it, deal with its listings, and deactivate it, together.
+          </p>
+        )}
         <ActionForm action={setOfficeStatusAction.bind(null, o.OfficeKey, active ? "Inactive" : "Active")} className="space-y-3">
           <label className="label block">
             Reason
