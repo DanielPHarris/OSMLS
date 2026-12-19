@@ -952,7 +952,7 @@ The maintainer has since added one phase:
     | --- | --- | --- |
     | 1 | A brokerage is a record, and each listing records the brokerage that holds it, the office that services it and its agent. Regrouping offices no longer moves a listing | Built 2026-12-18 and reviewed |
     | 2 | Positions in a brokerage (responsible broker, manager, administrator), held for an office or the whole brokerage, and brokerage staff as a kind of member | Built 2026-12-18 and reviewed |
-    | 3 | A position gives authority over the listings it reaches, recorded with each change. The responsible broker and managers are shown when an agreement ends, and are told of an expiry where the agent cannot be | Built 2026-12-18 and reviewed |
+    | 3 | A position gives authority over the listings it reaches, recorded with each change. The responsible broker and managers are shown when an agreement ends. Where the agent cannot be told of an expiry, the responsible broker is told in their place | Built 2026-12-18 and reviewed |
     | 4 | Who may make each change of a listing's status is a setting: the agent, the office, or MLS staff | Built 2026-12-18 and reviewed |
     | 5 | A listing is reassigned within its brokerage by whoever answers for it, or transferred to another brokerage by MLS staff on recorded authorization | Built 2026-12-19 and reviewed |
     | 6 | Assistants, appointed as the MLS's setting says, with one agent's own listings and nothing more | Built 2026-12-19 and reviewed |
