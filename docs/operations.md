@@ -179,8 +179,9 @@ to take a working application out of service.
 
 **What is recorded.** Every run of `pnpm backup` and of the scheduled command
 (`pnpm alerts:send`) records when it ran and how it ended. The scheduled command
-records each of its tasks: sending alerts, tidying expired links, and tidying
-import previews. One task failing does not stop the others. A run that found
+records each of its tasks: expiring listings whose agreements have ended, telling
+their agents, sending alerts, tidying expired links, and tidying import previews.
+Listings are expired first, so that an alert sent in the same run reports them. One task failing does not stop the others. A run that found
 another already running is recorded as skipped, and is not counted as a run.
 
 **What is reported.** At the end of each scheduled run, these are checked and

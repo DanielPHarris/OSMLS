@@ -54,6 +54,7 @@ what is out of date. Most of it will need no change.
 
 - The README, and the guides the phase touches
 - The charter's status and roadmap, and the status of related proposals
+- The proposals: which has this phase made easy, or unnecessary?
 - Screenshots. They show the application as it is, with the best demonstration data there
   is, and say that its homes are fictional
 - The project's home page, and what is said about the hosted demonstration

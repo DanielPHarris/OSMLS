@@ -54,8 +54,21 @@ Rules behind it:
   - A listing entered before this was asked has no date, and is not asked for one
     until someone gives it one.
 
-  OSMLS does not yet act on the date: a listing still leaves the market only when
-  someone changes its status.
+- **When the agreement ends, the listing expires by itself.** At the end of the
+  agreement's last day, in the MLS's time zone, OSMLS marks the listing Expired and
+  it leaves the market. Which statuses this applies to is the MLS's rule
+  ([administration](administration.md#listing-expiry)); as shipped, a listing that is
+  Coming Soon, Active, on Hold or Withdrawn expires, and one that is Active Under
+  Contract or Pending does not.
+  - The listing agent is emailed beforehand, 7 days as shipped, and again when it has
+    expired. To keep the listing on the market, extend the date before its last day
+    is over.
+  - From the end of that day the agent can no longer change the listing, even in the
+    hour or so before OSMLS marks it. If the agreement was extended and the date was
+    not, MLS staff put it right.
+  - A listing does not go back to a status it would at once expire from. A sale that
+    falls through after the agreement's date returns to Active only with a new date.
+  - An agent can still mark a listing Expired by hand.
 - Prices are kept to the cent. A list, close or original list price written more
   finely than that is refused, not rounded.
 - An agent who has left the brokerage that holds a listing can no longer change it,

@@ -129,7 +129,8 @@ header and on each member's page.
 - **Changes OSMLS makes by itself.** A listing's history can record a change that
   no person made: it shows OSMLS as the author, with the rule that was applied in
   words, and where the rule came from settings, which version of them. OSMLS is
-  never shown under a member's name. Nothing makes such a change yet.
+  never shown under a member's name. Expiring a listing whose agreement has ended is
+  the one such change so far.
 - **Reasons and the record.** Deactivating, reactivating, moving, and changing a
   brokerage each need a reason. Every change to an office is recorded with who, what, and when, and is
   shown on the office's page; a move is recorded on the member.
@@ -210,6 +211,53 @@ at **Administration**, then **Settings**. No redeployment or restart is involved
 Not included: custom roles or groups, staff limited to particular offices,
 permissions for agents or brokers, settings that apply from a date or differ by
 office, and settings for comparables.
+
+## Listing expiry
+
+A listing leaves the market when its listing agreement ends. MLS staff see this on
+the **Listing expiry** screen; those who hold "Manage settings" change its rules.
+
+- **The rules are this MLS's own.** For each status a listing can be in, a number of
+  days after the agreement's last day, or blank for never. 0 is the end of that day,
+  in the MLS's time zone. And a number of days of warning to the listing agent, 0 for
+  none. MLSs differ on these, which is why they are settings.
+- **As shipped:** Coming Soon, Active, Hold and Withdrawn expire at the end of the
+  last day; Active Under Contract and Pending never do by themselves; 7 days'
+  warning.
+- **A change is a new version,** with who made it and why, shown in the change
+  record. Nothing stored is altered.
+- **A change never reaches back.** A new rule for a status applies to agreements that
+  run out after it was saved. A listing already past its date at that moment is left
+  exactly as it is. So making Pending listings expire does not take every overdue
+  pending sale off the market the moment it is saved. The screen says this before
+  you save, with how many open listings are past their dates now. Changing something
+  else, such as the days of warning, does not disturb a rule that was already in
+  force.
+- **How a listing is expired.** The scheduled command does it, about once an hour as
+  shipped, each listing by itself. The status change is dated to the end of the
+  agreement's last day, so days on market are right however late it runs; the
+  listing's last-modified time is the real time, which is what a system reading the
+  feed asks about. History shows OSMLS as the author, with the rule in words and the
+  settings version.
+- **Until it is marked,** searches and the feeds show the listing in its earlier
+  status: up to an hour as shipped, longer if the scheduled command is not running.
+  Its agent cannot change it in that time. Run the command more often to shorten it.
+- **Staff can always correct.** Extend an agreement that was extended, or put an
+  expired listing back with a new date. A listing cannot be moved, by anyone, into a
+  status it would at once expire from: give it the new date in the same correction.
+- **What is left to staff,** listed on the screen:
+  - open listings past their agreement's date, because their status never expires or
+    because a rule changed after they ran out;
+  - open listings whose agent has left the brokerage or is suspended, which only staff
+    can change and nobody is warned about;
+  - open listings with no date, entered before it was asked for, which never expire
+    by themselves.
+- **Email.** With no email set up, nothing is sent and listings expire all the same.
+  A warning the mail server did not take is tried again at the next run.
+
+Not included: agents bringing back their own expired listing, rules that begin on a
+future date or differ by office or property type, closing a pending sale on a date,
+and telling a system that reads the public feed that a listing has left it.
 
 ## Compliance flags and relisting links
 

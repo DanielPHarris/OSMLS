@@ -24,8 +24,10 @@ OSMLS is meant to stay small. Each idea has to earn its place:
 
 ## Listing management
 
-- **Expiration date, with automatic expiry.** Today an agent marks a listing Expired by
-  hand. A date on the listing would let OSMLS do it, and remind the agent first.
+- **Expiration date, with automatic expiry.** Implemented (charter, phase 10): a
+  confidential date on every new listing, expiry by rules the MLS sets, and a warning to
+  the agent first. Still an idea: a short time in which an agent can bring back their own
+  expired listing, which several MLSs allow for a few days.
 - **Photo order and main photo.** Photos stay in the order they were uploaded.
 - **Photo captions.**
 - **Co-listing agent.** A listing has one agent and one office today.
@@ -57,6 +59,16 @@ More fields, and rules that differ by property type, are covered in
   not replace it. RESO publishes a parcel identifier standard worth reading before
   inventing one.
 
+## Rules as settings
+
+- **Which status changes an agent may make,** as a setting. They are in program code, and
+  an MLS whose policy differs needs a developer to change them. Phase 10 made the first
+  rules settings (when a listing expires) by the means already used for days on market:
+  a screen, a reason, and a new version for each change. A rule becomes a setting when
+  MLSs are found really to differ on it.
+- **Days on market worked out under the rule of the time.** Changing those settings
+  recalculates every past figure. Some MLSs may need a past figure to stay as it was.
+
 ## Brokerages and authority
 
 - **Who holds a listing, who services it, and where they work, kept apart.** Who holds
@@ -68,9 +80,12 @@ More fields, and rules that differ by property type, are covered in
   MLS staff can edit.
 - **Reassigning a listing** to another agent of the same brokerage, and a controlled
   step, with its reason or paperwork recorded, for moving one between brokerages.
-- **What happens when an agent moves.** Their listings stay with the old office today
-  and they stay the listing agent. Moving between two branches of one brokerage and
-  leaving for another brokerage may need different treatment.
+- **What happens when an agent moves.** Their listings stay with the old office and still
+  name them. Since phase 10, an agent who leaves for another brokerage can no longer
+  change those listings, and one who moves between a brokerage's own offices can. Still
+  to work out: who takes the listings over, since today only MLS staff can act on them;
+  and an office that itself changes brokerage, where the listings follow the office with
+  no transfer recorded.
 - **Acting for someone else.** An assistant, or MLS staff, working on an agent's behalf
   under their own sign-in, with the record showing both people.
 - **Teams.**
@@ -123,17 +138,32 @@ client emails are important, but later.
 - **Market statistics and inventory reports** (deferred as dashboards).
 - **Hot sheet.** Recent changes across the market. Saved-search activity does part of
   this now.
-- **More about a sale.** The buyer's agent and office, concessions and type of
-  financing. Only the closing price and date are recorded today.
+- **More about a sale.** The buyer's agent and office are recorded since phase 10 of the
+  charter. Still ideas: concessions and type of financing. They would suit described
+  fields an MLS switches on, which needs a described field that is asked at closing and
+  not at entry.
 
 ## Compliance
 
-- **Reminders before a rule is broken,** for example when a listing is about to expire
-  or a pending sale has passed its expected closing date.
+- **Reminders before a rule is broken.** A listing about to expire has one since phase 10.
+  Still an idea: a pending sale past its expected closing date. An agreement ending is a
+  fact and can be acted on; a closing is an event, and should be asked about, never
+  assumed.
 - **Automatic checks** that point staff to likely errors. Flags come only from members
   today.
 - **Emails when a flag is raised or closed.**
 - **Violations and fines** (deferred in elaborate form).
+- **Rules applied the same way to everyone.** Checks run on every listing; a consequence
+  follows from a published schedule and not from a member of staff's choice; staff cannot
+  quietly set one aside; an exception needs a named person with authority and a written
+  reason; whoever reviews a dispute need not be shown who it concerns; and dismissals,
+  reclassifications, extended deadlines and exceptions can all be seen together, so a
+  pattern shows. What it depends on, and should be kept in mind when the related work is
+  designed: recording who or what took each action, telling an automated action from a
+  person's, keeping each version of a rule with its date, and giving authority to a role
+  and not to a job title. Phase 10 laid the first three for one rule: a listing OSMLS
+  expires is recorded as its own act, under a rule named in words, with the version of
+  the settings it came from.
 
 Fair-housing safeguards are not an idea on this list. The charter makes them a
 requirement.
