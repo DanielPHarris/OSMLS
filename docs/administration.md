@@ -235,8 +235,8 @@ when its office goes to another brokerage. There are two ways it changes hands.
   chosen must be an active agent of the same brokerage. A manager of one office can
   give a listing only to agents in offices their position reaches; the responsible
   broker for the whole brokerage can give it to any.
-- **Listings needing an agent.** A responsible broker or manager has a **Brokerage**
-  page listing the open listings they answer for whose agent cannot act: suspended,
+- **Listings needing an agent.** A responsible broker or manager has a page, linked
+  from **My listings**, listing the open listings they answer for whose agent cannot act: suspended,
   gone to another brokerage, or in an office that has gone. They can work on each
   meanwhile, and give all of one agent's to another agent in one go, with one
   reason. Only the listings the page showed are given. If any of them has changed
@@ -273,8 +273,57 @@ when its office goes to another brokerage. There are two ways it changes hands.
   two of one name are told apart, who made the change and in what position, the
   reason, and for a transfer who authorized it.
 
-Not included: brokers appointing their own people, brokers releasing and
-accepting transfers themselves, and licence or membership data.
+### Assistants
+
+An assistant is a member appointed to one agent. They sign in as themself, and can
+do, to the listings that agent is the listing agent of, what the agent can do as
+their agent. An assistant may be an agent or brokerage staff of the same brokerage.
+
+- **How one is appointed is a setting,** at **Administration**, then **Assistants**,
+  kept by staff who hold "Manage settings", with a reason and a version for each
+  change:
+
+  | Setting | An appointment takes effect when |
+  | --- | --- |
+  | The agent | The agent names them |
+  | The broker | The agent names them, and a responsible broker or manager whose position reaches the agent's office approves |
+  | MLS staff (as installed) | MLS staff make it |
+
+  Staff who hold "Manage members" can appoint an assistant on an agent's page
+  whatever the setting, with a reason. A change of setting decides how the next
+  one is made; those already made stand.
+- **Who can end one:** the agent, a responsible broker or manager whose position
+  reaches the agent's office, and staff who hold "Manage members". Agents and
+  brokers do this on their **Assistants** page, linked from **My listings**; staff
+  on the member's page. Brokerage staff have **Assistants** in the menu.
+- **What an assistant has.** For that agent's listings: changing fields and status,
+  photos and documents, and seeing what the agent sees, including the date the
+  agreement ends. Their **Assistants** page lists the agents they assist and those
+  agents' open listings.
+- **What an assistant never has.**
+  - Anything from a position the agent holds. If the agent is made a manager or
+    the responsible broker, the assistant still has that one person's own listings.
+  - Anything the agent may not do: a status change kept for the office, a listing
+    that has ended, a listing whose agreement has run out.
+  - Anything passed along. If Alex assists Jordan and Riley assists Alex, Riley has
+    Alex's own listings and nothing of Jordan's.
+  - The agent's place: an assistant cannot enter a new listing for the agent,
+    reassign a listing, or name further assistants.
+- **On record.** What an assistant changes is in the listing's history under their
+  own name, "As Assistant, on behalf of" the agent. Each appointment, request,
+  approval and ending is on both members' records.
+- **What ends one without anyone ending it:** either person being suspended; either
+  leaving the brokerage; the agent ceasing to be an agent; either becoming MLS
+  staff; their office going to another brokerage. It does not come back with a
+  reinstatement, and does not follow anyone to another firm: it is made again.
+  Moving between offices of one brokerage ends nothing.
+- **Taken away at once.** Who a member assists is read afresh with each request and
+  again inside each save, so an assistant with a form open when the appointment
+  ends saves nothing.
+
+Not included: brokers appointing their own position holders, brokers releasing
+and accepting transfers themselves, an assistant entering new listings for an
+agent, teams, and licence or membership data.
 
 ## Staff permissions and market-time settings
 
@@ -285,7 +334,7 @@ by individual staff accounts:
 | --- | --- |
 | Manage members | Add, edit, suspend, reinstate and move agents; change their email; send them password links |
 | Manage offices | Add, edit, deactivate and reactivate offices; group them into brokerages |
-| Manage settings | Change the market-time settings, the expiry rules, and who may make each status change |
+| Manage settings | Change the market-time settings, the expiry rules, who may make each status change, and how assistants are appointed |
 | Manage compliance | See and close flags, and say which earlier listing a listing continues (see compliance flags, below) |
 | Manage data access | Add and revoke the outside systems that may read the data exchange feed (see the [data exchange guide](data-exchange.md)) |
 | Import listings | Load new listings from a file on behalf of agents (see [importing new listings](data-exchange.md#importing-new-listings)) |

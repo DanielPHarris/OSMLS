@@ -8,6 +8,7 @@ import { auth } from "./auth";
 import { ListingError } from "./listings";
 import { CAPABILITIES, MEMBER_STATUSES, ROLES, inAnOffice, type Capability } from "./lookups";
 import { MailError, appUrl, mailEnabled, sendMail } from "./mail";
+import { endAssistantsInvolving } from "./assistants";
 import { endPositionsNoLongerHeld, mayStillHold } from "./positions";
 import { FORGOTTEN_LINKS_PER_HOUR, MIN_PASSWORD_LENGTH, PASSWORD_LINK_HOURS } from "./rules/local";
 
@@ -457,6 +458,9 @@ export async function updateMember(actor: Member | null, key: unknown, input: un
         Object.assign(values, { OsmlsRole: v.role, OfficeKey: officeKey });
         // A position this kind of member may not hold ends with the change. MLS staff hold none.
         await endPositionsNoLongerHeld(tx, by, target.MemberKey, `No longer ${target.OsmlsRole === "agent" ? "an agent" : "brokerage staff"}.`, mayStillHold(v.role));
+        // Someone no longer an agent has no listings to be assisted with. MLS staff are part of no appointment at all.
+        if (target.OsmlsRole === "agent") await endAssistantsInvolving(tx, by, target.MemberKey, "No longer an agent.", v.role === "staff" ? undefined : "as agent");
+        else if (v.role === "staff") await endAssistantsInvolving(tx, by, target.MemberKey, "Now MLS staff.");
         // An agent holds no capabilities, so none are waiting if they are made staff again.
         if (target.OsmlsCapabilities.length > 0) {
           changes.push({ field: "OsmlsCapabilities", previous: capabilityText(target.OsmlsCapabilities), next: null, type: "Role Change" });
@@ -571,6 +575,8 @@ export async function setMemberStatus(actor: Member | null, key: unknown, status
         );
       }
     }
+    // A suspension ends every appointment they are part of, as agent or as assistant. They are made again after a reinstatement.
+    if (status === "Inactive") await endAssistantsInvolving(tx, by, target.MemberKey, `Suspended. ${why}`);
     await tx.update(member).set({ MemberStatus: status, ModificationTimestamp: new Date() }).where(eq(member.MemberKey, key));
     await record(tx, by, target, [
       { field: "MemberStatus", previous: target.MemberStatus, next: status, type: status === "Inactive" ? "Suspended" : "Reinstated", reason: why },
@@ -603,7 +609,10 @@ export async function moveMember(actor: Member | null, key: unknown, officeKey: 
     if (destination.OfficeKey === target.OfficeKey) return;
     // Leaving a brokerage ends every position held in it. Between two offices of one brokerage, they are kept.
     const [origin] = target.OfficeKey ? await tx.select().from(office).where(eq(office.OfficeKey, target.OfficeKey)) : [];
-    if (origin && origin.OsmlsBrokerageKey !== destination.OsmlsBrokerageKey) await endPositionsNoLongerHeld(tx, by, target.MemberKey, `Left the brokerage. ${why}`);
+    if (origin && origin.OsmlsBrokerageKey !== destination.OsmlsBrokerageKey) {
+      await endPositionsNoLongerHeld(tx, by, target.MemberKey, `Left the brokerage. ${why}`);
+      await endAssistantsInvolving(tx, by, target.MemberKey, `Left the brokerage. ${why}`);
+    }
     await tx.update(member).set({ OfficeKey: destination.OfficeKey, ModificationTimestamp: new Date() }).where(eq(member.MemberKey, key));
     await record(tx, by, target, [{ field: "OfficeKey", previous: target.OfficeKey, next: destination.OfficeKey, type: "Office Move", reason: why }]);
   });

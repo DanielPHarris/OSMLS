@@ -418,6 +418,9 @@ export const historyTransactional = pgTable(
     // The position a member made the change by, where it was not as the listing's own agent or as MLS staff:
     // "Responsible Broker", "Manager" or "Administrator". Kept as it was then, whatever they hold since.
     OsmlsCapacity: text(),
+    // Where the change was made by an assistant: the agent whose listing it is, for whom they acted. OsmlsCapacity is then "Assistant".
+    OsmlsOnBehalfOfMemberKey: uuid().references(() => member.MemberKey),
+    OsmlsOnBehalfOfMemberID: text(),
     // For a listing transferred to another brokerage: on whose word, as MLS staff wrote it. OSMLS does not decide whose is enough.
     OsmlsAuthorizedBy: text(),
     // True when OSMLS made the change by itself, by a rule, with no person acting. It is never given a member's name:
@@ -436,7 +439,12 @@ export const historyTransactional = pgTable(
         ELSE ${t.ChangedByMemberKey} IS NOT NULL AND ${t.ChangedByMemberID} IS NOT NULL AND ${t.OsmlsRule} IS NULL AND ${t.OsmlsRuleVersion} IS NULL
       END`,
     ),
-    check("HistoryTransactional_OsmlsCapacity_valid", sql`${t.OsmlsCapacity} IS NULL OR (${t.OsmlsCapacity} IN (${sql.raw(POSITIONS.map((p) => `'${p}'`).join(", "))}) AND NOT ${t.OsmlsStaffCorrection} AND NOT ${t.OsmlsChangedBySystem})`),
+    check("HistoryTransactional_OsmlsCapacity_valid", sql`${t.OsmlsCapacity} IS NULL OR (${t.OsmlsCapacity} IN (${sql.raw([...POSITIONS, "Assistant"].map((p) => `'${p}'`).join(", "))}) AND NOT ${t.OsmlsStaffCorrection} AND NOT ${t.OsmlsChangedBySystem})`),
+    // An assistant's change always says for whom, and nobody else's does.
+    check(
+      "HistoryTransactional_assistant_acts_for_someone",
+      sql`(${t.OsmlsCapacity} IS NOT DISTINCT FROM 'Assistant') = (${t.OsmlsOnBehalfOfMemberKey} IS NOT NULL) AND (${t.OsmlsOnBehalfOfMemberKey} IS NULL) = (${t.OsmlsOnBehalfOfMemberID} IS NULL)`,
+    ),
     check(
       "HistoryTransactional_correction_has_reason",
       sql`NOT ${t.OsmlsStaffCorrection} OR length(trim(${t.OsmlsCorrectionReason})) > 0`,
@@ -824,6 +832,50 @@ export const expirationSettings = pgTable(
     check("OsmlsExpirationSettings_ExpiresAfterDays_is_an_object", sql`jsonb_typeof(${t.ExpiresAfterDays}) = 'object'`),
     check("OsmlsExpirationSettings_NoticeDays_range", sql`${t.NoticeDays} BETWEEN 0 AND 60`),
   ],
+);
+
+/**
+ * An assistant: a member appointed to one agent, who may then do to that
+ * agent's own listings what the agent may do as their agent, and nothing more
+ * (access.ts, assistsWith). One row for each appointment, kept when it ends.
+ * Appointments are made and ended only through assistants.ts, which writes
+ * each to both members' histories.
+ */
+export const assistant = pgTable(
+  "OsmlsAssistant",
+  {
+    AssistantKey: uuid().primaryKey().defaultRandom(),
+    // The agent assisted, and the member assisting them.
+    AgentKey: uuid().notNull().references(() => member.MemberKey),
+    AssistantMemberKey: uuid().notNull().references(() => member.MemberKey),
+    // The brokerage both were with when it was made. It counts for nothing once either is not.
+    BrokerageKey: uuid().notNull().references(() => brokerage.BrokerageKey),
+    // Requested: named by the agent, awaiting approval, and counting for nothing. Active. Ended: was active. Declined: never was.
+    Status: text().notNull(),
+    RequestedTimestamp: timestamptz().notNull().defaultNow(),
+    StartTimestamp: timestamptz(),
+    EndTimestamp: timestamptz(),
+  },
+  (t) => [
+    check("OsmlsAssistant_Status_valid", sql`${t.Status} IN ('Requested', 'Active', 'Ended', 'Declined')`),
+    check("OsmlsAssistant_not_oneself", sql`${t.AgentKey} <> ${t.AssistantMemberKey}`),
+    check("OsmlsAssistant_dates_match_status", sql`(${t.Status} IN ('Ended', 'Declined')) = (${t.EndTimestamp} IS NOT NULL) AND (${t.Status} IN ('Active', 'Ended')) = (${t.StartTimestamp} IS NOT NULL)`),
+    uniqueIndex("OsmlsAssistant_one_open_each").on(t.AgentKey, t.AssistantMemberKey).where(sql`${t.Status} IN ('Requested', 'Active')`),
+    index("OsmlsAssistant_assistant_idx").on(t.AssistantMemberKey),
+  ],
+);
+
+/** How an assistant is appointed at this MLS: by the agent alone, by the agent with a broker's approval, or by MLS staff. Kept like the other rules: a version for each change. */
+export const assistantSettings = pgTable(
+  "OsmlsAssistantSettings",
+  {
+    Version: integer().primaryKey(),
+    AppointedBy: text().notNull(),
+    ChangedByMemberKey: uuid().references(() => member.MemberKey),
+    Reason: text(),
+    ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [check("OsmlsAssistantSettings_AppointedBy_valid", sql`${t.AppointedBy} IN ('Agent', 'Broker', 'Staff')`)],
 );
 
 /**

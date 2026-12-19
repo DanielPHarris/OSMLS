@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { holdsManagingPosition } from "@/lib/changing-hands";
 import { Message } from "@/components/messages";
 import { ActionForm } from "@/components/action-form";
 import { RetiredFieldsNotice } from "@/components/described-fields";
@@ -91,6 +92,19 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <div>
         <h1 className={mine ? "text-sm font-semibold text-muted" : "sr-only"}>{mine ? "My listings" : "Search listings"}</h1>
+        {mine && (
+          <p className="flex flex-wrap gap-x-3 text-sm" data-testid="my-brokerage-links">
+            <Link href="/assistants" className="text-brand underline">
+              Assistants
+            </Link>
+            {/* For a responsible broker or manager: the listings they answer for whose agent cannot act. */}
+            {holdsManagingPosition(current) && (
+              <Link href="/brokerage" className="text-brand underline">
+                Listings needing an agent
+              </Link>
+            )}
+          </p>
+        )}
         <p role="status" className="text-xl font-bold" data-testid="result-count">
           {showBlank ? `${count(total, "listing")} that ${left}` : empty ? "No listings yet" : total === 0 ? "No listings match" : count(total, matches)}
         </p>

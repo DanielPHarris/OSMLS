@@ -427,10 +427,13 @@ test("a broker gives a departed agent's listings to another of her agents; staff
 
   // While the agent is with the firm, the broker's page has nothing, and a colleague has no such page.
   const b = await page(emails.broker);
-  await b.getByRole("link", { name: "Brokerage" }).click();
+  await b.goto("/search?mine=1&s=1");
+  await b.getByRole("link", { name: "Listings needing an agent" }).click();
   await expect(b.getByTestId("none-in-need")).toBeVisible();
   const c = await page(emails.colleague);
-  await expect(c.getByRole("link", { name: "Brokerage" })).toHaveCount(0);
+  await c.goto("/search?mine=1&s=1");
+  await expect(c.getByRole("link", { name: "Assistants" })).toBeVisible();
+  await expect(c.getByRole("link", { name: "Listings needing an agent" })).toHaveCount(0);
   expect((await c.request.get("/brokerage")).status()).toBe(404);
   await c.goto(`/listings/${stays}`);
   await expect(c.getByTestId("changing-hands")).toHaveCount(0);
@@ -508,4 +511,80 @@ test("a broker gives a departed agent's listings to another of her agents; staff
   await expect(reassigned.getByTestId("history-capacity")).toHaveText("As Responsible Broker");
   await expect(reassigned).toContainText("Closer to the property");
   for (const p of [b, c, staff]) await p.context().close();
+});
+
+test("an agent names an assistant, who works the agent's listing on their behalf and nobody else's; the agent ends it and the open session loses it", async ({ browser }) => {
+  const { rows: [firm] } = await db.query(`insert into "Office" ("OfficeMlsId", "OfficeName") values ($1, $2) returning "OfficeKey", "OsmlsBrokerageKey"`, [`AS${run}`, `Assist Firm ${run}`]);
+  const emails = { agent: `as-agent-${run}@osmls.example`, helper: `as-helper-${run}@osmls.example`, other: `as-other-${run}@osmls.example` };
+  const agent = await insertAgent(emails.agent, `ASA${run}`, firm.OfficeKey);
+  const helper = await insertAgent(emails.helper, `ASH${run}`, firm.OfficeKey);
+  // The assistant is brokerage staff: not an agent, with no listings and no position of their own.
+  await db.query(`update "Member" set "OsmlsRole" = 'brokerage' where "MemberKey" = $1`, [helper]);
+  const other = await insertAgent(emails.other, `ASO${run}`, firm.OfficeKey);
+  const [theirs, someoneElses] = [await insertListing("91", agent, firm.OfficeKey), await insertListing("92", other, firm.OfficeKey)];
+  for (const l of [theirs, someoneElses]) await db.query(`insert into "OsmlsListingAgreement" ("ListingKey", "ExpirationDate") values ($1, '2999-12-31')`, [l]);
+  // This MLS lets an agent name their own assistant. The rule is put back at the end.
+  const { rows: [was] } = await db.query(`select "Version", "AppointedBy" from "OsmlsAssistantSettings" order by "Version" desc limit 1`);
+  await db.query(`insert into "OsmlsAssistantSettings" ("Version", "AppointedBy", "Reason") values ($1, 'Agent', 'Browser test')`, [was.Version + 1]);
+  const page = async (email: string) => {
+    const p = await (await browser.newContext()).newPage();
+    await signIn(p, email);
+    return p;
+  };
+  try {
+    // Before: the helper can change neither listing, and is not shown when either agreement ends.
+    const h = await page(emails.helper);
+    await h.goto(`/listings/${theirs}`);
+    await expect(h.getByRole("link", { name: "Edit listing" })).toHaveCount(0);
+    await expect(h.getByText("Listing agreement expires")).toHaveCount(0);
+
+    const a = await page(emails.agent);
+    await a.goto("/search?mine=1&s=1");
+    await a.getByRole("link", { name: "Assistants" }).click();
+    const mine = a.getByTestId("my-assistants");
+    await mine.locator('select[name="assistantKey"]').selectOption({ label: `Agent ASH${run} (ASH${run}), Brokerage staff` });
+    await mine.getByRole("button", { name: "Make them my assistant" }).click();
+    await expect(mine.getByRole("listitem")).toContainText(`Agent ASH${run} (ASH${run})`);
+
+    // The assistant's page lists the agent and the agent's listing, and they work on it.
+    // Brokerage staff have it in the menu.
+    await h.goto("/search");
+    await h.locator("header").getByRole("link", { name: "Assistants" }).click();
+    await expect(h.getByTestId("assisting")).toContainText(`Agent ASA${run} (ASA${run})`);
+    await h.getByTestId("assisting").getByRole("link").first().click();
+    await expect(h).toHaveURL(new RegExp(`/listings/${theirs}$`));
+    await expect(h.getByTestId("acting-capacity")).toHaveText(`You can work on this listing as assistant to Agent ASA${run}. What you change is recorded as yours, on their behalf.`);
+    await expect(h.getByText("Listing agreement expires")).toBeVisible();
+    await h.getByRole("link", { name: "Edit listing" }).click();
+    await h.getByLabel("List price").fill("515000");
+    await h.getByRole("button", { name: "Save changes" }).click();
+    await expect(h.getByTestId("list-price")).toHaveText("$515,000");
+    // A colleague's listing is not theirs to change, by the page or by its address.
+    await h.goto(`/listings/${someoneElses}`);
+    await expect(h.getByRole("link", { name: "Edit listing" })).toHaveCount(0);
+    await expect(h.getByText("Listing agreement expires")).toHaveCount(0);
+    await h.goto(`/listings/${someoneElses}/edit`);
+    await expect(h).toHaveURL(new RegExp(`/listings/${someoneElses}$`));
+
+    // History: the assistant's change, as assistant, on behalf of the agent.
+    const staff = await page(STAFF);
+    await staff.goto(`/listings/${theirs}`);
+    const row = staff.getByTestId("history-table").getByRole("row").filter({ hasText: "List Price" }).first();
+    await expect(row).toContainText(`ASH${run}`);
+    await expect(row.getByTestId("history-capacity")).toHaveText(`As Assistant, on behalf of ASA${run}`);
+
+    // The assistant has the edit form open when the agent ends the appointment: what they send saves nothing.
+    await h.goto(`/listings/${theirs}/edit`);
+    await h.getByLabel("List price").fill("1");
+    await mine.getByRole("button", { name: "End" }).click();
+    await expect(mine.getByText("You have none.")).toBeVisible();
+    await h.getByRole("button", { name: "Save changes" }).click();
+    await expect(h.getByRole("alert").first()).toContainText("Only the listing agent, someone with a position over it at its brokerage, or MLS staff can change this listing.");
+    expect((await db.query(`select "ListPrice"::int as p from "Property" where "ListingKey" = $1`, [theirs])).rows[0].p).toBe(515000);
+    await h.goto("/assistants");
+    await expect(h.getByTestId("assisting")).toContainText("None.");
+    for (const p of [a, h, staff]) await p.context().close();
+  } finally {
+    await db.query(`insert into "OsmlsAssistantSettings" ("Version", "AppointedBy", "Reason") select max("Version") + 1, $1, 'Browser test: restored' from "OsmlsAssistantSettings"`, [was.AppointedBy]);
+  }
 });

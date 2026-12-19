@@ -30,7 +30,7 @@ import { ActionForm } from "@/components/action-form";
 import { ShareSection } from "@/components/share-section";
 import { isClientCopyStatus } from "@/lib/rules/client-copy";
 import { FlagsSection, RelistingLinkSection } from "@/components/flags-section";
-import { authorityOver, isListingAgent, isListingSide } from "@/lib/access";
+import { assistsWith, authorityOver, isListingAgent, isListingSide } from "@/lib/access";
 import { flagsOnListing, getRelistingLink, listFlags } from "@/lib/compliance";
 
 
@@ -61,6 +61,7 @@ export default async function ListingPage({
   const leftBrokerage = !isStaff && listing.ListAgentKey === current.MemberKey && !canEdit(current, listing);
   // Not its agent, and able to work on it by a position held at its brokerage.
   const capacity = !isStaff && !isListingAgent(current, listing) ? authorityOver(current, listing) : null;
+  const assisting = assistsWith(current, listing);
   // Null for anyone who may not reassign it: the listing's own agent, a colleague, an administrator.
   const reassignTo = await agentsToReassignTo(current, listing);
   const heldBy = (await brokerageName(listing.OsmlsBrokerageKey)) ?? "its brokerage";
@@ -89,6 +90,11 @@ export default async function ListingPage({
       {capacity && (
         <p className="text-sm text-muted" data-testid="acting-capacity">
           You can work on this listing as {capacity}. What you change is recorded as yours, in that position.
+        </p>
+      )}
+      {!capacity && assisting && (
+        <p className="text-sm text-muted" data-testid="acting-capacity">
+          You can work on this listing as assistant to {agent?.MemberFullName ?? "its agent"}. What you change is recorded as yours, on their behalf.
         </p>
       )}
       {leftBrokerage && (
@@ -379,6 +385,7 @@ export default async function ListingPage({
                     {entry.OsmlsCapacity && (
                       <span className="block text-muted" data-testid="history-capacity">
                         As {entry.OsmlsCapacity}
+                        {entry.OsmlsOnBehalfOfMemberID && `, on behalf of ${entry.OsmlsOnBehalfOfMemberID}`}
                       </span>
                     )}
                     {entry.OsmlsAuthorizedBy && (

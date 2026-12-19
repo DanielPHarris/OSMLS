@@ -10,8 +10,21 @@ import { SHOWING_OPEN_TO_MEMBERS_STATUSES } from "./rules/status";
  */
 
 export type Viewer =
-  | (Pick<Member, "MemberKey" | "OfficeKey" | "OsmlsRole" | "MemberStatus"> & Partial<Pick<Member, "OsmlsCapabilities">> & InBrokerage & WithPositions)
+  | (Pick<Member, "MemberKey" | "OfficeKey" | "OsmlsRole" | "MemberStatus"> & Partial<Pick<Member, "OsmlsCapabilities">> & InBrokerage & WithPositions & WithAssisting)
   | null;
+
+/**
+ * An agent a member assists now: who, in which brokerage, and whether that
+ * agent can at this moment act as a listing agent there (active, an agent, and
+ * still with that brokerage).
+ */
+export type AssistsNow = { AgentKey: string; AgentMlsId: string; BrokerageKey: string; agentCanAct: boolean };
+
+/**
+ * The agents the member assists, as found when the member was loaded
+ * (brokerage.ts). Where they were not loaded, the member assists no one.
+ */
+export type WithAssisting = { OsmlsAssists?: readonly AssistsNow[] };
 
 /** A position a member holds now: which, in which brokerage, and for which office (null for the whole brokerage). */
 export type HeldNow = { Position: string; BrokerageKey: string; OfficeKey: string | null };
@@ -113,9 +126,42 @@ export const managesListing = (viewer: Viewer, listing: Pick<Property, "ListOffi
   return held === "Responsible Broker" || held === "Manager";
 };
 
-/** May change the listing as its agent can: its agent, or anyone with authority over it. MLS staff correct it, which is asked separately. */
+/**
+ * The agent a member is acting for on this listing, as their assistant, or
+ * null. An assistant has the listings that agent is the listing agent of, and
+ * nothing else:
+ *
+ * - the listing names that agent, and the agent can act on it themself: active,
+ *   an agent, and with the brokerage that holds it. An assistant never has more
+ *   than the agent has, so when the agent has left or is suspended, neither has
+ *   anything;
+ * - the assistant is active, an agent or brokerage staff, and with that same
+ *   brokerage.
+ *
+ * Nothing here looks at what the agent holds. If the agent is made a manager or
+ * the responsible broker, their assistant still has that one person's own
+ * listings: authority over an office's listings comes only from a position, in
+ * the holder's own name (authorityOver, which reads the viewer's positions and
+ * no one else's). And nothing is passed along: this reads who the viewer
+ * assists, never who those people assist in turn.
+ */
+export function assistsWith(viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "OsmlsBrokerageKey">): AssistsNow | null {
+  if (!isActive(viewer) || viewer.OsmlsBrokerageKey == null) return null;
+  if (viewer.OsmlsRole !== "agent" && viewer.OsmlsRole !== "brokerage") return null;
+  return (
+    (viewer.OsmlsAssists ?? []).find(
+      (a) => a.AgentKey === listing.ListAgentKey && a.agentCanAct && a.BrokerageKey === listing.OsmlsBrokerageKey && a.BrokerageKey === viewer.OsmlsBrokerageKey,
+    ) ?? null
+  );
+}
+
+/** The listing's agent, or their assistant: those who have it as the agent's own. */
+export const hasAsAgent = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "OsmlsBrokerageKey">): boolean =>
+  isListingAgent(viewer, listing) || assistsWith(viewer, listing) != null;
+
+/** May change the listing as its agent can: its agent, their assistant, or anyone with authority over it. MLS staff correct it, which is asked separately. */
 export const worksOnListing = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey" | "OsmlsBrokerageKey">): boolean =>
-  isListingAgent(viewer, listing) || authorityOver(viewer, listing) != null;
+  hasAsAgent(viewer, listing) || authorityOver(viewer, listing) != null;
 
 /**
  * An agent in the one office named on the listing (not the whole brokerage),
@@ -129,9 +175,9 @@ const isInListingOffice = (viewer: Viewer, listing: ListingSide): boolean =>
   viewer.OfficeKey === listing.ListOfficeKey &&
   isWithListingBrokerage(viewer, listing);
 
-/** The people a listing belongs to: its listing agent, agents in its listing office, and anyone with authority over it. */
+/** The people a listing belongs to: its listing agent and their assistant, agents in its listing office, and anyone with authority over it. */
 export const isListingSide = (viewer: Viewer, listing: ListingSide): boolean =>
-  isListingAgent(viewer, listing) || isInListingOffice(viewer, listing) || authorityOver(viewer, listing) != null;
+  worksOnListing(viewer, listing) || isInListingOffice(viewer, listing);
 
 const isAgent = (viewer: Viewer): boolean => isActive(viewer) && viewer.OsmlsRole === "agent";
 
@@ -173,12 +219,13 @@ export function canViewDocument(
 
 /**
  * The date a listing's agreement ends is confidential: for the listing agent,
- * while still with the brokerage that holds the listing, the responsible
- * broker and managers with reach over it, and MLS staff. Not for colleagues in
- * the same office, and not for an administrator.
+ * while still with the brokerage that holds the listing, and their assistant,
+ * who keeps the agent's paperwork; the responsible broker and managers with
+ * reach over it; and MLS staff. Not for colleagues in the same office, and not
+ * for an administrator.
  */
 export const canViewExpiration = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey" | "OsmlsBrokerageKey">): boolean =>
-  isStaff(viewer) || isListingAgent(viewer, listing) || managesListing(viewer, listing);
+  isStaff(viewer) || hasAsAgent(viewer, listing) || managesListing(viewer, listing);
 
 export function canViewShowing(viewer: Viewer, listing: ListingSide): boolean {
   if (isStaff(viewer)) return true;

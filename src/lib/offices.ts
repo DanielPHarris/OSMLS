@@ -7,6 +7,7 @@ import { ListingError } from "./listings";
 import { OFFICE_STATUSES, STANDARD_STATUSES } from "./lookups";
 import { isTerminal } from "./rules/status";
 import { actingStaff, checkedReason, recordChanges, takeAuthorityTurn, type Change } from "./members";
+import { endAssistantsOfOffice } from "./assistants";
 import { candidatesFor, endPositionsOfOfficeLeaving, positionsBearingOn } from "./positions";
 
 /*
@@ -197,7 +198,10 @@ export async function setMainOffice(actor: Member | null, key: unknown, mainOffi
     // Under a main office, that office's brokerage. A main office again, a brokerage of its own, new and named for it.
     const joins = main ? main.OsmlsBrokerageKey : (await tx.insert(brokerage).values({ BrokerageName: target.OfficeName }).returning())[0].BrokerageKey;
     // Positions held for this office, and by its people elsewhere in the brokerage it is leaving, end with the move.
-    if (joins !== target.OsmlsBrokerageKey) await endPositionsOfOfficeLeaving(tx, by, target.OfficeKey, target.OsmlsBrokerageKey, `${target.OfficeName} left the brokerage. ${why}`);
+    if (joins !== target.OsmlsBrokerageKey) {
+      await endPositionsOfOfficeLeaving(tx, by, target.OfficeKey, target.OsmlsBrokerageKey, `${target.OfficeName} left the brokerage. ${why}`);
+      await endAssistantsOfOffice(tx, by, target.OfficeKey, `${target.OfficeName} left the brokerage. ${why}`);
+    }
     await tx.update(office).set({ MainOfficeKey: next, OsmlsBrokerageKey: joins, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
     const because = open > 0 ? `${why} (${open} open ${open === 1 ? "listing" : "listings"} at the time, left with the brokerage that held ${open === 1 ? "it" : "them"})` : why;
     await record(tx, by, target, [

@@ -16,8 +16,8 @@ import {
   type Member,
   type Property,
 } from "../db/schema";
-import { authorityOver, managesListing, canViewDocument, canViewExpiration, canViewShowing, isListingAgent, worksOnListing, type InBrokerage, type Viewer, type WithPositions } from "./access";
-import { brokerageKeyOf, positionsOf, withBrokerage } from "./brokerage";
+import { assistsWith, authorityOver, managesListing, canViewDocument, canViewExpiration, canViewShowing, isListingAgent, worksOnListing, type InBrokerage, type Viewer, type WithAssisting, type WithPositions } from "./access";
+import { assistsOf, brokerageKeyOf, positionsOf, withBrokerage } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
 import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
@@ -29,7 +29,7 @@ import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from 
 import { isCalendarDate, isOwnKey } from "./validation";
 import { INITIAL_STATUSES, changeTypeForStatus, isTerminal, whoMayChange, type StatusChangeRules } from "./rules/status";
 
-export type Actor = Pick<Member, "MemberKey" | "MemberMlsId" | "OsmlsRole" | "OfficeKey" | "MemberStatus"> & InBrokerage & WithPositions;
+export type Actor = Pick<Member, "MemberKey" | "MemberMlsId" | "OsmlsRole" | "OfficeKey" | "MemberStatus"> & InBrokerage & WithPositions & WithAssisting;
 
 /** A request that was understood but is not allowed or not valid. Safe to show to the user. */
 export class ListingError extends Error {
@@ -148,18 +148,27 @@ export function authorizeChange(actor: Actor, listing: Property, correctionReaso
       throw new ListingError("A staff correction needs a reason.", {
         correctionReason: "Explain why this correction is being made.",
       });
-    return { OsmlsStaffCorrection: true, OsmlsCorrectionReason: reason, OsmlsCapacity: null };
+    return { OsmlsStaffCorrection: true, OsmlsCorrectionReason: reason, ...AS_THEMSELF };
   }
-  // Its own agent acts as its agent, whatever else they hold. Anyone else acts by the position that reaches it.
-  const capacity = isListingAgent(actor, listing) ? null : authorityOver(actor, listing);
-  if (!isListingAgent(actor, listing) && capacity == null)
+  // Its own agent acts as its agent, whatever else they hold. Anyone else acts by a position of their own that reaches
+  // it, or failing that as the assistant of its agent, and the record says which, and for whom.
+  const position = isListingAgent(actor, listing) ? null : authorityOver(actor, listing);
+  const assisting = isListingAgent(actor, listing) || position ? null : assistsWith(actor, listing);
+  if (!isListingAgent(actor, listing) && position == null && assisting == null)
     throw new ListingError(listing.ListAgentKey === actor.MemberKey ? LEFT_BROKERAGE : NOT_YOURS);
+  const capacity: Acting = assisting
+    ? { OsmlsCapacity: "Assistant", OsmlsOnBehalfOfMemberKey: assisting.AgentKey, OsmlsOnBehalfOfMemberID: assisting.AgentMlsId }
+    : { ...AS_THEMSELF, OsmlsCapacity: position };
   if (isTerminal(listing.StandardStatus as StandardStatus))
     throw new ListingError(
       `A listing that is ${listing.StandardStatus} can only be changed by MLS staff.`,
     );
-  return { OsmlsStaffCorrection: false, OsmlsCorrectionReason: null, OsmlsCapacity: capacity };
+  return { OsmlsStaffCorrection: false, OsmlsCorrectionReason: null, ...capacity };
 }
+
+/** In what capacity a change was made, and for whom where it was as an assistant. Written into history with the change. */
+type Acting = { OsmlsCapacity: string | null; OsmlsOnBehalfOfMemberKey: string | null; OsmlsOnBehalfOfMemberID: string | null };
+const AS_THEMSELF: Acting = { OsmlsCapacity: null, OsmlsOnBehalfOfMemberKey: null, OsmlsOnBehalfOfMemberID: null };
 
 /**
  * Taken by every upload inside its transaction, before it writes its file. See
@@ -217,7 +226,7 @@ export async function actingNow(tx: Tx, actor: Actor, refusal: () => Error = () 
     .where(eq(member.MemberKey, actor.MemberKey))
     .for("share");
   if (!now || now.MemberStatus !== "Active") throw refusal();
-  return { ...now, OsmlsBrokerageKey: await brokerageKeyOf(tx, now.OfficeKey, true), OsmlsPositions: await positionsOf(tx, now.MemberKey, true) };
+  return { ...now, OsmlsBrokerageKey: await brokerageKeyOf(tx, now.OfficeKey, true), OsmlsPositions: await positionsOf(tx, now.MemberKey, true), OsmlsAssists: await assistsOf(tx, now.MemberKey, true) };
 }
 
 /** The rules on who may change a status, as they stand now, read through the write's own transaction. Kept here, not imported from status-changes.ts, which imports this file. */
@@ -484,7 +493,7 @@ export async function updateListing(
         if (!managesListing(actor, current))
           throw new ListingError("Some fields need attention.", { StandardStatus: `Only the responsible broker or a manager can change a listing from ${from} to ${to}.` });
         // Made by that position, and recorded so, even by someone who is also the listing's agent.
-        correction.OsmlsCapacity = authorityOver(actor, current);
+        Object.assign(correction, AS_THEMSELF, { OsmlsCapacity: authorityOver(actor, current) });
       }
     }
 

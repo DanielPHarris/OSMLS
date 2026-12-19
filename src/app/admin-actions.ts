@@ -13,6 +13,7 @@ import { getCurrentMember } from "@/lib/session";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
 import { saveExpirationSettings } from "@/lib/expiration";
 import { TransferMovedOn, reassignAllOf, reassignListing, transferListing, transferWithOffice } from "@/lib/changing-hands";
+import { appointAssistant, decideAssistant, endAssistant, memberKeyById, nameAssistant, saveAssistantSettings } from "@/lib/assistants";
 import { endPosition, givePosition } from "@/lib/positions";
 import { STATUS_CHANGES, changeName, saveStatusChangeSettings } from "@/lib/status-changes";
 import { EXPIRING_CHOICES } from "@/lib/expiration-rules";
@@ -176,6 +177,65 @@ export async function saveExpirationSettingsAction(basedOn: number, _previous: F
     revalidatePath("/", "layout");
   }
   return { ok: true, message: "Rules saved. They apply to agreements that end from now on." };
+}
+
+/** An agent names their own assistant. */
+export async function nameAssistantAction(_previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  let outcome: "Active" | "Requested";
+  try {
+    outcome = await nameAssistant(current, formData.get("assistantKey"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: outcome === "Active" ? "They are now your assistant." : "Sent for approval. They are not your assistant until a responsible broker or manager approves." };
+}
+
+export async function decideAssistantAction(assistantKey: string, approve: boolean): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await decideAssistant(current, assistantKey, approve);
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: approve ? "Approved." : "Declined." };
+}
+
+export async function endAssistantAction(assistantKey: string): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await endAssistant(current, assistantKey);
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Ended." };
+}
+
+/** MLS staff appoint an assistant to an agent, naming the assistant by member ID. */
+export async function appointAssistantAction(agentKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await appointAssistant(current, agentKey, await memberKeyById(current, formData.get("assistantId")), formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Assistant appointed." };
+}
+
+export async function saveAssistantSettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await saveAssistantSettings(current, formData.get("appointedBy"), basedOn, formData.get("reason"));
+  } catch (err) {
+    return { ...failure(err), startOver: err instanceof SettingsMovedOn };
+  } finally {
+    revalidatePath("/", "layout");
+  }
+  return { ok: true, message: "Saved. It decides how the next assistant is appointed." };
 }
 
 export async function reassignListingAction(listingKey: string, _previous: FormState, formData: FormData): Promise<FormState> {

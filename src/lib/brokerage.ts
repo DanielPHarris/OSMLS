@@ -1,7 +1,7 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "../db";
-import { office, position } from "../db/schema";
-import type { HeldNow } from "./access";
+import { assistant, member, office, position } from "../db/schema";
+import type { AssistsNow, HeldNow } from "./access";
 
 type Reader = Pick<typeof db, "select">;
 
@@ -38,11 +38,35 @@ export async function positionsOf(reader: Reader, memberKey: string, lock = fals
   return lock ? rows.for("share") : rows;
 }
 
-type Loadable = { MemberKey: string; OfficeKey: string | null; OsmlsBrokerageKey?: string | null; OsmlsPositions?: readonly HeldNow[] };
-type Loaded<V> = V & { OsmlsBrokerageKey: string | null; OsmlsPositions: readonly HeldNow[] };
+/**
+ * The agents a member assists now, each with whether that agent can act as a
+ * listing agent in the brokerage the appointment is in. Inside a write, pass
+ * the transaction and `lock`: each appointment, and each of those agents, is
+ * then held shared until the write ends, so an appointment being ended, or an
+ * agent being suspended or moved, either finished first, and is seen here, or
+ * waits.
+ */
+export async function assistsOf(reader: Reader, memberKey: string, lock = false): Promise<AssistsNow[]> {
+  const held = reader
+    .select({ AgentKey: assistant.AgentKey, BrokerageKey: assistant.BrokerageKey })
+    .from(assistant)
+    .where(and(eq(assistant.AssistantMemberKey, memberKey), eq(assistant.Status, "Active")))
+    .orderBy(asc(assistant.AgentKey));
+  const out: AssistsNow[] = [];
+  for (const a of await (lock ? held.for("share") : held)) {
+    const agents = reader.select({ MemberMlsId: member.MemberMlsId, MemberStatus: member.MemberStatus, OsmlsRole: member.OsmlsRole, OfficeKey: member.OfficeKey }).from(member).where(eq(member.MemberKey, a.AgentKey));
+    const [agent] = await (lock ? agents.for("share") : agents);
+    const agentCanAct = agent != null && agent.MemberStatus === "Active" && agent.OsmlsRole === "agent" && (await brokerageKeyOf(reader, agent.OfficeKey, lock)) === a.BrokerageKey;
+    if (agent) out.push({ ...a, AgentMlsId: agent.MemberMlsId, agentCanAct });
+  }
+  return out;
+}
+
+type Loadable = { MemberKey: string; OfficeKey: string | null; OsmlsBrokerageKey?: string | null; OsmlsPositions?: readonly HeldNow[]; OsmlsAssists?: readonly AssistsNow[] };
+type Loaded<V> = V & { OsmlsBrokerageKey: string | null; OsmlsPositions: readonly HeldNow[]; OsmlsAssists: readonly AssistsNow[] };
 
 /**
- * A viewer with their brokerage and the positions they hold, read now if
+ * A viewer with their brokerage, the positions they hold and the agents they assist, read now if
  * whoever loaded them did not. The rules in access.ts allow nothing that
  * depends on either to a viewer for whom it is not known, so every reading
  * that applies them begins here.
@@ -56,5 +80,6 @@ export async function withBrokerage<V extends Loadable>(reader: Reader, viewer: 
     ...viewer,
     OsmlsBrokerageKey: viewer.OsmlsBrokerageKey !== undefined ? viewer.OsmlsBrokerageKey : await brokerageKeyOf(reader, viewer.OfficeKey),
     OsmlsPositions: viewer.OsmlsPositions ?? (await positionsOf(reader, viewer.MemberKey)),
+    OsmlsAssists: viewer.OsmlsAssists ?? (await assistsOf(reader, viewer.MemberKey)),
   };
 }
