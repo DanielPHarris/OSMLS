@@ -15,7 +15,7 @@ import { createDataConsumer } from "../src/lib/data-exchange";
 import { addDraftPhoto, deleteDraft, draftAddress, draftState, getDraft, getDraftPhoto, listDrafts, orderDraftPhotos, removeDraftPhoto, saveDraft, type Change } from "../src/lib/drafts";
 import { listFieldDefinitions } from "../src/lib/field-definitions";
 import type { FieldDefinition } from "../src/lib/listing-fields";
-import { addPhoto, createListing, getPhoto, mediaDir, searchListings, searchPins } from "../src/lib/listings";
+import { addPhoto, createListing, getPhoto, mediaDir, mlsDate, searchListings, searchPins } from "../src/lib/listings";
 import { MAX_PHOTOS_PER_LISTING } from "../src/lib/rules/local";
 import { GET as feed } from "../src/app/api/reso/[[...path]]/route";
 import { overlapping } from "./overlap";
@@ -178,7 +178,7 @@ describe("what is left to finish", () => {
     for (const change of [{}, { PostalCode: "1" }, { StreetName: "" }, { BedroomsTotal: "" }, { BathroomsTotalInteger: "x" }, { GarageSpaces: "2.3" }, { ListingContractDate: "2999-01-01" }, { YearBuilt: "12" }, { BathroomsFull: "9" }, { Latitude: "47" }, { StateOrProvince: "Wash" }, { ListPrice: "0" }] as Record<string, string>[]) {
       const answers = { ...COMPLETE, StreetNumber: randomUUID().slice(0, 8), ...change };
       const refused = await createListing(agent, { ...answers, StandardStatus: "Active" }).then(() => false, () => true);
-      expect([change, draftState(fields, answers).problems.length > 0]).toEqual([change, refused]);
+      expect([change, draftState(fields, answers, await mlsDate(new Date())).problems.length > 0]).toEqual([change, refused]);
     }
   });
 

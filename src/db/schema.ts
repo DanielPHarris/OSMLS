@@ -717,7 +717,39 @@ export const listingAgreement = pgTable("OsmlsListingAgreement", {
     .references(() => property.ListingKey),
   ExpirationDate: date({ mode: "string" }).notNull(),
   ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  // The expiration date the listing agent was last warned about. A later date, after an extension, is warned about afresh.
+  OsmlsNoticeSentFor: date({ mode: "string" }),
+  // Set when OSMLS expires the listing, and cleared once its agent has been told, or there is no one to tell.
+  OsmlsExpiredNoticeOwed: boolean().notNull().default(false),
 });
+
+/**
+ * When a listing leaves the market because its agreement has ended, as each MLS
+ * decides it. Like the market-time settings: a change never alters a stored
+ * version, it adds the next, with who made it and why.
+ *
+ * ExpiresAfterDays names each status that expires, with how many days after
+ * the agreement's last day (0 is at the end of that day). A status it does not
+ * name never expires by itself. A version applies only to agreements that end
+ * after it was saved: see expiration.ts.
+ */
+export const expirationSettings = pgTable(
+  "OsmlsExpirationSettings",
+  {
+    Version: integer().primaryKey(),
+    ExpiresAfterDays: jsonb().$type<Record<string, number>>().notNull(),
+    // How many days before the agreement's last day its agent is told. 0 sends no warning.
+    NoticeDays: integer().notNull(),
+    // Null only for the first version, which the installation makes.
+    ChangedByMemberKey: uuid().references(() => member.MemberKey),
+    Reason: text(),
+    ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [
+    check("OsmlsExpirationSettings_ExpiresAfterDays_is_an_object", sql`jsonb_typeof(${t.ExpiresAfterDays}) = 'object'`),
+    check("OsmlsExpirationSettings_NoticeDays_range", sql`${t.NoticeDays} BETWEEN 0 AND 60`),
+  ],
+);
 
 export type HistoryRow = typeof historyTransactional.$inferSelect;
 export type SavedSearch = typeof savedSearch.$inferSelect;

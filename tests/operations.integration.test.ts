@@ -220,7 +220,7 @@ describe("the other conditions", () => {
       delivered.push(m);
     };
     try {
-      const run = await runScheduled({ now: after(25), send, tasks: [SCHEDULED_TASKS[0]], mediaDir: target.mediaDir });
+      const run = await runScheduled({ now: after(25), send, tasks: [SCHEDULED_TASKS.find((t) => t.name === "Send alerts")!], mediaDir: target.mediaDir });
       expect(run.tasks[0]).toMatchObject({ name: "Send alerts", outcome: "Failed" });
       expect(JSON.parse(run.tasks[0].detail).refused).toBeGreaterThanOrEqual(1);
       expect(run.outcome).toBe("Failed");

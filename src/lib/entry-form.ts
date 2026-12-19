@@ -52,7 +52,7 @@ const BUILT_IN: readonly EntryField[] = [
   { name: "StandardStatus", label: "Status", section: AGREEMENT, width: 2, input: "status", required: true, listingOnly: true },
   { name: "ListPrice", label: "List price", section: AGREEMENT, width: 2, input: "decimal", required: true },
   { name: "ListingContractDate", label: "Listing contract date", section: AGREEMENT, width: 2, input: "date", required: true },
-  { name: "ExpirationDate", label: "Listing agreement expires", section: AGREEMENT, width: 2, input: "date", required: true, hint: "Seen only by you and MLS staff." },
+  { name: "ExpirationDate", label: "Listing agreement expires", section: AGREEMENT, width: 2, input: "date", required: true, hint: "The listing expires by itself when this passes. Seen only by you and MLS staff." },
   { name: "ClosePrice", label: "Close price", section: AGREEMENT, width: 2, input: "decimal", hint: "Only for closed listings.", listingOnly: true },
   { name: "CloseDate", label: "Close date", section: AGREEMENT, width: 2, input: "date", hint: "Only for closed listings.", listingOnly: true },
   { name: "OsmlsBuyerRepresentation", label: "Buyer represented by", section: AGREEMENT, width: 2, input: "choice", choices: BUYER_REPRESENTATIONS, hint: "Only for closed listings.", listingOnly: true },

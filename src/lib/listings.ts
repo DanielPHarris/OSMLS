@@ -20,7 +20,8 @@ import { brokerageOfficeKeys } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
 import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
-import { money, parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
+import { datesInFuture, money, parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
+import { expiresByRule, latestExpirationSettings, timeIsUp } from "./expiration-rules";
 import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStatus } from "./lookups";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
 import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from "./market-time";
@@ -199,7 +200,7 @@ export async function lockListing(tx: Tx, listingKey: string): Promise<Property>
  */
 export function validatedNewListing(raw: Record<string, unknown>, today: string, alsoWrong: FieldErrors = {}): ListingInput {
   const parsed = parseListingInput(raw);
-  const errors: FieldErrors = parsed.ok ? { ...alsoWrong } : { ...alsoWrong, ...parsed.errors };
+  const errors: FieldErrors = parsed.ok ? { ...alsoWrong, ...datesInFuture(parsed.data, today) } : { ...alsoWrong, ...parsed.errors };
   // Said alongside whatever else is wrong with the fields, so that everything is reported at once.
   const status = parsed.ok ? parsed.data.StandardStatus : raw.StandardStatus;
   if ((STANDARD_STATUSES as readonly unknown[]).includes(status) && !INITIAL_STATUSES.includes(status as StandardStatus)) {
@@ -417,8 +418,11 @@ export async function updateListing(
     const answersBefore = answersOf(current);
     const propertyType = (PROPERTY_TYPES as readonly unknown[]).includes(raw.PropertyType) ? (raw.PropertyType as PropertyType) : current.PropertyType;
     const { answers, errors } = checkedAnswers(definitions, propertyType, raw, { propertyType: current.PropertyType, answers: answersBefore });
-    if (!parsed.ok || Object.keys(errors).length > 0)
-      throw new ListingError("Some fields need attention.", { ...errors, ...(parsed.ok ? {} : parsed.errors) });
+    // The MLS's own date, as of when the change is taken to have happened.
+    const today = localDate(when.at ?? new Date(), settings.timeZone);
+    const late = parsed.ok ? datesInFuture(parsed.data, today) : {};
+    if (!parsed.ok || Object.keys(errors).length > 0 || Object.keys(late).length > 0)
+      throw new ListingError("Some fields need attention.", { ...errors, ...late, ...(parsed.ok ? {} : parsed.errors) });
     const input = asColumns(parsed.data);
     const buyer = await buyerSideOf(tx, current, parsed.data);
     // What is recorded, so that history compares like with like: for an agent of this MLS, their name and office as stored.
@@ -445,16 +449,23 @@ export async function updateListing(
     const [agreement] = await tx.select().from(listingAgreement).where(eq(listingAgreement.ListingKey, listingKey)).for("update");
     const expiresBefore = agreement?.ExpirationDate ?? null;
     const expires = parsed.data.ExpirationDate ?? expiresBefore;
+    const rules = await latestExpirationSettings(tx);
+    // An agreement that has run out takes effect at the end of its last day, whether or not OSMLS has yet marked the
+    // listing Expired. From then its agent cannot change it as an open listing; MLS staff still can, as a correction.
+    if (!correction.OsmlsStaffCorrection && expiresBefore != null && expiresByRule(rules, from, expiresBefore, today, settings.timeZone))
+      throw new ListingError(`This listing's agreement ended on ${expiresBefore}, so the listing is expiring and can no longer be changed. If the agreement was extended, ask MLS staff.`);
     if (expires !== expiresBefore && expires != null) {
       if (!correction.OsmlsStaffCorrection) {
         // The agent extends an agreement. Ending it sooner, or any other exception, is for MLS staff, with a reason.
         if (expiresBefore != null && expires < expiresBefore)
           throw new ListingError("Some fields need attention.", { ExpirationDate: "Only MLS staff can move the expiration date earlier." });
-        if (expires <= localDate(when.at ?? new Date(), settings.timeZone))
-          throw new ListingError("Some fields need attention.", { ExpirationDate: "Expiration date must be in the future." });
+        if (expires <= today) throw new ListingError("Some fields need attention.", { ExpirationDate: "Expiration date must be in the future." });
       }
       changed.push({ field: "ExpirationDate", previous: expiresBefore, next: expires });
     }
+    // A listing does not go to a status it would at once expire from. Whoever is acting extends the agreement first.
+    if (from !== to && expires != null && timeIsUp(rules, to, expires, today))
+      throw new ListingError("Some fields need attention.", { ExpirationDate: `The listing agreement ended on ${expires}. Extend it before the listing goes to ${to}.` });
     // The two dates as they will stand, whichever was changed: one kept from before is checked against the other all the same.
     if (expires != null && expires <= input.ListingContractDate)
       throw new ListingError("Some fields need attention.", {

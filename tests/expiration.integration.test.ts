@@ -82,10 +82,13 @@ describe("a new listing", () => {
     expect(await fieldErrors(createListing(listingAgent, { ...entered, ExpirationDate: today }, { at: evening }))).toEqual({ ExpirationDate: "Expiration date must be in the future." });
     const made = await createListing(listingAgent, { ...entered, ExpirationDate: tomorrow }, { at: evening });
     expect(await stored(made.ListingKey)).toBe(tomorrow);
-    // An extension is counted the same way.
-    expect(await fieldErrors(updateListing(staff, made.ListingKey, { ...entered, ExpirationDate: "2026-12-05" }, "Set back for the test", { at: evening }))).toEqual({});
-    expect(await fieldErrors(updateListing(listingAgent, made.ListingKey, { ...entered, ExpirationDate: today }, null, { at: evening }))).toEqual({ ExpirationDate: "Expiration date must be in the future." });
-    await updateListing(listingAgent, made.ListingKey, { ...entered, ExpirationDate: tomorrow }, null, { at: evening });
+    // An extension is counted the same way. The listing is under contract by then, so that its date running out does
+    // not also make it one that is expiring, which its agent could not change at all (expiry.integration.test.ts).
+    const pending = { ...entered, StandardStatus: "Pending" };
+    await updateListing(listingAgent, made.ListingKey, { ...pending, ExpirationDate: tomorrow }, null, { at: evening });
+    await updateListing(staff, made.ListingKey, { ...pending, ExpirationDate: "2026-12-05" }, "Set back for the test", { at: evening });
+    expect(await fieldErrors(updateListing(listingAgent, made.ListingKey, { ...pending, ExpirationDate: today }, null, { at: evening }))).toEqual({ ExpirationDate: "Expiration date must be in the future." });
+    await updateListing(listingAgent, made.ListingKey, { ...pending, ExpirationDate: tomorrow }, null, { at: evening });
     expect(await stored(made.ListingKey)).toBe(tomorrow);
   });
 
@@ -155,16 +158,17 @@ describe("changing the date", () => {
     expect(await stored(made.ListingKey)).toBe(day(90));
 
     await updateListing(staff, made.ListingKey, edit({ ExpirationDate: day(30) }), "Seller and broker agreed to end it sooner");
-    // Staff may record a date already past, where that is what the agreement says.
-    await updateListing(staff, made.ListingKey, edit({ ExpirationDate: day(-2) }), "Agreement ended two days ago; entered late");
+    // Staff may record a date already past, where that is what the agreement says. The listing is under contract here,
+    // so that its date running out does not also make it one that is expiring (expiry.integration.test.ts).
+    await updateListing(staff, made.ListingKey, edit({ StandardStatus: "Pending", ExpirationDate: day(-2) }), "Agreement ended two days ago; entered late");
     expect(await stored(made.ListingKey)).toBe(day(-2));
     expect((await dateRows(made.ListingKey)).slice(1)).toEqual([
       [day(90), day(30), null, "ST0001", "Seller and broker agreed to end it sooner"],
       [day(30), day(-2), null, "ST0001", "Agreement ended two days ago; entered late"],
     ]);
     // The agent may extend from there, to a date still to come.
-    expect(await fieldErrors(updateListing(listingAgent, made.ListingKey, edit({ ExpirationDate: day(-1) })))).toEqual({ ExpirationDate: "Expiration date must be in the future." });
-    await updateListing(listingAgent, made.ListingKey, edit({ ExpirationDate: day(60) }));
+    expect(await fieldErrors(updateListing(listingAgent, made.ListingKey, edit({ StandardStatus: "Pending", ExpirationDate: day(-1) })))).toEqual({ ExpirationDate: "Expiration date must be in the future." });
+    await updateListing(listingAgent, made.ListingKey, edit({ StandardStatus: "Pending", ExpirationDate: day(60) }));
     expect(await stored(made.ListingKey)).toBe(day(60));
   });
 

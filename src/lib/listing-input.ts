@@ -27,7 +27,6 @@ const isoDate = (label: string) =>
     .string({ error: `${label} is required.` })
     .regex(/^\d{4}-\d{2}-\d{2}$/, `${label} must be a date.`)
     .refine(isCalendarDate, `${label} must be a real date.`);
-const today = () => new Date().toISOString().slice(0, 10);
 
 /**
  * An amount of money, stored to the cent. Its decimal places are counted in
@@ -89,10 +88,7 @@ export const listingInputSchema = z
     StandardStatus: z.enum(STANDARD_STATUSES, { error: "Choose a status." }),
     PropertyType: z.enum(PROPERTY_TYPES, { error: "Choose a property type." }),
     ListPrice: money("List price"),
-    ListingContractDate: isoDate("Listing contract date").refine(
-      (s) => s <= today(),
-      "Listing contract date cannot be in the future.",
-    ),
+    ListingContractDate: isoDate("Listing contract date"),
     StreetNumber: requiredText("Street number", 20),
     StreetName: requiredText("Street name"),
     UnitNumber: optionalText(20),
@@ -139,9 +135,7 @@ export const listingInputSchema = z
     ClosePrice: z.preprocess(blankToNull, money("Close price").nullable()),
     CloseDate: z.preprocess(
       blankToNull,
-      isoDate("Close date")
-        .refine((s) => s <= today(), "Close date cannot be in the future.")
-        .nullable(),
+      isoDate("Close date").nullable(),
     ),
     // The date the listing agreement ends. Confidential, and kept apart from the listing (schema.ts, OsmlsListingAgreement).
     ExpirationDate: z.preprocess(blankToNull, isoDate("Expiration date").nullable()).optional(),
@@ -191,6 +185,17 @@ export const listingInputSchema = z
   });
 
 export type ListingInput = z.infer<typeof listingInputSchema>;
+
+/**
+ * Dates that cannot be later than today. `today` is the date in the MLS's own
+ * time zone, never the server's: in the evening the two can differ by a day.
+ */
+export function datesInFuture(v: Pick<ListingInput, "ListingContractDate" | "CloseDate">, today: string): FieldErrors {
+  return {
+    ...(v.ListingContractDate > today ? { ListingContractDate: "Listing contract date cannot be in the future." } : {}),
+    ...(v.CloseDate != null && v.CloseDate > today ? { CloseDate: "Close date cannot be in the future." } : {}),
+  };
+}
 export type FieldErrors = Record<string, string>;
 
 /** Validate raw form values. Returns either clean data or one message per field. */

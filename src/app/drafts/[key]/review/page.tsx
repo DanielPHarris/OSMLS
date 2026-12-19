@@ -68,7 +68,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ key: st
       {/* Not part of what other members see, so it is said apart from that, and first. */}
       {asListing.ExpirationDate && (
         <Message tone="attention" role="note" testId="review-expiration">
-          <strong>Listing agreement expires {formatDate(asListing.ExpirationDate)}.</strong> Check this against the signed agreement. Only you and MLS staff are shown this date.
+          <strong>Listing agreement expires {formatDate(asListing.ExpirationDate)}.</strong> When the agreement ends, OSMLS marks the listing Expired by itself and it leaves the market, unless you have extended the date first. Check it against the signed agreement. Only you and MLS staff are shown this date.
         </Message>
       )}
 

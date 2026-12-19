@@ -5,7 +5,7 @@ import { draftPhoto, historyTransactional, listingDraft, media, member, office, 
 import { DRAFT_BUILT_IN, notFor, questionsFor } from "./entry-form";
 import { listFieldDefinitions } from "./field-definitions";
 import { fieldsFor, type Answers, type FieldDefinition } from "./listing-fields";
-import { parseListingInput, type ListingInput } from "./listing-input";
+import { datesInFuture, parseListingInput, type ListingInput } from "./listing-input";
 import { ListingError, actingNow, canReorder, checkedAnswers, createListingIn, isKey, mlsDate, photoNotAdded, propertyTurnKeys, storePhoto, takePropertyTurns, validatedNewListing, type Actor } from "./listings";
 import { MAX_PHOTOS_PER_LISTING } from "./rules/local";
 import { INITIAL_STATUSES } from "./rules/status";
@@ -96,6 +96,8 @@ function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswer
   // What a new listing is held to beyond the rules for any listing (validatedNewListing): when its agreement ends, and that it has not.
   if (!given.ExpirationDate?.trim()) note({ ExpirationDate: "Enter the date the listing agreement expires." });
   else if (today != null && parsed.data.ExpirationDate != null && parsed.data.ExpirationDate <= today) note({ ExpirationDate: "Expiration date must be in the future." });
+  // A contract date still to come, where what was typed is what was read (and not a stand-in for something else wrong with it).
+  if (today != null && from.ListingContractDate === given.ListingContractDate) note(datesInFuture(parsed.data, today));
   const described = checkedAnswers(definitions, type, given);
   note(described.errors);
 

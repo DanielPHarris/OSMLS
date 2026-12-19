@@ -243,7 +243,8 @@ test("documents and showing instructions reach only those allowed to see them", 
   await page.goto(`${listingPath}/edit`);
   await page.getByLabel("Status").selectOption("Closed");
   await page.getByLabel("Close price").fill("630000");
-  await page.getByLabel("Close date").fill(new Date().toISOString().slice(0, 10));
+  // Yesterday by the server's clock, which is never later than today by the MLS's own: in its evening the server's date is already tomorrow's.
+  await page.getByLabel("Close date").fill(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
   await page.getByRole("button", { name: "Save changes" }).click();
   // A sale has to say who represented the buyer. What was typed is kept.
   await expect(page.getByText("A closed listing needs to say who represented the buyer.")).toBeVisible();
