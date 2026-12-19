@@ -39,7 +39,7 @@ test("a member who forgot their password gets back in, and nobody learns who has
   await add.getByLabel("Last name").fill(`Getful${run}`);
   await add.getByLabel("Email").fill(EMAIL);
   await add.getByLabel("Member ID").fill(`FG${run}`);
-  await add.getByLabel("Office (agents only)").selectOption({ label: "Harborview Realty (Demo)" });
+  await add.getByLabel("Office (agents and brokerage staff)").selectOption({ label: "Harborview Realty (Demo)" });
   await add.getByRole("button", { name: "Add member" }).click();
   await expect(add.getByRole("status")).toHaveText(`For Getful${run} was added.`);
   await expect(add.getByRole("textbox")).toHaveCount(0);

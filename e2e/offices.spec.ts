@@ -222,7 +222,7 @@ test("office pages are for MLS staff only; an office with an active agent cannot
   await expect(access.getByTestId("member-status")).toHaveText("Suspended");
   // The inactive office is not offered as somewhere to add a member.
   await page.goto("/admin/members");
-  await expect(page.getByTestId("add-member").getByLabel("Office (agents only)").getByRole("option", { name })).toHaveCount(0);
+  await expect(page.getByTestId("add-member").getByLabel("Office (agents and brokerage staff)").getByRole("option", { name })).toHaveCount(0);
 
   // ---- Reactivated, the office takes them back, and the record shows it all ----
   await page.goto(officePage);

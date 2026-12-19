@@ -444,8 +444,14 @@ export async function updateMember(actor: Member | null, key: unknown, input: un
       if (v.role !== target.OsmlsRole) {
         if (target.MemberKey === by.MemberKey) throw new ListingError("You cannot change your own role.", { role: "You cannot change your own role." });
         if (v.role !== "staff") await keepOneAdministrator(tx, target, v.role === "agent" ? "made an agent" : "made brokerage staff");
-        // Someone already in an office keeps it when their kind changes between the two that have one.
-        const officeKey = inAnOffice(v.role) ? await officeFor(tx, v.officeKey || (target.OfficeKey ?? "")) : null;
+        // Between agent and brokerage staff, the office stays as it is. Changing it is a move, which has
+        // its own action: that one ends the positions held in a brokerage being left, and records why.
+        const staysPut = inAnOffice(v.role) && inAnOffice(target.OsmlsRole) && target.OfficeKey != null;
+        if (staysPut && v.officeKey && v.officeKey !== target.OfficeKey) {
+          const message = "Their office stays the same when their role changes. To change their office, move them, below.";
+          throw new ListingError(message, { officeKey: message });
+        }
+        const officeKey = staysPut ? target.OfficeKey : inAnOffice(v.role) ? await officeFor(tx, v.officeKey) : null;
         changes.push({ field: "OsmlsRole", previous: target.OsmlsRole, next: v.role, type: "Role Change" });
         if (officeKey !== target.OfficeKey) changes.push({ field: "OfficeKey", previous: target.OfficeKey, next: officeKey, type: "Role Change" });
         Object.assign(values, { OsmlsRole: v.role, OfficeKey: officeKey });

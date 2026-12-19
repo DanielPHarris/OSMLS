@@ -91,6 +91,20 @@ describe("brokerage staff", () => {
     const [now] = await db.select().from(member).where(eq(member.MemberKey, person.MemberKey));
     expect([now.OsmlsRole, now.OfficeKey]).toEqual(["agent", office.OfficeKey]);
     await updateMember(managesMembers, person.MemberKey, details(person, "brokerage"));
+    // Their office is not changed along the way: that is a move, which ends what they hold in the brokerage they leave.
+    const elsewhere = await addOffice();
+    await give(person, "Administrator", office);
+    const refusal = "Their office stays the same when their role changes. To change their office, move them, below.";
+    await expect(updateMember(staff, person.MemberKey, details(person, "agent", elsewhere.OfficeKey))).rejects.toMatchObject({ fieldErrors: { officeKey: refusal } });
+    expect((await db.select().from(member).where(eq(member.MemberKey, person.MemberKey)))[0]).toMatchObject({ OsmlsRole: "brokerage", OfficeKey: office.OfficeKey });
+    expect(await held(office)).toEqual([["Administrator", person.MemberMlsId, "office", true]]);
+    // Naming the office they are already in changes nothing about it, and the position is kept.
+    await updateMember(staff, person.MemberKey, details(person, "agent", office.OfficeKey));
+    expect(await held(office)).toEqual([["Administrator", person.MemberMlsId, "office", true]]);
+    await updateMember(staff, person.MemberKey, details(person, "brokerage"));
+    // Moved, the position at the brokerage they left has ended.
+    await moveMember(staff, person.MemberKey, elsewhere.OfficeKey, "Joined another firm");
+    expect([await held(office), await held(elsewhere)]).toEqual([[], []]);
     // To MLS staff is managing staff, as it always was.
     await expect(updateMember(managesMembers, person.MemberKey, details(person, "staff"))).rejects.toThrow("Not found.");
   });

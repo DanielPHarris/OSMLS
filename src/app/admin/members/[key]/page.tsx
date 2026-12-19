@@ -113,7 +113,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
                   <FieldError name="role" />
                 </label>
                 <label className="label">
-                  Office, when making MLS staff an agent or brokerage staff
+                  Office, only when making MLS staff an agent or brokerage staff
                   <select name="officeKey" defaultValue="" className="field">
                     <option value="">None</option>
                     {offices.filter((o) => o.OfficeStatus === "Active").map((o) => (

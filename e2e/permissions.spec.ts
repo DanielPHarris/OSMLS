@@ -142,8 +142,8 @@ test("a staff member who manages members sees staff accounts but cannot change t
     await colleague.goto("/admin/members?q=Ellis");
     await expect(adminLink(colleague, "Offices")).toHaveCount(0);
     await expect(adminLink(colleague, "Settings")).toHaveCount(0);
-    // They can add agents, and are not offered the choice of adding staff.
-    await expect(colleague.getByTestId("add-member").getByLabel("Role").locator("option")).toHaveText(["Agent"]);
+    // They can add agents and brokerage staff, and are not offered the choice of adding MLS staff.
+    await expect(colleague.getByTestId("add-member").getByLabel("Role").locator("option")).toHaveText(["Agent", "Brokerage staff"]);
 
     // A staff account: on view, with nothing to change it by.
     await colleague.getByRole("link", { name: "Morgan Ellis" }).click();
@@ -151,11 +151,11 @@ test("a staff member who manages members sees staff accounts but cannot change t
     for (const section of ["member-details", "member-sign-in", "member-capabilities"]) await expect(colleague.getByTestId(section)).toHaveCount(0);
     await expect(colleague.getByRole("button", { name: /Suspend access|Make MLS staff/ })).toHaveCount(0);
 
-    // An agent: everything but the role.
+    // An agent: everything, with brokerage staff the only other role on offer.
     await colleague.goto("/admin/members?q=Whitfield");
     await colleague.getByRole("link", { name: "Sam Whitfield" }).click();
     await expect(colleague.getByTestId("member-details").getByLabel("First name")).toBeVisible();
-    await expect(colleague.getByTestId("member-details").getByLabel("Role")).toHaveCount(0);
+    await expect(colleague.getByTestId("member-details").getByLabel("Role").locator("option")).toHaveText(["Agent", "Brokerage staff"]);
     await expect(colleague.getByTestId("member-sign-in")).toBeVisible();
     await expect(colleague.getByRole("button", { name: "Suspend access" })).toBeVisible();
   } finally {
