@@ -22,7 +22,8 @@ import { isTerminal } from "./rules/status";
  * - each listing stays with the brokerage that holds it. One whose agent is
  *   staying follows that agent to the office they go to. One whose agent is
  *   suspended, or cannot work on it, is given to another of the brokerage's
- *   agents, whom staff choose, all of that agent's in one go;
+ *   agents, whom staff choose listing by listing: all of one agent's to one
+ *   person, or divided among several;
  * - positions held for the office end, and the office is deactivated.
  *
  * It is one transaction. If any part cannot be done, nothing is saved: nobody
@@ -161,7 +162,7 @@ export async function reviewClosing(actor: Member | null, officeKey: unknown): P
  * - `everyone`: what becomes of everyone not chosen for by name: an office, or "suspend". Staff choose it: nothing is
  *   chosen for them;
  * - `people`: each person active in the office, with the office they go to, "suspend", or nothing for "as everyone";
- * - `listingsTo`: for each agent whose listings need another agent, the agent they are given to;
+ * - `listingsTo`: for each listing that needs another agent, by its key, the agent it is given to;
  * - `shownListings`: the listings the closing touches, each as "key@moment it was shown at".
  */
 export type ClosingPlan = { brokerageKey: unknown; everyone?: unknown; people: Record<string, unknown>; listingsTo: Record<string, unknown>; shownListings: unknown };
@@ -228,13 +229,23 @@ export async function closeOffice(actor: Member | null, officeKey: unknown, plan
     const agentCan = new Map<string, boolean>();
     for (const l of touched) if (!agentCan.has(l.ListAgentKey)) agentCan.set(l.ListAgentKey, await canActOn(tx, l.ListAgentKey, at.OsmlsBrokerageKey));
     const names = new Map((await tx.select({ k: member.MemberKey, n: member.MemberFullName }).from(member).where(membersAmong([...agentCan.keys()]))).map((r) => [r.k, r.n]));
-    for (const [agentKey, can_] of agentCan) {
-      // Someone staying keeps their listings. Naming another agent for them is not quietly ignored: it is said, and put right.
-      if (can_ && plan.listingsTo[agentKey]) errors[`listings.${agentKey}`] = `${names.get(agentKey)} is staying, so their listings stay with them. Choose nobody here, or suspend them.`;
-      if (can_) continue;
-      const to = plan.listingsTo[agentKey];
-      if (!isKey(to)) errors[`listings.${agentKey}`] = `Choose who ${names.get(agentKey)}'s listings go to. They cannot work on them.`;
-      else if (!(await canActOn(tx, to, at.OsmlsBrokerageKey))) errors[`listings.${agentKey}`] = "Choose an agent who will be active with this brokerage once the office is closed: not one being suspended here.";
+    // A recipient named for a listing the closing does not touch: what was sent is not of the office as it stands.
+    if (Object.keys(plan.listingsTo).some((key) => !touched.some((l) => l.ListingKey === key))) throw new ClosingMovedOn(CLOSING_MOVED_ON);
+    const fit = new Map<string, boolean>();
+    for (const l of touched) {
+      const to = plan.listingsTo[l.ListingKey];
+      const name = names.get(l.ListAgentKey);
+      if (agentCan.get(l.ListAgentKey)) {
+        // Someone staying keeps their listings. Naming another agent for one is not quietly ignored: it is said, and put right.
+        if (to) errors[`listing.${l.ListingKey}`] = `${name} is staying, so listing ${l.ListingId} stays with them. Choose nobody for it, or suspend them.`;
+        continue;
+      }
+      if (!isKey(to)) {
+        errors[`listing.${l.ListingKey}`] = `Choose who takes listing ${l.ListingId}. ${name} cannot work on it.`;
+        continue;
+      }
+      if (!fit.has(to)) fit.set(to, await canActOn(tx, to, at.OsmlsBrokerageKey));
+      if (!fit.get(to)) errors[`listing.${l.ListingKey}`] = `Listing ${l.ListingId}: choose an agent who will be active with this brokerage once the office is closed, not one being suspended here.`;
     }
     if (Object.keys(errors).length > 0) throw new ListingError("Check what is marked in red. Nothing was saved.", errors);
     for (const l of touched) {
@@ -244,7 +255,7 @@ export async function closeOffice(actor: Member | null, officeKey: unknown, plan
         await giveListingIn(tx, by, l, l.ListAgentKey, why);
         out.followed++;
       } else {
-        await giveListingIn(tx, by, l, plan.listingsTo[l.ListAgentKey] as string, why);
+        await giveListingIn(tx, by, l, plan.listingsTo[l.ListingKey] as string, why);
         out.given++;
       }
     }

@@ -601,6 +601,9 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   const [stays, leaves] = [await insertAgent(`cl-stays-${run}@osmls.example`, `CLS${run}`, closing.OfficeKey), await insertAgent(`cl-leaves-${run}@osmls.example`, `CLL${run}`, closing.OfficeKey)];
   const taker = await insertAgent(`cl-taker-${run}@osmls.example`, `CLT${run}`, main.OfficeKey);
   const [staysListing, leavesListing] = [await insertListing("95", stays, closing.OfficeKey), await insertListing("96", leaves, closing.OfficeKey)];
+  // A second listing of the agent who is leaving, so that theirs can be divided between two agents.
+  const leavesSecond = await insertListing("98", leaves, closing.OfficeKey);
+  const second = await insertAgent(`cl-second-${run}@osmls.example`, `CLU${run}`, main.OfficeKey);
   const state = async () => ({
     office: (await db.query(`select "OfficeStatus" as s from "Office" where "OfficeKey" = $1`, [closing.OfficeKey])).rows[0].s,
     people: (await db.query(`select "MemberMlsId" as id, "MemberStatus" as status, "OfficeKey" as office from "Member" where "MemberKey" = any($1) order by "MemberMlsId"`, [[stays, leaves]])).rows,
@@ -620,9 +623,11 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   await expect(people).toHaveCount(2);
 
   // Nothing is chosen for staff: everyone is undecided, nobody is ticked, and there is nothing to press until someone is.
-  await expect(page.getByTestId("closing-counts")).toHaveText("2 people · 2 open listings · 2 awaiting a decision");
+  await expect(page.getByTestId("closing-counts")).toHaveText("2 people · 3 open listings · 2 awaiting a decision");
   await expect(outcome(`CLS${run}`)).toHaveText("Undecided");
-  await expect(actions).toHaveCount(0);
+  await expect(actions).toContainText("Tick people below to move or suspend them.");
+  await expect(actions.getByRole("button")).toHaveCount(0);
+  await expect(page.getByTestId("closing-none-to-give")).toBeVisible();
   // Asked to review with nothing decided, it says what is missing and goes nowhere. Nothing is saved.
   await page.getByRole("button", { name: "Review closure" }).click();
   await expect(page.getByTestId("closing-unresolved")).toContainText("2 people are still undecided");
@@ -634,29 +639,48 @@ test("staff close an office in one sitting: its people moved or suspended, its l
     await select(`CLL${run}`);
     await expect(actions).toContainText("1 selected");
     await actions.getByRole("button", { name: "Suspend" }).click();
-    await expect(actions).toHaveCount(0);
-    await expect(outcome(`CLL${run}`)).toHaveText("Suspend. 1 listing needs a new agent, below.");
+    await expect(actions).not.toContainText("selected");
+    await expect(outcome(`CLL${run}`)).toHaveText("Suspend. 2 of 2 listings still need a new agent, below.");
     // Everyone still undecided, in one press, to the main office.
-    await page.getByRole("button", { name: "Select undecided" }).click();
+    await actions.getByRole("button", { name: "Select the remaining 1" }).click();
     await expect(actions).toContainText("1 selected");
     await actions.getByRole("button", { name: `Move to Closing Main ${run}` }).click();
   };
   await decide();
   await expect(outcome(`CLS${run}`)).toHaveText(`Move to Closing Main ${run}. 1 listing moves with them.`);
   await expect(page.getByTestId("closing-counts")).toContainText("0 awaiting a decision");
-  await expect(page.getByRole("button", { name: "Select undecided" })).toBeDisabled();
+  await expect(actions.getByRole("button", { name: /Select the remaining/ })).toHaveCount(0);
   await expect(total("people-moving")).toHaveText("1");
   await expect(total("people-suspended")).toHaveText("1");
-  await expect(total("still-to-decide")).toHaveText("1");
+  await expect(total("still-to-decide")).toHaveText("2");
 
   // The review waits for the suspended agent's listing to be given to someone.
   await page.getByRole("button", { name: "Review closure" }).click();
-  await expect(page.getByTestId("closing-unresolved")).toContainText("1 agent's listings need someone to take them over.");
+  await expect(page.getByTestId("closing-unresolved")).toContainText("2 listings still need a new agent");
   await expect(page.getByTestId("closing-review")).toHaveCount(0);
-  const chooseTaker = () => page.getByLabel(`Who takes over Agent CLL${run}'s listings`).selectOption(taker);
+  // The suspended agent's two listings are listed, with the same ticking as people. One goes to one agent, the rest to another.
+  const toGive = page.getByTestId("closing-listing");
+  const listingActions = page.getByTestId("closing-listing-actions");
+  const giveTo = async (who: string) => {
+    await listingActions.getByLabel("Agent to give the ticked listings to").selectOption(who);
+    await listingActions.getByRole("button", { name: "Give to this agent" }).click();
+  };
+  const chooseTaker = async () => {
+    await expect(toGive).toHaveCount(2);
+    await expect(page.getByTestId("closing-listing-counts")).toHaveText("2 listings need a new agent · 2 still to give");
+    await toGive.first().getByRole("checkbox").check();
+    await expect(listingActions).toContainText("1 selected");
+    await giveTo(taker);
+    await expect(toGive.first().getByTestId("closing-recipient")).toHaveText(`Agent CLT${run}`);
+    await expect(outcome(`CLL${run}`)).toHaveText("Suspend. 1 of 2 listings still needs a new agent, below.");
+    await listingActions.getByRole("button", { name: "Select the remaining 1" }).click();
+    await giveTo(second);
+    await expect(toGive.nth(1).getByTestId("closing-recipient")).toHaveText(`Agent CLU${run}`);
+  };
   await chooseTaker();
-  await expect(outcome(`CLL${run}`)).toHaveText(`Suspend. 1 listing to Agent CLT${run}.`);
-  await expect(total("listings-given-to-another-agent")).toHaveText("1");
+  await expect(outcome(`CLL${run}`)).toHaveText("Suspend. 2 listings given to other agents, below.");
+  await expect(page.getByTestId("closing-listing-counts")).toContainText("0 still to give");
+  await expect(total("listings-given-to-another-agent")).toHaveText("2");
   await expect(total("still-to-decide")).toHaveText("0");
 
   // A decision is changed the same way it was made: tick, and say again.
@@ -671,11 +695,14 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   await page.getByRole("button", { name: "Review closure" }).click();
   const review = page.getByTestId("closing-review");
   await expect(review).toContainText(`Move to Closing Main ${run}: Agent CLS${run}. Their listings move with them.`);
-  await expect(review).toContainText(`Suspend: Agent CLL${run} (1 listing to Agent CLT${run}).`);
+  await expect(review).toContainText(`Suspend: Agent CLL${run}.`);
+  await expect(review.getByTestId("closing-review-given")).toHaveCount(2);
+  await expect(review).toContainText(`Give to Agent CLT${run}:`);
+  await expect(review).toContainText(`Give to Agent CLU${run}:`);
   expect(await state()).toEqual(before);
   await review.getByRole("button", { name: "Go back and change" }).click();
   await expect(people).toHaveCount(2);
-  await expect(outcome(`CLL${run}`)).toHaveText(`Suspend. 1 listing to Agent CLT${run}.`);
+  await expect(outcome(`CLL${run}`)).toHaveText("Suspend. 2 listings given to other agents, below.");
 
   // Meanwhile a listing is entered in the office. What staff then confirm is of an office that has changed: nothing is saved.
   const late = await insertListing("97", stays, closing.OfficeKey);
@@ -686,25 +713,27 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   expect(await state()).toEqual(before);
 
   // The screen is drawn again as things are, with nothing carried over from before, and gone through again.
-  await expect(page.getByTestId("closing-counts")).toHaveText("2 people · 3 open listings · 2 awaiting a decision");
+  await expect(page.getByTestId("closing-counts")).toHaveText("2 people · 4 open listings · 2 awaiting a decision");
   await decide();
   await expect(outcome(`CLS${run}`)).toHaveText(`Move to Closing Main ${run}. 2 listings move with them.`);
   await chooseTaker();
   await page.getByRole("button", { name: "Review closure" }).click();
   await review.getByLabel("Reason, recorded on every change").fill("Hilltop closed");
   await review.getByRole("button", { name: "Confirm office closure" }).click();
-  await expect(page.getByTestId("office-closed")).toHaveText("Office closed. 1 moved, 1 suspended. 2 listings went with their agents, and 1 was given to another agent.");
+  await expect(page.getByTestId("office-closed")).toHaveText("Office closed. 1 moved, 1 suspended. 2 listings went with their agents, and 2 were given to another agent.");
   await expect(page.getByTestId("office-status")).toHaveText("Inactive");
   expect(await state()).toEqual({
     office: "Inactive",
     people: [{ id: `CLL${run}`, status: "Inactive", office: closing.OfficeKey }, { id: `CLS${run}`, status: "Active", office: main.OfficeKey }],
     listings: [{ agent: stays, office: main.OfficeKey }, { agent: taker, office: main.OfficeKey }],
   });
+  // The leaver's second listing went to the other agent: one agent's listings, divided between two.
+  expect((await db.query(`select "ListAgentKey" as agent from "Property" where "ListingKey" = $1`, [leavesSecond])).rows[0].agent).toBe(second);
   expect((await db.query(`select "ListAgentKey" as agent, "ListOfficeKey" as office from "Property" where "ListingKey" = $1`, [late])).rows[0]).toEqual({ agent: stays, office: main.OfficeKey });
   // Every change carries the one reason.
   const { rows } = await db.query(
     `select distinct "OsmlsCorrectionReason" as r from "HistoryTransactional" where "ResourceRecordKey" = any($1) and "ModificationTimestamp" > now() - interval '5 minutes' and "ChangeType" in ('Office Move', 'Suspended', 'Reassigned', 'Deactivated')`,
-    [[stays, leaves, staysListing, leavesListing, late, closing.OfficeKey]],
+    [[stays, leaves, staysListing, leavesListing, leavesSecond, late, closing.OfficeKey]],
   );
   expect(rows.map((r) => r.r)).toEqual(["Hilltop closed"]);
   // The page for closing is gone for an office already closed, and was never there for an agent.

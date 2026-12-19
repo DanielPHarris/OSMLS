@@ -44,12 +44,15 @@ const listing = async (agent: Member) => {
 const read = async (key: string) => (await db.select().from(property).where(eq(property.ListingKey, key)))[0];
 const who = async (m: Member) => (await db.select().from(member).where(eq(member.MemberKey, m.MemberKey)))[0];
 const statusOf = async (o: Office) => (await db.select().from(officeTable).where(eq(officeTable.OfficeKey, o.OfficeKey)))[0].OfficeStatus;
-/** The plan as the screen would send it from what it showed: everyone to one office unless said otherwise. */
-const planFrom = (review: ClosingReview, everyoneTo: Office | null, people: Record<string, unknown> = {}, listingsTo: Record<string, unknown> = {}): ClosingPlan => ({
+/**
+ * The plan as the screen would send it from what it showed: everyone to one office unless said otherwise.
+ * `agentsListingsTo` gives every listing of an agent to one person, as ticking all of them and choosing once does.
+ */
+const planFrom = (review: ClosingReview, everyoneTo: Office | null, people: Record<string, unknown> = {}, agentsListingsTo: Record<string, unknown> = {}): ClosingPlan => ({
   brokerageKey: review.office.OsmlsBrokerageKey,
   everyone: everyoneTo?.OfficeKey ?? "",
   people: { ...Object.fromEntries(review.people.map((p) => [p.MemberKey, ""])), ...people },
-  listingsTo,
+  listingsTo: Object.fromEntries(review.listings.filter((l) => l.agentKey in agentsListingsTo).map((l) => [l.ListingKey, agentsListingsTo[l.agentKey]])),
   shownListings: review.listings.map((l) => `${l.ListingKey}@${l.asOf}`),
 });
 /** Everything a closing might touch, to show that a refused one touched none of it. */
@@ -183,7 +186,7 @@ describe("all of it, or none of it", () => {
     };
     await refused(good, " ", "Give a reason.");
     // Someone with nowhere to go.
-    await refused(planFrom(review, null, { [s.goes.MemberKey]: "suspend" }, good.listingsTo), "Why", { everyone: "Choose what happens to everyone, or choose for each person below." });
+    await refused(planFrom(review, null, { [s.goes.MemberKey]: "suspend" }, { [s.goes.MemberKey]: s.stays.MemberKey }), "Why", { everyone: "Choose what happens to everyone, or choose for each person below." });
     // Nothing is assumed for anyone: with no choice at all, nobody is moved and nobody suspended.
     await refused(planFrom(review, null), "Why", { everyone: "Choose what happens to everyone, or choose for each person below." });
     await refused({ ...planFrom(review, null), everyone: undefined }, "Why", { everyone: "Choose what happens to everyone, or choose for each person below." });
@@ -192,14 +195,16 @@ describe("all of it, or none of it", () => {
     // To another brokerage's office: that is leaving the firm, which is not done here.
     await refused({ ...good, people: { ...good.people, [s.stays.MemberKey]: s.other.OfficeKey } }, "Why", { [`person.${s.stays.MemberKey}`]: expect.stringContaining("is with another brokerage.") });
     // A suspended agent's listing with nobody chosen, or given to someone who is also being suspended, or to another firm's agent.
-    await refused({ ...good, listingsTo: {} }, "Why", { [`listings.${s.goes.MemberKey}`]: `Choose who ${s.goes.MemberFullName}'s listings go to. They cannot work on them.` });
+    await refused({ ...good, listingsTo: {} }, "Why", { [`listing.${s.goesListing.key}`]: `Choose who takes listing ${s.goesListing.id}. ${s.goes.MemberFullName} cannot work on it.` });
     const both = { ...good, people: { ...good.people, [s.stays.MemberKey]: "suspend" } };
-    await refused({ ...both, listingsTo: { [s.goes.MemberKey]: s.stays.MemberKey, [s.stays.MemberKey]: s.goes.MemberKey } }, "Why", { [`listings.${s.goes.MemberKey}`]: expect.stringContaining("not one being suspended here") });
+    await refused({ ...both, listingsTo: { [s.goesListing.key]: s.stays.MemberKey, [s.staysListing.key]: s.goes.MemberKey } }, "Why", { [`listing.${s.goesListing.key}`]: expect.stringContaining("not one being suspended here") });
     // Someone staying, with another agent named for their listings: said, not quietly ignored.
-    await refused({ ...good, listingsTo: { ...good.listingsTo, [s.stays.MemberKey]: s.mainAgent.MemberKey } }, "Why", { [`listings.${s.stays.MemberKey}`]: `${s.stays.MemberFullName} is staying, so their listings stay with them. Choose nobody here, or suspend them.` });
+    await refused({ ...good, listingsTo: { ...good.listingsTo, [s.staysListing.key]: s.mainAgent.MemberKey } }, "Why", {
+      [`listing.${s.staysListing.key}`]: `${s.stays.MemberFullName} is staying, so listing ${s.staysListing.id} stays with them. Choose nobody for it, or suspend them.`,
+    });
     const outsider = await add(s.other);
     const beforeOutsider = await snapshot(s.hilltop, s.keys);
-    await expect(closeOffice(staff, s.hilltop.OfficeKey, { ...good, listingsTo: { [s.goes.MemberKey]: outsider.MemberKey } }, "Why")).rejects.toMatchObject({ fieldErrors: { [`listings.${s.goes.MemberKey}`]: expect.stringContaining("active with this brokerage") } });
+    await expect(closeOffice(staff, s.hilltop.OfficeKey, { ...good, listingsTo: { [s.goesListing.key]: outsider.MemberKey } }, "Why")).rejects.toMatchObject({ fieldErrors: { [`listing.${s.goesListing.key}`]: expect.stringContaining("active with this brokerage") } });
     expect(await snapshot(s.hilltop, s.keys)).toEqual(beforeOutsider);
     // Put right, it is done, and the manager's position for the office is ended with it.
     expect(await closeOffice(staff, s.hilltop.OfficeKey, good, "Closed")).toEqual({ moved: 1, suspended: 1, given: 1, followed: 1 });
@@ -216,7 +221,7 @@ describe("all of it, or none of it", () => {
     const plan = planFrom(review, s.main, {}, {});
     await db.update(member).set({ OsmlsRole: "brokerage" }).where(eq(member.MemberKey, s.goes.MemberKey));
     const withOneNotAnAgent = await snapshot(s.hilltop, s.keys);
-    await expect(closeOffice(staff, s.hilltop.OfficeKey, { ...plan, listingsTo: { [s.goes.MemberKey]: "11111111-1111-4111-8111-111111111111" } }, "Why")).rejects.toThrow("Check what is marked in red. Nothing was saved.");
+    await expect(closeOffice(staff, s.hilltop.OfficeKey, { ...plan, listingsTo: { [s.goesListing.key]: "11111111-1111-4111-8111-111111111111" } }, "Why")).rejects.toThrow("Check what is marked in red. Nothing was saved.");
     // Both people are still in the office, though their moves had been written inside the closing.
     expect(await snapshot(s.hilltop, s.keys)).toEqual(withOneNotAnAgent);
     expect((await who(s.stays)).OfficeKey).toBe(s.hilltop.OfficeKey);
@@ -294,6 +299,56 @@ describe("what staff chose, and of the office they were shown", () => {
   });
 });
 
+describe("a suspended agent's listings, listing by listing", () => {
+  it("go to one agent, or are divided among several, each recorded; and every one must have someone", async () => {
+    const f = await firm();
+    const [leaving, alsoLeaving, takerA, takerB] = [await add(f.hilltop), await add(f.hilltop), await add(f.hilltop), await add(f.hilltop)];
+    const theirs = [await listing(leaving), await listing(leaving), await listing(leaving), await listing(leaving)];
+    const others = [await listing(alsoLeaving), await listing(alsoLeaving)];
+    const kept = await listing(takerA);
+    const review = (await reviewClosing(staff, f.hilltop.OfficeKey))!;
+    const base = planFrom(review, f.main, { [leaving.MemberKey]: "suspend", [alsoLeaving.MemberKey]: "suspend" });
+    const keys = [...theirs, ...others, kept].map((l) => l.key);
+    // Two to one agent, one to another, one to an agent of another office; the second agent's both to one person.
+    const divided = {
+      [theirs[0].key]: takerA.MemberKey, [theirs[1].key]: takerA.MemberKey, [theirs[2].key]: takerB.MemberKey, [theirs[3].key]: f.lakesideAgent.MemberKey,
+      [others[0].key]: takerB.MemberKey, [others[1].key]: takerB.MemberKey,
+    };
+    const before = await snapshot(f.hilltop, keys);
+    const refused = async (listingsTo: Record<string, unknown>, error: Record<string, unknown>) => {
+      await expect(closeOffice(staff, f.hilltop.OfficeKey, { ...base, listingsTo }, "Closed")).rejects.toMatchObject({ fieldErrors: error });
+      expect(await snapshot(f.hilltop, keys)).toEqual(before);
+    };
+    // One of the six left without anyone: that one is named, and nothing is saved, the five that had someone included.
+    const oneMissing = Object.fromEntries(Object.entries(divided).filter(([key]) => key !== theirs[2].key));
+    await refused(oneMissing, { [`listing.${theirs[2].key}`]: `Choose who takes listing ${theirs[2].id}. ${leaving.MemberFullName} cannot work on it.` });
+    // Given to its own suspended agent, or to the other one being suspended.
+    await refused({ ...divided, [theirs[0].key]: leaving.MemberKey }, { [`listing.${theirs[0].key}`]: expect.stringContaining("not one being suspended here") });
+    await refused({ ...divided, [theirs[0].key]: alsoLeaving.MemberKey }, { [`listing.${theirs[0].key}`]: expect.stringContaining("not one being suspended here") });
+    // A listing of someone staying, with another agent named for it.
+    await refused({ ...divided, [kept.key]: takerB.MemberKey }, { [`listing.${kept.key}`]: `${takerA.MemberFullName} is staying, so listing ${kept.id} stays with them. Choose nobody for it, or suspend them.` });
+    // A recipient named for a listing the closing does not touch.
+    const elsewhere = await listing(f.mainAgent);
+    const withElsewhere = await snapshot(f.hilltop, keys);
+    await expect(closeOffice(staff, f.hilltop.OfficeKey, { ...base, listingsTo: { ...divided, [elsewhere.key]: takerA.MemberKey } }, "Closed")).rejects.toBeInstanceOf(ClosingMovedOn);
+    expect((await read(elsewhere.key)).ListAgentKey).toBe(f.mainAgent.MemberKey);
+    expect(await snapshot(f.hilltop, keys)).toEqual(withElsewhere);
+
+    expect(await closeOffice(staff, f.hilltop.OfficeKey, { ...base, listingsTo: divided }, "Hilltop closed")).toEqual({ moved: 2, suspended: 2, given: 6, followed: 1 });
+    expect((await Promise.all([...theirs, ...others].map((l) => read(l.key)))).map((l) => l.ListAgentKey)).toEqual([
+      takerA.MemberKey, takerA.MemberKey, takerB.MemberKey, f.lakesideAgent.MemberKey, takerB.MemberKey, takerB.MemberKey,
+    ]);
+    // Each is serviced from its new agent's office, still the brokerage's, and each reassignment is on record with the one reason.
+    expect((await read(theirs[3].key)).ListOfficeKey).toBe(f.lakeside.OfficeKey);
+    for (const l of [...theirs, ...others]) {
+      const now = await read(l.key);
+      expect([now.OsmlsBrokerageKey, now.ListOfficeKey === f.hilltop.OfficeKey]).toEqual([f.hilltop.OsmlsBrokerageKey, false]);
+      expect((await getHistory(l.key)).find((h) => h.entry.FieldName === "ListAgentKey")!.entry).toMatchObject({ ChangeType: "Reassigned", OsmlsCorrectionReason: "Hilltop closed", ChangedByMemberKey: staff.MemberKey });
+    }
+    expect((await read(kept.key)).ListAgentKey).toBe(takerA.MemberKey);
+  });
+});
+
 describe("who may close an office, and what must be dealt with first", () => {
   it("is for staff who hold both Manage offices and Manage members; for no one else", async () => {
     const f = await firm();
@@ -349,7 +404,7 @@ describe("who may close an office, and what must be dealt with first", () => {
     await setMemberStatus(staff, gone.MemberKey, "Inactive", "Left last month");
     const review = (await reviewClosing(staff, f.hilltop.OfficeKey))!;
     expect(review.listings).toMatchObject([{ ListingKey: orphan.key, agentHere: false, agentCanAct: false, servicedHere: true }]);
-    await expect(closeOffice(staff, f.hilltop.OfficeKey, planFrom(review, f.main), "Closed")).rejects.toMatchObject({ fieldErrors: { [`listings.${gone.MemberKey}`]: expect.stringContaining("They cannot work on them.") } });
+    await expect(closeOffice(staff, f.hilltop.OfficeKey, planFrom(review, f.main), "Closed")).rejects.toMatchObject({ fieldErrors: { [`listing.${orphan.key}`]: expect.stringContaining("cannot work on it.") } });
     expect(await statusOf(f.hilltop)).toBe("Active");
     expect(await closeOffice(staff, f.hilltop.OfficeKey, planFrom(review, f.main, {}, { [gone.MemberKey]: stays.MemberKey }), "Closed")).toEqual({ moved: 1, suspended: 0, given: 1, followed: 0 });
     expect(await read(orphan.key)).toMatchObject({ ListAgentKey: stays.MemberKey, ListOfficeKey: f.main.OfficeKey });

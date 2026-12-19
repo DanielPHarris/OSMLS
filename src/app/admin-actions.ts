@@ -181,15 +181,15 @@ export async function saveExpirationSettingsAction(basedOn: number, _previous: F
 }
 
 /**
- * Closes an office as the screen showed it: each person as chosen for them, or as chosen for everyone; the listings of
- * anyone who cannot work on them to the agent chosen. Held to the people and listings the screen showed.
+ * Closes an office as the screen showed it: each person as decided for them, and each listing whose agent cannot
+ * work on it to the agent chosen for it. Held to the people and listings the screen showed.
  */
 export async function closeOfficeAction(officeKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
   const current = await getCurrentMember();
   const shownPeople = formData.getAll("shownPeople").filter((k): k is string => typeof k === "string");
   const people = Object.fromEntries(shownPeople.map((key) => [key, formData.get(`person.${key}`)]));
   const listingsTo: Record<string, unknown> = {};
-  for (const [name, value] of formData.entries()) if (name.startsWith("listings.") && value) listingsTo[name.slice("listings.".length)] = value;
+  for (const [name, value] of formData.entries()) if (name.startsWith("listing.") && value) listingsTo[name.slice("listing.".length)] = value;
   let done: Awaited<ReturnType<typeof closeOffice>>;
   try {
     done = await closeOffice(
