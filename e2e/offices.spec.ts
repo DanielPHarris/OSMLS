@@ -615,7 +615,16 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   await expect(page.getByTestId("closing-people").getByRole("listitem")).toHaveCount(2);
   await expect(page.getByTestId("closing-listings").getByRole("listitem")).toHaveCount(2);
 
+  // Nothing is chosen for staff. Sent as the screen opens, with only a reason, nobody is moved and nobody suspended.
+  await expect(page.locator('select[name="everyone"]')).toHaveValue("");
+  await page.getByLabel("Reason, recorded on every change").fill("Hilltop closed");
+  await page.getByRole("button", { name: `Close Closing Hilltop ${run}` }).click();
+  await expect(page.getByText("Choose what happens to everyone, or choose for each person below.").first()).toBeVisible();
+  expect(await state()).toEqual(before);
+  const everyoneToMain = () => page.locator('select[name="everyone"]').selectOption(main.OfficeKey);
+
   // One agent is suspended, and nobody is named for their listing: nothing at all is saved, the move of the other included.
+  await everyoneToMain();
   await page.getByLabel(`What becomes of Agent CLL${run}`).selectOption("suspend");
   await page.getByLabel("Reason, recorded on every change").fill("Hilltop closed");
   await page.getByRole("button", { name: `Close Closing Hilltop ${run}` }).click();
@@ -624,6 +633,7 @@ test("staff close an office in one sitting: its people moved or suspended, its l
 
   // Meanwhile a listing is entered in the office. What staff then send is of an office that has changed: nothing is saved.
   const late = await insertListing("97", stays, closing.OfficeKey);
+  await everyoneToMain();
   await page.getByLabel(`What becomes of Agent CLL${run}`).selectOption("suspend");
   await page.getByTestId("closing-if-suspended").locator(`select[name="listings.${leaves}"]`).selectOption(taker);
   await page.getByLabel("Reason, recorded on every change").fill("Hilltop closed");
@@ -634,6 +644,7 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   // Looked at again, with all three listings, and done.
   await page.reload();
   await expect(page.getByTestId("closing-listings").getByRole("listitem")).toHaveCount(3);
+  await everyoneToMain();
   await page.getByLabel(`What becomes of Agent CLL${run}`).selectOption("suspend");
   await page.getByTestId("closing-if-suspended").locator(`select[name="listings.${leaves}"]`).selectOption(taker);
   await page.getByLabel("Reason, recorded on every change").fill("Hilltop closed");

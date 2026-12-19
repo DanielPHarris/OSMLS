@@ -281,8 +281,10 @@ sitting**. It is for staff who hold both "Manage offices" and "Manage members".
 
 - **One screen** shows everyone active in the office and every open listing the
   closing touches: those serviced from the office, and any others of its agents.
-- **People.** Choose where everyone goes, and choose differently for anyone:
-  another active office of the same brokerage, or suspended. Someone leaving for
+- **People.** Choose what happens to everyone, and choose differently for anyone:
+  another active office of the same brokerage, or suspended. Nothing is chosen for
+  you: the screen opens with no choice made, and the office is not closed until
+  everyone has one, from the choice for all or their own. Someone leaving for
   another firm is moved by themself before the office is closed.
 - **Listings.** Each stays with the brokerage that holds it.
   - A listing whose agent is moved goes with them to their new office. Nothing else
@@ -296,7 +298,8 @@ sitting**. It is for staff who hold both "Manage offices" and "Manage members".
   office, and no open listing is left serviced from one or with nobody able to
   work on it.
 - **What you were shown is what is done.** If anyone has joined or left the office,
-  or any of its listings has changed, since the screen was drawn, nothing is saved
+  any of its listings has changed, or the office itself has gone to another
+  brokerage, since the screen was drawn, nothing is saved
   and the screen is shown again as things are.
 - **With the office,** positions held for it end. Positions for the whole brokerage
   are untouched. A suspended agent's assistants end, as with any suspension; an

@@ -46,7 +46,9 @@ const who = async (m: Member) => (await db.select().from(member).where(eq(member
 const statusOf = async (o: Office) => (await db.select().from(officeTable).where(eq(officeTable.OfficeKey, o.OfficeKey)))[0].OfficeStatus;
 /** The plan as the screen would send it from what it showed: everyone to one office unless said otherwise. */
 const planFrom = (review: ClosingReview, everyoneTo: Office | null, people: Record<string, unknown> = {}, listingsTo: Record<string, unknown> = {}): ClosingPlan => ({
-  people: { ...Object.fromEntries(review.people.map((p) => [p.MemberKey, everyoneTo?.OfficeKey ?? ""])), ...people },
+  brokerageKey: review.office.OsmlsBrokerageKey,
+  everyone: everyoneTo?.OfficeKey ?? "",
+  people: { ...Object.fromEntries(review.people.map((p) => [p.MemberKey, ""])), ...people },
   listingsTo,
   shownListings: review.listings.map((l) => `${l.ListingKey}@${l.asOf}`),
 });
@@ -181,7 +183,11 @@ describe("all of it, or none of it", () => {
     };
     await refused(good, " ", "Give a reason.");
     // Someone with nowhere to go.
-    await refused(planFrom(review, null, { [s.goes.MemberKey]: "suspend" }, good.listingsTo), "Why", { [`person.${s.stays.MemberKey}`]: "Choose the office they go to, or suspend them." });
+    await refused(planFrom(review, null, { [s.goes.MemberKey]: "suspend" }, good.listingsTo), "Why", { everyone: "Choose what happens to everyone, or choose for each person below." });
+    // Nothing is assumed for anyone: with no choice at all, nobody is moved and nobody suspended.
+    await refused(planFrom(review, null), "Why", { everyone: "Choose what happens to everyone, or choose for each person below." });
+    await refused({ ...planFrom(review, null), everyone: undefined }, "Why", { everyone: "Choose what happens to everyone, or choose for each person below." });
+    await refused({ ...good, everyone: "not an office" }, "Why", { [`person.${s.stays.MemberKey}`]: "Choose the office they go to, or suspend them." });
     await refused({ ...good, people: { ...good.people, [s.stays.MemberKey]: s.hilltop.OfficeKey } }, "Why", { [`person.${s.stays.MemberKey}`]: "Choose the office they go to, or suspend them." });
     // To another brokerage's office: that is leaving the firm, which is not done here.
     await refused({ ...good, people: { ...good.people, [s.stays.MemberKey]: s.other.OfficeKey } }, "Why", { [`person.${s.stays.MemberKey}`]: expect.stringContaining("is with another brokerage.") });
@@ -254,6 +260,40 @@ describe("all of it, or none of it", () => {
   });
 });
 
+describe("what staff chose, and of the office they were shown", () => {
+  it("everyone's fate is chosen by staff: for all, or for each, and with each choice their own it needs none for all", async () => {
+    const f = await firm();
+    const [one, two] = [await add(f.hilltop), await add(f.hilltop)];
+    const review = (await reviewClosing(staff, f.hilltop.OfficeKey))!;
+    // Each person chosen for by name, and nothing chosen for everyone.
+    expect(await closeOffice(staff, f.hilltop.OfficeKey, planFrom(review, null, { [one.MemberKey]: f.main.OfficeKey, [two.MemberKey]: "suspend" }), "Closed")).toMatchObject({ moved: 1, suspended: 1 });
+    expect([(await who(one)).OfficeKey, (await who(two)).MemberStatus]).toEqual([f.main.OfficeKey, "Inactive"]);
+  });
+
+  it("an office with nobody to move and no listings is still not closed on a look at it under another brokerage", async () => {
+    const f = await firm();
+    const person = await add(f.hilltop, "brokerage");
+    // Staff look at Hilltop as Harborview's: no listings, one person, to be suspended.
+    const review = (await reviewClosing(staff, f.hilltop.OfficeKey))!;
+    const plan = planFrom(review, null, { [person.MemberKey]: "suspend" });
+    expect(review.listings).toEqual([]);
+    // Meanwhile Hilltop goes to another brokerage.
+    await setMainOffice(staff, f.hilltop.OfficeKey, f.other.OfficeKey, "Sold");
+    const before = await snapshot(f.hilltop, []);
+    const attempt = closeOffice(staff, f.hilltop.OfficeKey, plan, "Closed");
+    await expect(attempt).rejects.toBeInstanceOf(ClosingMovedOn);
+    await expect(attempt).rejects.toThrow(CLOSING_MOVED_ON);
+    expect(await snapshot(f.hilltop, [])).toEqual({ ...before, office: (await db.select().from(officeTable).where(eq(officeTable.OfficeKey, f.hilltop.OfficeKey)))[0] });
+    expect([await statusOf(f.hilltop), (await who(person)).MemberStatus]).toEqual(["Active", "Active"]);
+    // Nor with no brokerage said at all.
+    await expect(closeOffice(staff, f.hilltop.OfficeKey, { ...plan, brokerageKey: undefined }, "Closed")).rejects.toBeInstanceOf(ClosingMovedOn);
+    // Looked at again, as the other firm's office, it is closed.
+    const again = (await reviewClosing(staff, f.hilltop.OfficeKey))!;
+    expect(again.office.OsmlsBrokerageKey).toBe(f.other.OsmlsBrokerageKey);
+    expect(await closeOffice(staff, f.hilltop.OfficeKey, planFrom(again, null, { [person.MemberKey]: "suspend" }), "Closed")).toMatchObject({ suspended: 1 });
+  });
+});
+
 describe("who may close an office, and what must be dealt with first", () => {
   it("is for staff who hold both Manage offices and Manage members; for no one else", async () => {
     const f = await firm();
@@ -299,7 +339,7 @@ describe("who may close an office, and what must be dealt with first", () => {
     expect(await closeOffice(staff, moving.OfficeKey, planFrom((await reviewClosing(staff, moving.OfficeKey))!, f.main), "Closed")).toEqual({ moved: 1, suspended: 0, given: 0, followed: 1 });
     expect((await read(left.key)).ListOfficeKey).toBe(f.main.OfficeKey);
     // An office already closed is not closed again.
-    await expect(closeOffice(staff, moving.OfficeKey, { people: {}, listingsTo: {}, shownListings: [] }, "Again")).rejects.toThrow("is already inactive.");
+    await expect(closeOffice(staff, moving.OfficeKey, { brokerageKey: f.main.OsmlsBrokerageKey, people: {}, listingsTo: {}, shownListings: [] }, "Again")).rejects.toThrow("is already inactive.");
   });
 
   it("deals with a listing serviced from the office whose agent has already gone: it is given to someone, never left", async () => {

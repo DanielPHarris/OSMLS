@@ -102,6 +102,7 @@ async function whatStops(reader: Reader, at: Office): Promise<string | null> {
 
 export type ClosingReview = {
   office: Office;
+  /** The brokerage the office belongs to as shown: `office.OsmlsBrokerageKey`, which the closing is then held to. */
   brokerageName: string;
   /** What must be dealt with first. When set, the office cannot be closed yet and there is nothing to choose. */
   stopped: string | null;
@@ -156,11 +157,14 @@ export async function reviewClosing(actor: Member | null, officeKey: unknown): P
 
 /**
  * What staff decided:
- * - `people`: for each person active in the office, the office they go to, or "suspend";
+ * - `brokerageKey`: the brokerage the office was shown as belonging to;
+ * - `everyone`: what becomes of everyone not chosen for by name: an office, or "suspend". Staff choose it: nothing is
+ *   chosen for them;
+ * - `people`: each person active in the office, with the office they go to, "suspend", or nothing for "as everyone";
  * - `listingsTo`: for each agent whose listings need another agent, the agent they are given to;
  * - `shownListings`: the listings the closing touches, each as "key@moment it was shown at".
  */
-export type ClosingPlan = { people: Record<string, unknown>; listingsTo: Record<string, unknown>; shownListings: unknown };
+export type ClosingPlan = { brokerageKey: unknown; everyone?: unknown; people: Record<string, unknown>; listingsTo: Record<string, unknown>; shownListings: unknown };
 
 /**
  * Closes an office: everything the plan says, the office's positions, and the
@@ -182,6 +186,9 @@ export async function closeOffice(actor: Member | null, officeKey: unknown, plan
     if (!can(by, "members")) throw notFound();
     const [at] = await tx.select().from(office).where(eq(office.OfficeKey, officeKey)).for("update");
     if (!at) throw notFound();
+    // The office staff reviewed belonged to one brokerage: which offices its people could go to, which listings were its
+    // brokerage's, and whose word closes it all follow from that. If it has gone to another since, it is looked at again.
+    if (at.OsmlsBrokerageKey !== plan.brokerageKey) throw new ClosingMovedOn(CLOSING_MOVED_ON);
     const stopped = await whatStops(tx, at);
     if (stopped) throw new ListingError(stopped);
 
@@ -196,8 +203,12 @@ export async function closeOffice(actor: Member | null, officeKey: unknown, plan
     const out = { moved: 0, suspended: 0, given: 0, followed: 0 };
     const errors: Record<string, string> = {};
     const destinations = new Map<string, Office>();
+    // What becomes of everyone is chosen, never assumed: with nobody's fate left to a default that staff did not pick.
+    const chosenFor = (p: Member) => plan.people[p.MemberKey] || plan.everyone;
+    if (people.some((p) => !chosenFor(p)))
+      throw new ListingError("Check what is marked in red. Nothing was saved.", { everyone: "Choose what happens to everyone, or choose for each person below." });
     for (const p of people) {
-      const choice = plan.people[p.MemberKey];
+      const choice = chosenFor(p);
       if (choice === "suspend") continue;
       const [to] = isKey(choice) ? await tx.select().from(office).where(eq(office.OfficeKey, choice)).for("share") : [];
       if (!to || to.OfficeKey === at.OfficeKey) errors[`person.${p.MemberKey}`] = "Choose the office they go to, or suspend them.";

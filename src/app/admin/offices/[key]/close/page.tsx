@@ -71,6 +71,7 @@ export default async function CloseOfficePage({ params }: { params: Promise<{ ke
       </div>
       <ActionForm action={closeOfficeAction.bind(null, o.OfficeKey)} className="space-y-6">
         {/* What this screen showed. The closing is held to it. */}
+        <input type="hidden" name="shownBrokerage" value={o.OsmlsBrokerageKey} />
         {people.map((p) => (
           <input key={p.MemberKey} type="hidden" name="shownPeople" value={p.MemberKey} />
         ))}
@@ -89,17 +90,20 @@ export default async function CloseOfficePage({ params }: { params: Promise<{ ke
             </Message>
           )}
           <label className="label block max-w-md">
-            Everyone goes to
-            <select name="everyone" defaultValue={offices[0]?.OfficeKey ?? "suspend"} className="field">
+            What happens to everyone
+            {/* Nothing is chosen for staff: neither an office nor a suspension is ever the starting value. */}
+            <select name="everyone" defaultValue="" className="field">
+              <option value="">Choose what happens to everyone</option>
               {offices.map((d) => (
                 <option key={d.OfficeKey} value={d.OfficeKey}>
-                  {d.OfficeName}
+                  Move to {d.OfficeName}
                 </option>
               ))}
-              <option value="suspend">Nowhere: suspend everyone</option>
+              <option value="suspend">Suspend everyone</option>
             </select>
+            <FieldError name="everyone" />
           </label>
-          <p className="text-xs text-muted">Unless you choose otherwise for someone below.</p>
+          <p className="text-xs text-muted">Unless you choose otherwise for someone below. You may leave this unchosen if you choose for every person.</p>
           <ul className="divide-y divide-line text-sm">
             {people.map((p) => (
               <li key={p.MemberKey} className="flex flex-wrap items-center justify-between gap-3 py-2">

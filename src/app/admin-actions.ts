@@ -186,14 +186,18 @@ export async function saveExpirationSettingsAction(basedOn: number, _previous: F
  */
 export async function closeOfficeAction(officeKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
   const current = await getCurrentMember();
-  const everyone = formData.get("everyone");
   const shownPeople = formData.getAll("shownPeople").filter((k): k is string => typeof k === "string");
-  const people = Object.fromEntries(shownPeople.map((key) => [key, formData.get(`person.${key}`) || everyone]));
+  const people = Object.fromEntries(shownPeople.map((key) => [key, formData.get(`person.${key}`)]));
   const listingsTo: Record<string, unknown> = {};
   for (const [name, value] of formData.entries()) if (name.startsWith("listings.") && value) listingsTo[name.slice("listings.".length)] = value;
   let done: Awaited<ReturnType<typeof closeOffice>>;
   try {
-    done = await closeOffice(current, officeKey, { people, listingsTo, shownListings: formData.getAll("shownListings") }, formData.get("reason"));
+    done = await closeOffice(
+      current,
+      officeKey,
+      { brokerageKey: formData.get("shownBrokerage"), everyone: formData.get("everyone"), people, listingsTo, shownListings: formData.getAll("shownListings") },
+      formData.get("reason"),
+    );
   } catch (err) {
     if (err instanceof ClosingMovedOn) revalidatePath("/", "layout");
     return { ...failure(err), startOver: err instanceof ClosingMovedOn };
