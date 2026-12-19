@@ -19,6 +19,8 @@ type Props = {
   goes?: boolean;
 };
 
+const NONE: readonly string[] = [];
+
 /**
  * A form that runs a server action and shows what it says back. The action does
  * its own checks; this only displays the outcome. A field that can be refused
@@ -46,12 +48,27 @@ function OneForm({ action, children, className, id, again, once, goes, onAgain }
     setPlaced((now) => [...now, name]);
     return () => setPlaced((now) => now.filter((n) => n !== name));
   }, []);
-  const refused = useMemo(() => ({ errors: state.ok ? undefined : state.errors, place }), [state, place]);
+  // What was wrong with a field stops being said once the field is changed: it is no longer known to be wrong, and a
+  // message left beside a corrected answer reads as the answer not having been taken. It is said again, if it still
+  // holds, when the form is next sent.
+  const [corrected, setCorrected] = useState<{ of: FormState; names: readonly string[] }>({ of: state, names: [] });
+  const names = useMemo(() => (corrected.of === state ? corrected.names : NONE), [corrected, state]);
+  const correcting = (event: React.FormEvent<HTMLFormElement>) => {
+    const name = (event.target as HTMLInputElement).name;
+    if (name && state.errors?.[name] && !names.includes(name)) setCorrected({ of: state, names: [...names, name] });
+  };
+  const standing = useMemo(() => {
+    if (state.ok || !state.errors) return state;
+    const errors = Object.fromEntries(Object.entries(state.errors).filter(([name]) => !names.includes(name)));
+    // Every field it complained of has been changed: nothing is left to say until it is sent again.
+    return Object.keys(state.errors).length > 0 && Object.keys(errors).length === 0 ? ({} as FormState) : { ...state, errors };
+  }, [state, names]);
+  const refused = useMemo(() => ({ errors: standing.ok ? undefined : standing.errors, place }), [standing, place]);
   if ((again || once) && state.ok) return <Done message={state.message!} again={again} onAgain={onAgain} />;
   return (
-    <form {...form} className={className} id={id}>
+    <form {...form} className={className} id={id} onChange={correcting}>
       <Refused value={refused}>{children}</Refused>
-      <Outcome state={state} shown={placed} />
+      <Outcome state={standing} shown={placed} />
     </form>
   );
 }

@@ -279,13 +279,21 @@ when its office goes to another brokerage. There are two ways it changes hands.
 An office is closed in one sitting, from its page: **Close this office in one
 sitting**. It is for staff who hold both "Manage offices" and "Manage members".
 
-- **One screen** shows everyone active in the office and every open listing the
-  closing touches: those serviced from the office, and any others of its agents.
-- **People.** Choose what happens to everyone, and choose differently for anyone:
-  another active office of the same brokerage, or suspended. Nothing is chosen for
-  you: the screen opens with no choice made, and the office is not closed until
-  everyone has one, from the choice for all or their own. Someone leaving for
-  another firm is moved by themself before the office is closed.
+- **One screen** asks it the way it is thought of: everyone goes to one place,
+  except these few.
+  1. **Where is everyone going?** One answer: another active office of the same
+     brokerage, or nowhere. Nothing is chosen for you.
+  2. **Anyone not going with them?** Tick a person to suspend them instead, or
+     choose another office in their row. Each row says what will happen to that
+     person and to their listings.
+  3. **Who takes over their listings?** Asked in the row of each person you
+     suspend, and for any listing whose agent has already gone.
+  4. **Review, then confirm.** The review says in words what will happen. Nothing
+     is saved until you confirm it there, with the reason.
+- A running count shows people moving, people suspended, listings moving with
+  their agents, listings given to another agent, and what is still to decide.
+- Someone leaving for another firm is moved by themself before the office is
+  closed.
 - **Listings.** Each stays with the brokerage that holds it.
   - A listing whose agent is moved goes with them to their new office. Nothing else
     about it changes.
