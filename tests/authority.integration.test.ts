@@ -10,7 +10,7 @@ import { db, pool } from "../src/db";
 import { listingAgreement, member, property, type Member, type Office } from "../src/db/schema";
 import { authorityOver, canViewDocument, canViewExpiration, type Viewer } from "../src/lib/access";
 import { withBrokerage } from "../src/lib/brokerage";
-import { addDocument, getDocumentForViewer, removeDocument } from "../src/lib/documents";
+import { addDocument, getDocumentForViewer, removeDocument, updateDocument } from "../src/lib/documents";
 import { sendExpiryNotices } from "../src/lib/expiration";
 import { addDays } from "../src/lib/expiration-rules";
 import { LEFT_BROKERAGE, NOT_YOURS, addPhoto, agreementEnded, canEdit, createListing, getHistory, getListing, mlsDate, updateListing } from "../src/lib/listings";
@@ -214,6 +214,32 @@ describe("what is confidential", () => {
     for (const who of [f.colleague, f.westManager, f.otherBroker]) expect(await seen(who)).toEqual({ date: null, documents: 0, served: false });
   });
 
+  it("a document is still read, corrected and removed by whoever put it there, whichever of the three it is shown to", async () => {
+    const f = await firm();
+    const key = f.made.ListingKey;
+    // An administrator who is brokerage staff, and so not an agent, is the one any gap would catch.
+    for (const who of [f.support, f.eastManager, f.broker]) {
+      for (const permission of ["Agent Only", "Office Only", "Private"]) {
+        const document = await addDocument(who, key, { bytes: pdf, name: `${permission} by ${who.MemberMlsId}`, permission });
+        expect((await getDocumentForViewer(who, document.MediaKey))?.MediaKey).toBe(document.MediaKey);
+        expect((await getListing(key, who))!.documents.map((d) => d.MediaKey)).toContain(document.MediaKey);
+        await updateDocument(who, document.MediaKey, { name: `Corrected ${permission}`, permission });
+        await removeDocument(who, document.MediaKey);
+      }
+    }
+    // "All MLS members" is every active member, of whatever kind, and nobody who is suspended.
+    const forAll = await addDocument(f.support, key, { bytes: pdf, name: "For all members", permission: "Private" });
+    const stranger = await add(f.other, "brokerage");
+    for (const who of [f.colleague, f.otherBroker, stranger, staff]) expect(await getDocumentForViewer(who, forAll.MediaKey)).not.toBeNull();
+    expect(await getDocumentForViewer({ ...stranger, MemberStatus: "Inactive" }, forAll.MediaKey)).toBeNull();
+    expect(await getDocumentForViewer(null, forAll.MediaKey)).toBeNull();
+    // Reading it gives them nothing over it, and the narrower two are still closed to them.
+    await expect(removeDocument(stranger, forAll.MediaKey)).rejects.toThrow();
+    const forOffice = await addDocument(f.support, key, { bytes: pdf, name: "For the office", permission: "Office Only" });
+    for (const who of [f.otherBroker, stranger, f.westManager]) expect(await getDocumentForViewer(who, forOffice.MediaKey)).toBeNull();
+    expect(await getDocumentForViewer(f.colleague, forOffice.MediaKey)).not.toBeNull();
+  });
+
   it("the date an agreement ends is changed only by those who are shown it", async () => {
     const f = await firm();
     const key = f.made.ListingKey;
@@ -347,5 +373,54 @@ describe("telling whoever answers for a listing that its agreement is ending", (
     // Nobody outside the firm was ever told of any of them.
     const told = new Set(mail.sent.filter((m) => [toAgent, toBrokerage, toOffice, toNobody].some((l) => m.subject.includes(l.ListingId))).map((m) => m.to));
     expect([...told].sort()).toEqual([f.agent.MemberEmail, f.broker.MemberEmail, ofEast.MemberEmail].sort());
+  });
+
+  it("is asked again just before each message goes, so nobody is told whose authority ended while the others were being sent", async () => {
+    const f = await firm();
+    const second = await add(f.east);
+    const [one, two] = [await listing(f.agent, addDays(today, 3)), await listing(second, addDays(today, 3))];
+    const agents = new Map([[one.ListingKey, f.agent], [two.ListingKey, second]]);
+    const mine = (m: Mail) => [...agents.keys()].find((key) => m.text.includes(key));
+    const mail = collect();
+    let done = false;
+    // When the first of the two goes out, the other's agent is suspended, as if by staff at that moment.
+    await sendExpiryNotices({
+      send: async (m) => {
+        const key = mine(m);
+        if (!key) return;
+        await mail.send(m);
+        if (done) return;
+        done = true;
+        const other = [...agents.keys()].find((k) => k !== key)!;
+        await setMemberStatus(staff, agents.get(other)!.MemberKey, "Inactive", "Suspended while notices were going out");
+      },
+    });
+    expect(mail.sent).toHaveLength(2);
+    const [first, later] = mail.sent;
+    expect(first.to).toBe(agents.get(mine(first)!)!.MemberEmail);
+    // The second was not sent to its agent, suspended by then, but to the responsible broker in their place.
+    expect(later.to).toBe(f.broker.MemberEmail);
+    expect(later.to).not.toBe(agents.get(mine(later)!)!.MemberEmail);
+    expect(later.text).toContain("You are told as the responsible broker");
+  });
+
+  it("leaves a listing whose date changed meanwhile for the next run, and tells nobody the date it no longer has", async () => {
+    const f = await firm();
+    const second = await add(f.east);
+    const [one, two] = [await listing(f.agent, addDays(today, 3)), await listing(second, addDays(today, 3))];
+    const keys = [one.ListingKey, two.ListingKey];
+    const mail = collect();
+    let done = false;
+    await sendExpiryNotices({
+      send: async (m) => {
+        const key = keys.find((k) => m.text.includes(k));
+        if (!key) return;
+        await mail.send(m);
+        if (done) return;
+        done = true;
+        await db.update(listingAgreement).set({ ExpirationDate: addDays(today, 90) }).where(eq(listingAgreement.ListingKey, keys.find((k) => k !== key)!));
+      },
+    });
+    expect(mail.sent).toHaveLength(1);
   });
 });

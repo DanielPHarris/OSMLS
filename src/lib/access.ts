@@ -1,5 +1,5 @@
 import type { Member, Property } from "../db/schema";
-import { MAY_HOLD, POSITIONS, type Capability, type DocumentPermission, type Position } from "./lookups";
+import { MAY_HOLD, POSITIONS, ROLES, type Capability, type DocumentPermission, type Position } from "./lookups";
 import { SHOWING_OPEN_TO_MEMBERS_STATUSES } from "./rules/status";
 
 /*
@@ -157,7 +157,9 @@ export function canViewDocument(
   if (isStaff(viewer)) return true;
   switch (permission) {
     case "Private":
-      return isAgent(viewer);
+      // "All MLS members": every active member, of any of the kinds there are. Whoever may put a document here
+      // can still read it. An account of a kind OSMLS does not know is admitted to nothing.
+      return isActive(viewer) && (ROLES as readonly string[]).includes(viewer.OsmlsRole);
     case "Office Only":
       return isListingSide(viewer, listing);
     case "Agent Only":

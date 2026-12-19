@@ -303,8 +303,17 @@ export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {
   type Row = Awaited<ReturnType<typeof listed>>[number];
   // Active, an agent, and in an office of the brokerage that holds the listing.
   const agentCanBeTold = (r: Row): boolean => r.agentStatus === "Active" && r.agentRole === "agent" && r.agentBrokerage != null && r.agentBrokerage === r.heldBy;
-  /** Who is told, and whether in the agent's place. Null where there is no one. */
-  const toTell = async (r: Row): Promise<{ email: string; inPlaceOf: string | null } | null> => {
+  /**
+   * Who is told, and whether in the agent's place: null where there is no one.
+   *
+   * Asked just before each message is sent, of the listing and its agent as they are then, not as they were when
+   * the list was drawn up: someone suspended, or gone to another brokerage, while earlier messages were going out
+   * is not told a date that is no longer theirs to know. Undefined where the listing itself has changed meanwhile:
+   * it is left for the next run.
+   */
+  const toTell = async (seen: Row): Promise<{ email: string; inPlaceOf: string | null } | null | undefined> => {
+    const [r] = await listed().where(eq(property.ListingKey, seen.ListingKey));
+    if (!r || r.ExpirationDate !== seen.ExpirationDate || r.StandardStatus !== seen.StandardStatus) return undefined;
     if (agentCanBeTold(r)) return { email: r.agentEmail, inPlaceOf: null };
     const broker = await responsibleBrokerOfListing(db, { ListOfficeKey: r.servicedFrom, OsmlsBrokerageKey: r.heldBy });
     return broker ? { email: broker.email, inPlaceOf: r.agentName } : null;
@@ -325,6 +334,7 @@ export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {
     for (const r of due) {
       const mark = () => db.update(listingAgreement).set({ OsmlsNoticeSentFor: r.ExpirationDate }).where(and(eq(listingAgreement.ListingKey, r.ListingKey), eq(listingAgreement.ExpirationDate, r.ExpirationDate)));
       const who = await toTell(r);
+      if (who === undefined) continue;
       if (!who) {
         await mark();
         out.noOne++;
@@ -361,6 +371,7 @@ export async function sendExpiryNotices(options: { now?: Date; send?: Send } = {
   for (const r of owed) {
     const settle = () => db.update(listingAgreement).set({ OsmlsExpiredNoticeOwed: false }).where(eq(listingAgreement.ListingKey, r.ListingKey));
     const who = r.StandardStatus === "Expired" ? await toTell(r) : null;
+    if (who === undefined) continue;
     if (!who) {
       await settle();
       out.noOne++;

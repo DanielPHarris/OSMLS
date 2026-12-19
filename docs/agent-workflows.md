@@ -240,9 +240,9 @@ restrictive.
 
 | Permission | Who can view and download |
 | --- | --- |
-| Listing agent only (the default) | The listing agent, anyone whose position at the brokerage reaches the listing, and MLS staff |
-| Listing office only | The same, and agents in the listing office |
-| All MLS members | Any active member |
+| Listing agent and brokerage positions (the default) | The listing agent; the responsible broker, managers and administrators whose position reaches the listing; and MLS staff |
+| Listing office and brokerage positions | The same, and agents in the listing office |
+| All MLS members | Any active member: agents, brokerage staff and MLS staff |
 
 - The listing agent can add, rename, replace, and delete documents and change their
   permission, until the listing is Closed, Canceled, or Expired. MLS staff can at
