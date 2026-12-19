@@ -13,7 +13,7 @@ type Props = {
   action: (previous: MemberFormState, formData: FormData) => Promise<MemberFormState>;
   offices: Option[];
   /** The roles this person may add: agents take "Manage members", staff take "Manage staff". */
-  roles: readonly ("agent" | "staff")[];
+  roles: readonly ("agent" | "brokerage" | "staff")[];
 };
 
 /** Adds a member. Once one is added, what happened takes the form's place, until another is to be added. */
@@ -72,12 +72,13 @@ function OneMember({ action, offices, roles, onAgain }: Props & { onAgain: () =>
           Role
           <select name="role" defaultValue={roles[0]} className="field">
             {roles.includes("agent") && <option value="agent">Agent</option>}
+            {roles.includes("brokerage") && <option value="brokerage">Brokerage staff</option>}
             {roles.includes("staff") && <option value="staff">MLS staff</option>}
           </select>
           {error("role")}
         </label>
         <label className="label">
-          Office (agents only)
+          Office (agents and brokerage staff)
           <select name="officeKey" defaultValue="" className="field">
             <option value="">None</option>
             {offices.map((o) => (

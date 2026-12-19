@@ -84,10 +84,38 @@ export const LOCK_BOX_TYPES = [
   "Supra",
 ] as const;
 
-// OSMLS roles. "Listing agent" is not a separate role: it is the agent named in
-// ListAgentKey on a given listing.
-export const ROLES = ["agent", "staff"] as const;
+// What kind of member someone is. "Listing agent" is not a kind: it is the agent
+// named in ListAgentKey on a given listing. Nor is "broker": that is a position
+// someone holds (POSITIONS), and the kind does not change when the position does.
+//
+//   agent      Licensed to list and sell. In an office.
+//   brokerage  Works for a brokerage and is not an agent: an administrator or an
+//              assistant. In an office. Can never be a listing's agent, and can
+//              do nothing with listings until given a position or made someone's
+//              assistant.
+//   staff      Works for the MLS. In no office.
+export const ROLES = ["agent", "brokerage", "staff"] as const;
 export type Role = (typeof ROLES)[number];
+export const ROLE_LABELS: Record<Role, string> = { agent: "Agent", brokerage: "Brokerage staff", staff: "MLS staff" };
+export const roleLabel = (role: string): string => ROLE_LABELS[role as Role] ?? role;
+/** Whether a member of this kind belongs to an office. */
+export const inAnOffice = (role: string): boolean => role === "agent" || role === "brokerage";
+
+/**
+ * Positions in a brokerage. A position is something a person holds, and is put
+ * into and taken out of; who they are, and their record, does not change with
+ * it. Each is held for one office or for the whole brokerage. Fixed: an MLS
+ * does not make up its own.
+ *
+ *   Responsible Broker  Answers for the office, or for the whole brokerage. One
+ *                       at a time for each. An agent.
+ *   Manager             May do what the responsible broker may, without
+ *                       answering for the office. An agent.
+ *   Administrator       May work on the office's listings as its agents can. An
+ *                       agent, or brokerage staff.
+ */
+export const POSITIONS = ["Responsible Broker", "Manager", "Administrator"] as const;
+export type Position = (typeof POSITIONS)[number];
 
 /**
  * What an MLS staff account may administer. Each is held by an individual

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { roleLabel } from "@/lib/lookups";
 import { notFound } from "next/navigation";
 import { MemberForm } from "@/components/member-form";
 import { can } from "@/lib/access";
@@ -17,7 +18,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const members = await listMembers(current, filters);
   if (!members) notFound();
   const offices = await listOffices();
-  const roles = [...(can(current, "members") ? (["agent"] as const) : []), ...(can(current, "staff") ? (["staff"] as const) : [])];
+  const roles = [...(can(current, "members") ? (["agent", "brokerage"] as const) : []), ...(can(current, "staff") ? (["staff"] as const) : [])];
   return (
     <div className="space-y-6">
       <div>
@@ -53,6 +54,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           <select name="role" defaultValue={filters.role ?? ""} className="field">
             <option value="">Any</option>
             <option value="agent">Agent</option>
+            <option value="brokerage">Brokerage staff</option>
             <option value="staff">MLS staff</option>
           </select>
         </label>
@@ -105,7 +107,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                 </td>
                 <td className="p-3">{m.MemberMlsId}</td>
                 <td className="p-3">{m.MemberEmail}</td>
-                <td className="p-3">{m.OsmlsRole === "staff" ? "MLS staff" : "Agent"}</td>
+                <td className="p-3">{roleLabel(m.OsmlsRole)}</td>
                 <td className="p-3">{officeName ?? "—"}</td>
                 <td className="p-3">{m.MemberStatus === "Active" ? "Active" : "Suspended"}</td>
               </tr>

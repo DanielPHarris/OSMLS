@@ -5,9 +5,10 @@ import { FieldError, Message } from "@/components/messages";
 import { mlsTimes } from "@/lib/market-time";
 import { canSeeMembers } from "@/lib/access";
 import { fieldLabel } from "@/lib/format";
+import { POSITIONS, roleLabel } from "@/lib/lookups";
 import { brokerageChangeWarning, getOfficeForAdmin, listMainOffices } from "@/lib/offices";
 import { requireMember } from "@/lib/session";
-import { setMainOfficeAction, setOfficeStatusAction, updateOfficeAction } from "../../../admin-actions";
+import { endPositionAction, givePositionAction, setMainOfficeAction, setOfficeStatusAction, updateOfficeAction } from "../../../admin-actions";
 
 export default async function OfficePage({ params }: { params: Promise<{ key: string }> }) {
   const formatDateTime = await mlsTimes();
@@ -15,7 +16,9 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
   // Null for anyone who may not administer, and for an office that does not exist, alike.
   const found = await getOfficeForAdmin(current, (await params).key);
   if (!found) notFound();
-  const { office: o, brokerage, main, branches, members, history, openListings, heldElsewhere } = found;
+  const { office: o, brokerage, main, branches, members, history, openListings, heldElsewhere, positions, candidates } = found;
+  const responsible = positions.filter((p) => p.Position === "Responsible Broker" && p.inEffect);
+  const answersFor = responsible.find((p) => p.OfficeKey != null) ?? responsible[0] ?? null;
   const mainOffices = await listMainOffices();
   const officeNames = new Map(mainOffices.map((m) => [m.OfficeKey, m.OfficeName]));
   const active = o.OfficeStatus === "Active";
@@ -131,6 +134,94 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
             <FieldError name="reason" />
           </label>
           <button className="btn-secondary">Save brokerage</button>
+        </ActionForm>
+      </section>
+
+      <section className="card space-y-3" aria-labelledby="positions-heading" data-testid="office-positions">
+        <h2 id="positions-heading" className="text-base font-semibold">
+          Positions
+        </h2>
+        <p className="text-sm text-muted">
+          A position is something a person holds. Putting someone into one, or taking them out, changes nothing about their account or their record,
+          and touches no listing. Held for this office, or for the whole of {brokerage.BrokerageName}.
+        </p>
+        <p className="text-sm" data-testid="office-answers-for">
+          {answersFor
+            ? `${answersFor.memberName} answers for this office, as responsible broker ${answersFor.OfficeKey ? "of this office" : `for the whole of ${brokerage.BrokerageName}`}.`
+            : "Nobody has been put in as responsible broker for this office or for its brokerage."}
+        </p>
+        {positions.length > 0 && (
+          <ul className="divide-y divide-line text-sm" data-testid="office-positions-held">
+            {positions.map((p) => (
+              <li key={p.PositionKey} className="space-y-2 py-3">
+                <p>
+                  <strong>{p.Position}</strong>, {p.OfficeKey ? "this office" : `the whole of ${brokerage.BrokerageName}`}:{" "}
+                  {canSeeMembers(current) ? (
+                    <Link href={`/admin/members/${p.MemberKey}`} className="text-brand underline">
+                      {p.memberName}
+                    </Link>
+                  ) : (
+                    p.memberName
+                  )}{" "}
+                  <span className="text-muted">
+                    ({p.memberId}) since {formatDateTime(p.since)}
+                  </span>
+                  {!p.inEffect && <span className="block text-amber-900">Not in effect: they are suspended, or no longer of a kind that may hold it.</span>}
+                </p>
+                <ActionForm action={endPositionAction.bind(null, p.PositionKey)} className="flex flex-wrap items-end gap-3">
+                  <label className="label min-w-64 flex-1">
+                    Reason for ending it
+                    <input name="reason" required maxLength={500} className="field" />
+                    <FieldError name="reason" />
+                  </label>
+                  <button className="btn-secondary">End position</button>
+                </ActionForm>
+              </li>
+            ))}
+          </ul>
+        )}
+        <ActionForm action={givePositionAction.bind(null, o.OfficeKey)} className="space-y-3 border-t border-line pt-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="label">
+              Member
+              <select name="memberKey" defaultValue="" required className="field">
+                <option value="">Choose one</option>
+                {candidates.map((c) => (
+                  <option key={c.MemberKey} value={c.MemberKey}>
+                    {c.MemberFullName} ({c.MemberMlsId}), {roleLabel(c.OsmlsRole)}, {c.officeName}
+                  </option>
+                ))}
+              </select>
+              <FieldError name="memberKey" />
+            </label>
+            <label className="label">
+              Position
+              <select name="position" defaultValue="" required className="field">
+                <option value="">Choose one</option>
+                {POSITIONS.map((p) => (
+                  <option key={p}>{p}</option>
+                ))}
+              </select>
+              <FieldError name="position" />
+            </label>
+            <label className="label">
+              Held for
+              <select name="reach" defaultValue="office" className="field">
+                <option value="office">This office</option>
+                <option value="brokerage">The whole of {brokerage.BrokerageName}</option>
+              </select>
+            </label>
+          </div>
+          <p className="text-xs text-muted">
+            A responsible broker and a manager are agents. An administrator may be an agent or brokerage staff. Putting someone in as responsible
+            broker where there is one already replaces them.
+          </p>
+          <label className="label block">
+            Reason
+            <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
+            <FieldError name="reason" />
+          </label>
+          <button className="btn-secondary">Give position</button>
         </ActionForm>
       </section>
 

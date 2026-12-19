@@ -26,6 +26,7 @@ import {
   MEDIA_CATEGORIES,
   MEMBER_STATUSES,
   OFFICE_STATUSES,
+  POSITIONS,
   PROPERTY_TYPES,
   ROLES,
   BUYER_REPRESENTATIONS,
@@ -734,6 +735,44 @@ export const dataRequest = pgTable(
 );
 
 export type Media = typeof media.$inferSelect;
+/**
+ * Who holds, or has held, a position in a brokerage (lookups.ts, POSITIONS).
+ * A row is never removed and its member never changed: a position is ended by
+ * giving the row an end, and given to someone else by a new row. So a brokerage
+ * replaces its responsible broker without a listing, a member or a permission
+ * being touched, and what the last one did stays recorded as theirs.
+ *
+ * OfficeKey null is the whole brokerage. Positions are given and ended only
+ * through positions.ts, which also writes each to the member's history.
+ */
+export const position = pgTable(
+  "OsmlsPosition",
+  {
+    PositionKey: uuid().primaryKey().defaultRandom(),
+    MemberKey: uuid()
+      .notNull()
+      .references(() => member.MemberKey),
+    Position: text().notNull(),
+    BrokerageKey: uuid()
+      .notNull()
+      .references(() => brokerage.BrokerageKey),
+    OfficeKey: uuid().references(() => office.OfficeKey),
+    StartTimestamp: timestamptz().notNull().defaultNow(),
+    EndTimestamp: timestamptz(),
+  },
+  (t) => [
+    check("OsmlsPosition_Position_valid", sql.raw(`"Position" IN (${sqlList(POSITIONS)})`)),
+    check("OsmlsPosition_ends_after_it_starts", sql`${t.EndTimestamp} IS NULL OR ${t.EndTimestamp} >= ${t.StartTimestamp}`),
+    // One responsible broker at a time for each office, and one for each brokerage as a whole.
+    uniqueIndex("OsmlsPosition_one_responsible_broker_an_office").on(t.OfficeKey).where(sql`"Position" = 'Responsible Broker' AND "EndTimestamp" IS NULL AND "OfficeKey" IS NOT NULL`),
+    uniqueIndex("OsmlsPosition_one_responsible_broker_a_brokerage").on(t.BrokerageKey).where(sql`"Position" = 'Responsible Broker' AND "EndTimestamp" IS NULL AND "OfficeKey" IS NULL`),
+    // Nobody holds the same position twice over for the same office, or for the same brokerage as a whole.
+    uniqueIndex("OsmlsPosition_once_each_an_office").on(t.MemberKey, t.Position, t.OfficeKey).where(sql`"EndTimestamp" IS NULL AND "OfficeKey" IS NOT NULL`),
+    uniqueIndex("OsmlsPosition_once_each_a_brokerage").on(t.MemberKey, t.Position, t.BrokerageKey).where(sql`"EndTimestamp" IS NULL AND "OfficeKey" IS NULL`),
+    index("OsmlsPosition_member_idx").on(t.MemberKey),
+  ],
+);
+
 /**
  * The date a listing's agreement ends. Kept apart from the listing on purpose:
  * it is confidential, for the listing agent and MLS staff only, and a great many

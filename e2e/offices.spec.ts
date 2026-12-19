@@ -200,7 +200,7 @@ test("office pages are for MLS staff only; an office with an active agent cannot
   const status = page.getByTestId("office-status-section");
   await status.getByLabel("Reason").fill("Closing for the test");
   await status.getByRole("button", { name: "Deactivate office" }).click();
-  await expect(status.getByRole("alert")).toContainText(`This office has 1 active agent (Agent CL${run}). Move or suspend them first.`);
+  await expect(status.getByRole("alert")).toContainText(`This office has 1 active member (Agent CL${run}). Move or suspend them first.`);
   await expect(status.getByTestId("office-status")).toHaveText("Active");
 
   // ---- With the agent suspended, it goes through ----
@@ -218,7 +218,7 @@ test("office pages are for MLS staff only; an office with an active agent cannot
   await page.goto(`/admin/members/${agentKey}`);
   await access.getByLabel("Reason").fill("Back for the test");
   await access.getByRole("button", { name: "Reinstate access" }).click();
-  await expect(access.getByRole("alert")).toContainText(`${name} is inactive, so this agent cannot be reinstated there.`);
+  await expect(access.getByRole("alert")).toContainText(`${name} is inactive, so they cannot be reinstated there.`);
   await expect(access.getByTestId("member-status")).toHaveText("Suspended");
   // The inactive office is not offered as somewhere to add a member.
   await page.goto("/admin/members");
@@ -270,4 +270,61 @@ test("changing the brokerage of an office with open listings says how many, and 
   const { rows } = await db.query(`select count(distinct p."OsmlsBrokerageKey")::int as n, bool_and(p."OsmlsBrokerageKey" <> o."OsmlsBrokerageKey") as apart
     from "Property" p join "Office" o on o."OfficeKey" = p."ListOfficeKey" where p."ListOfficeKey" = $1`, [held.OfficeKey]);
   expect(rows[0]).toEqual({ n: 1, apart: true });
+});
+
+test("staff put a responsible broker into an office, replace them, and end a position; the screen says who answers for the office", async ({ page }) => {
+  const { rows: [firm] } = await db.query(`insert into "Office" ("OfficeMlsId", "OfficeName") values ($1, $2) returning "OfficeKey"`, [`PF${run}`, `Position Firm ${run}`]);
+  const pat = await insertAgent(`pat-${run}@osmls.example`, `PT${run}`, firm.OfficeKey);
+  const morgan = await insertAgent(`morgan-b-${run}@osmls.example`, `MB${run}`, firm.OfficeKey);
+
+  await signIn(page, STAFF);
+  await page.goto(`/admin/offices/${firm.OfficeKey}`);
+  const positions = page.getByTestId("office-positions");
+  await expect(page.getByTestId("office-answers-for")).toHaveText("Nobody has been put in as responsible broker for this office or for its brokerage.");
+
+  const give = async (member: string, held: string, reach: string, reason: string) => {
+    const form = positions.locator("form").last();
+    await form.locator('select[name="memberKey"]').selectOption(member);
+    await form.locator('select[name="position"]').selectOption(held);
+    await form.locator('select[name="reach"]').selectOption(reach);
+    await form.getByLabel("Reason").fill(reason);
+    await form.getByRole("button", { name: "Give position" }).click();
+  };
+  // Refused without a reason at the field, by the browser, before anything is sent.
+  await positions.locator("form").last().getByRole("button", { name: "Give position" }).click();
+  await expect(page.getByTestId("office-positions-held")).toHaveCount(0);
+
+  await give(pat, "Responsible Broker", "brokerage", "First appointed");
+  await expect(positions.getByRole("status").last()).toContainText("Position given.");
+  await expect(page.getByTestId("office-answers-for")).toHaveText(`Agent PT${run} answers for this office, as responsible broker for the whole of Position Firm ${run}.`);
+  await expect(page.getByTestId("office-positions-held")).toContainText(`Responsible Broker, the whole of Position Firm ${run}`);
+
+  // Replaced: one at a time, and nothing else about either of them changes.
+  await give(morgan, "Responsible Broker", "brokerage", "Pat retired");
+  await expect(page.getByTestId("office-answers-for")).toContainText(`Agent MB${run} answers for this office`);
+  await expect(page.getByTestId("office-positions-held").getByRole("listitem")).toHaveCount(1);
+  const { rows: ended } = await db.query(
+    `select h."ChangeType", h."OsmlsCorrectionReason" from "HistoryTransactional" h where h."ResourceName" = 'Member' and h."ResourceRecordKey" = $1 and h."FieldName" = 'OsmlsPosition' order by h."OsmlsSequence"`,
+    [pat],
+  );
+  expect(ended).toEqual([
+    { ChangeType: "Position Given", OsmlsCorrectionReason: "First appointed" },
+    { ChangeType: "Position Ended", OsmlsCorrectionReason: `Replaced by Agent MB${run}. Pat retired` },
+  ]);
+  expect((await db.query(`select "OsmlsRole", "MemberStatus" from "Member" where "MemberKey" = $1`, [pat])).rows[0]).toEqual({ OsmlsRole: "agent", MemberStatus: "Active" });
+
+  // A manager for this office alone, then ended with a reason.
+  await give(pat, "Manager", "office", "Stays on as manager");
+  const managers = page.getByTestId("office-positions-held").getByRole("listitem").filter({ hasText: "Manager, this office" });
+  await expect(managers).toContainText(`Agent PT${run}`);
+  await managers.getByLabel("Reason for ending it").fill("Stepped down");
+  await managers.getByRole("button", { name: "End position" }).click();
+  await expect(page.getByTestId("office-positions-held").getByRole("listitem")).toHaveCount(1);
+
+  // The whole brokerage's responsible broker, while it has agents, is replaced and not removed.
+  const broker = page.getByTestId("office-positions-held").getByRole("listitem").first();
+  await broker.getByLabel("Reason for ending it").fill("Leaving");
+  await broker.getByRole("button", { name: "End position" }).click();
+  await expect(broker.getByRole("alert")).toContainText("Put their replacement into the position instead: that ends this one.");
+  await expect(page.getByTestId("office-answers-for")).toContainText(`Agent MB${run} answers for this office`);
 });

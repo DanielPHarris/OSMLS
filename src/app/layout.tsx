@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { roleLabel } from "@/lib/lookups";
 import Link from "next/link";
 import { signOut } from "./actions";
 import { AdminMenu } from "@/components/admin-menu";
@@ -37,7 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         ...(can(current, "settings") ? [{ href: "/admin/settings", label: "Settings" }, { href: "/admin/operations", label: "Operations" }] : []),
       ]
     : [];
-  const who = current ? `${current.MemberFullName} · ${current.OsmlsRole === "staff" ? "MLS staff" : "Agent"}` : "";
+  const who = current ? `${current.MemberFullName} · ${roleLabel(current.OsmlsRole)}` : "";
   const signOutButton = (
     <form action={signOut}>
       <button className="btn-secondary !px-3 !py-1">Sign out</button>

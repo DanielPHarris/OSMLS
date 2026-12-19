@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { roleLabel } from "@/lib/lookups";
 import { Message } from "@/components/messages";
 import { notFound } from "next/navigation";
 import { ReportLinks } from "@/components/report-view";
@@ -294,7 +295,7 @@ export default async function ListingPage({
                       <>
                         {changedByName}
                         <span className="block text-xs text-muted">
-                          {entry.ChangedByMemberID} · {changedByRole === "staff" ? "MLS staff" : "Agent"}
+                          {entry.ChangedByMemberID} · {roleLabel(changedByRole ?? "")}
                         </span>
                       </>
                     )}

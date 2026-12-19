@@ -12,6 +12,7 @@ import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/li
 import { getCurrentMember } from "@/lib/session";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
 import { saveExpirationSettings } from "@/lib/expiration";
+import { endPosition, givePosition } from "@/lib/positions";
 import { EXPIRING_CHOICES } from "@/lib/expiration-rules";
 
 /*
@@ -271,6 +272,28 @@ export async function setMainOfficeAction(key: string, _previous: FormState, for
   }
   revalidatePath("/", "layout");
   return { ok: true, message: "Brokerage saved." };
+}
+
+export async function givePositionAction(officeKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await givePosition(current, { officeKey, memberKey: formData.get("memberKey"), position: formData.get("position"), whole: formData.get("reach") === "brokerage" }, formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Position given." };
+}
+
+export async function endPositionAction(positionKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await endPosition(current, positionKey, formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Position ended." };
 }
 
 export async function setOfficeStatusAction(key: string, status: "Active" | "Inactive", _previous: FormState, formData: FormData): Promise<FormState> {

@@ -115,3 +115,25 @@ describe("upgrading to brokerages as records", () => {
     await expect(addListing("6", agent, newFirm, "11111111-1111-4111-8111-111111111111")).rejects.toThrow(/foreign key/);
   });
 });
+
+describe("upgrading to positions and brokerage staff", () => {
+  it("appoints nobody, changes nobody's kind, and then allows brokerage staff and one responsible broker at a time", async () => {
+    const before = (await scratch.query(`select "MemberKey", "OsmlsRole", "OfficeKey", "MemberStatus" from "Member" order by "MemberKey"`)).rows;
+    await apply("0026_positions_and_brokerage_staff.sql");
+    expect((await scratch.query(`select "MemberKey", "OsmlsRole", "OfficeKey", "MemberStatus" from "Member" order by "MemberKey"`)).rows).toEqual(before);
+    // OSMLS does not guess who a responsible broker is: there is none until staff say.
+    expect((await scratch.query(`select count(*)::int as n from "OsmlsPosition"`)).rows[0].n).toBe(0);
+
+    await scratch.query(`update "Member" set "OsmlsRole" = 'brokerage' where "MemberMlsId" = 'AG-A'`);
+    await expect(scratch.query(`update "Member" set "OsmlsRole" = 'owner' where "MemberMlsId" = 'AG-A'`)).rejects.toThrow(/Member_OsmlsRole_valid/);
+    const who = async (id: string) => (await scratch.query(`select "MemberKey" as k from "Member" where "MemberMlsId" = $1`, [id])).rows[0].k as string;
+    const give = (id: string, office: string | null) =>
+      who(id).then((k) => scratch.query(`insert into "OsmlsPosition" ("MemberKey", "Position", "BrokerageKey", "OfficeKey") values ($1, 'Responsible Broker', $2, $3)`, [k, main, office]));
+    await give("AG-M", null);
+    await give("AG-B", branch);
+    // The database itself holds to one at a time, for the whole brokerage and for each office.
+    await expect(give("AG-B", null)).rejects.toThrow(/unique/);
+    await expect(give("AG-M", branch)).rejects.toThrow(/unique/);
+    await expect(scratch.query(`insert into "OsmlsPosition" ("MemberKey", "Position", "BrokerageKey") values ($1, 'Owner', $2)`, [await who("AG-M"), main])).rejects.toThrow(/check constraint/);
+  });
+});

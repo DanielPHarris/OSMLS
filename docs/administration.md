@@ -10,11 +10,17 @@ MLS staff can add a member, change
 a member's details and role, and suspend or reinstate a member's access, at
 **Administration**, then **Members**. Offices and brokerages, and staff permissions, are described below.
 
-- **Who may.** Staff who hold "Manage members", for agents; staff accounts take
+- **Three kinds of member.** An **agent** enters and services listings. **Brokerage
+  staff** work for a brokerage and are not agents: they belong to an office, sign in,
+  see what any member sees, and cannot enter or change a listing. **MLS staff** run
+  the MLS and belong to no office.
+- **Who may.** Staff who hold "Manage members", for agents and brokerage staff, and
+  for changing a member between those two; staff accounts, and making anyone MLS
+  staff or MLS staff anything else, take
   "Manage staff" (see staff permissions below). For anyone else these pages and
   actions answer "not found".
-- **Adding a member.** Name, email, member ID, role, phone, and for an agent an
-  office. The member record and the sign-in identity are made together or not at
+- **Adding a member.** Name, email, member ID, role, phone, and for an agent or
+  brokerage staff an office. The member record and the sign-in identity are made together or not at
   all. There is still no public sign-up.
 - **Passwords.** Staff never choose or see one. A new member is emailed a link to
   set their own: it works once, for 24 hours, and only a hash of it is stored.
@@ -155,8 +161,38 @@ header and on each member's page.
   move, a reinstatement, and a regrouping against a deactivation.
 - **No deletion.** Listings and history refer to offices.
 
-Not included: brokerage-wide access, broker or office-manager roles, moving
-listings between offices, bulk moves, and licence or membership data.
+### Positions
+
+A position is something a person holds in a brokerage. It is not a kind of account.
+Staff who hold "Manage offices" put a member into a position, and take them out, on
+the office's page, each time with a reason.
+
+- **Three positions:** Responsible Broker, Manager, and Administrator. Each is held
+  for one office or for the whole brokerage. A person may hold more than one.
+- **Who can hold one.** An active member with that brokerage. A responsible broker
+  and a manager are agents. An administrator is an agent or brokerage staff.
+- **One responsible broker at a time,** for each office and for the whole brokerage.
+  Putting someone in where there is one already replaces them in the same act. The
+  one replaced keeps their account, their listings and their history: only the
+  position changes hands, and each of their records says so.
+- **Who answers for an office:** its own responsible broker, or failing that the
+  responsible broker for the whole of its brokerage. The office's page says who.
+- **Nobody is appointed for you.** After an upgrade, and for a new brokerage, there
+  is no responsible broker until staff put one in. Nothing stops working without one.
+- **A brokerage with agents keeps its responsible broker.** Once the whole brokerage
+  has one, they are replaced, not removed: ending the position, moving them to
+  another brokerage, or making them brokerage staff is refused until someone else
+  holds it. Suspending them is never refused. While suspended they keep the position
+  and it counts for nothing.
+- **What ends a position without anyone ending it:** its holder leaving the
+  brokerage, its holder becoming a kind of member that cannot hold it, and its
+  office going to another brokerage. Moving between offices of one brokerage ends
+  nothing. Each ending is recorded on the member with the reason.
+- **Positions give no powers over listings yet.** They record who holds what.
+
+Not included: powers over listings for the holders of positions, brokers appointing
+their own people, moving listings between offices, bulk moves, and licence or
+membership data.
 
 ## Staff permissions and market-time settings
 

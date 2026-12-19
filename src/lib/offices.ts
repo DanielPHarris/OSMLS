@@ -7,6 +7,7 @@ import { ListingError } from "./listings";
 import { OFFICE_STATUSES, STANDARD_STATUSES } from "./lookups";
 import { isTerminal } from "./rules/status";
 import { actingStaff, checkedReason, recordChanges, takeAuthorityTurn, type Change } from "./members";
+import { candidatesFor, endPositionsOfOfficeLeaving, positionsBearingOn } from "./positions";
 
 /*
  * Office administration. Only MLS staff who manage offices may (can in
@@ -195,6 +196,8 @@ export async function setMainOffice(actor: Member | null, key: unknown, mainOffi
     }
     // Under a main office, that office's brokerage. A main office again, a brokerage of its own, new and named for it.
     const joins = main ? main.OsmlsBrokerageKey : (await tx.insert(brokerage).values({ BrokerageName: target.OfficeName }).returning())[0].BrokerageKey;
+    // Positions held for this office, and by its people elsewhere in the brokerage it is leaving, end with the move.
+    if (joins !== target.OsmlsBrokerageKey) await endPositionsOfOfficeLeaving(tx, by, target.OfficeKey, target.OsmlsBrokerageKey, `${target.OfficeName} left the brokerage. ${why}`);
     await tx.update(office).set({ MainOfficeKey: next, OsmlsBrokerageKey: joins, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
     const because = open > 0 ? `${why} (${open} open ${open === 1 ? "listing" : "listings"} at the time, left with the brokerage that held ${open === 1 ? "it" : "them"})` : why;
     await record(tx, by, target, [
@@ -222,11 +225,11 @@ export async function setOfficeStatus(actor: Member | null, key: unknown, status
       const agents = await tx
         .select({ name: member.MemberFullName })
         .from(member)
-        .where(and(eq(member.OfficeKey, key), eq(member.MemberStatus, "Active"), eq(member.OsmlsRole, "agent")))
+        .where(and(eq(member.OfficeKey, key), eq(member.MemberStatus, "Active"), inArray(member.OsmlsRole, ["agent", "brokerage"])))
         .orderBy(asc(member.MemberLastName));
       if (agents.length > 0) {
         throw new ListingError(
-          `This office has ${agents.length} active ${agents.length === 1 ? "agent" : "agents"} (${agents.map((a) => a.name).join(", ")}). Move or suspend them first.`,
+          `This office has ${agents.length} active ${agents.length === 1 ? "member" : "members"} (${agents.map((a) => a.name).join(", ")}). Move or suspend them first.`,
         );
       }
       const branches = await tx
@@ -304,5 +307,9 @@ export async function getOfficeForAdmin(actor: Member | null, key: unknown) {
     .select({ n: sql<number>`count(*)::int` })
     .from(property)
     .where(and(eq(property.ListOfficeKey, key), inArray(property.StandardStatus, OPEN_STATUSES), sql`${property.OsmlsBrokerageKey} <> ${row.OsmlsBrokerageKey}`));
-  return { office: row, brokerage: firm, main: main ?? null, branches, members, history, openListings: await openListingCount(db, key), heldElsewhere };
+  return {
+    office: row, brokerage: firm, main: main ?? null, branches, members, history, openListings: await openListingCount(db, key), heldElsewhere,
+    positions: await positionsBearingOn(db, key),
+    candidates: await candidatesFor(db, key),
+  };
 }

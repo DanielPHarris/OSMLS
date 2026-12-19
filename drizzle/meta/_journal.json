@@ -183,6 +183,13 @@
       "when": 1797655308206,
       "tag": "0025_brokerages",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797662100200,
+      "tag": "0026_positions_and_brokerage_staff",
+      "breakpoints": true
     }
   ]
 }

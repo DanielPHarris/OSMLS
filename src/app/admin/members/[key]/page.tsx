@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { inAnOffice, roleLabel } from "@/lib/lookups";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { FieldError, SaysWhatWent } from "@/components/messages";
@@ -29,7 +30,9 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
   const isStaffAccount = m.OsmlsRole === "staff";
   // An agent is changed by whoever manages members, a staff account by whoever manages staff.
   const mayChange = can(current, capabilityOver(m));
-  const mayChangeRole = can(current, "staff");
+  // To or from MLS staff is managing staff. Between agent and brokerage staff is managing members.
+  const mayChangeRole = can(current, "staff") || (can(current, "members") && !isStaffAccount);
+  const kinds = (["agent", "brokerage", "staff"] as const).filter((k) => k !== "staff" || can(current, "staff"));
   const shown = (field: string, value: string | null) =>
     value == null ? "—" : field === "OfficeKey" ? (officeNames.get(value) ?? value) : field === "MemberStatus" && value === "Inactive" ? "Suspended" : value;
   return (
@@ -40,7 +43,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
         </Link>
         <h1 className="mt-1 text-2xl font-semibold">{m.MemberFullName}</h1>
         <p className="text-sm text-muted" data-testid="member-summary">
-          {m.MemberMlsId} · {m.MemberEmail} · {m.OsmlsRole === "staff" ? "MLS staff" : `Agent, ${officeName ?? "no office"}`}
+          {m.MemberMlsId} · {m.MemberEmail} · {m.OsmlsRole === "staff" ? "MLS staff" : `${roleLabel(m.OsmlsRole)}, ${officeName ?? "no office"}`}
         </p>
       </div>
 
@@ -101,13 +104,16 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
                 <label className="label">
                   Role
                   <select name="role" defaultValue={m.OsmlsRole} className="field">
-                    <option value="agent">Agent</option>
-                    <option value="staff">MLS staff</option>
+                    {kinds.map((k) => (
+                      <option key={k} value={k}>
+                        {roleLabel(k)}
+                      </option>
+                    ))}
                   </select>
                   <FieldError name="role" />
                 </label>
                 <label className="label">
-                  Office, when making this member an agent
+                  Office, when making MLS staff an agent or brokerage staff
                   <select name="officeKey" defaultValue="" className="field">
                     <option value="">None</option>
                     {offices.filter((o) => o.OfficeStatus === "Active").map((o) => (
@@ -135,7 +141,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
       </section>
       )}
 
-      {m.OsmlsRole === "agent" && mayChange && (
+      {inAnOffice(m.OsmlsRole) && mayChange && (
         <section className="card space-y-3" aria-labelledby="office-heading" data-testid="member-office">
           <h2 id="office-heading" className="text-base font-semibold">
             Office:{" "}
