@@ -205,7 +205,8 @@ A position gives authority over listings, as far as it reaches.
   agreement has run out, is still changed only by MLS staff, as a correction.
 - **The date an agreement ends** is shown to the responsible broker and managers,
   who may extend it as the agent may. An administrator is not shown it, is not
-  asked it, and cannot change it; the date recorded stays when they save.
+  asked it, and cannot change it; the date recorded stays when they save. The same
+  goes for an agent's assistant.
 - **Recorded as theirs.** Each change is in the listing's history under the name of
   whoever made it, with the position they made it by: "As Manager". The listing's
   own agent acts as its agent whatever else they hold.
@@ -291,16 +292,22 @@ their agent. An assistant may be an agent or brokerage staff of the same brokera
 
   Staff who hold "Manage members" can appoint an assistant on an agent's page
   whatever the setting, with a reason. A change of setting decides how the next
-  one is made; those already made stand.
+  one is made; those already made stand. A request still waiting for a broker is
+  held to the setting in force when it is approved: once only MLS staff appoint,
+  a broker can decline it and cannot approve it.
 - **Who can end one:** the agent, a responsible broker or manager whose position
   reaches the agent's office, and staff who hold "Manage members". Agents and
   brokers do this on their **Assistants** page, linked from **My listings**; staff
   on the member's page. Brokerage staff have **Assistants** in the menu.
 - **What an assistant has.** For that agent's listings: changing fields and status,
-  photos and documents, and seeing what the agent sees, including the date the
-  agreement ends. Their **Assistants** page lists the agents they assist and those
+  photos and documents, and seeing its documents and showing details as the agent
+  does. Their **Assistants** page lists the agents they assist and those
   agents' open listings.
 - **What an assistant never has.**
+  - The date the listing's agreement ends. They are not shown it, are not asked
+    it, and cannot change it; the date recorded stays when they save. Someone who
+    assists and also holds a manager's or responsible broker's position of their
+    own is shown it by that position.
   - Anything from a position the agent holds. If the agent is made a manager or
     the responsible broker, the assistant still has that one person's own listings.
   - Anything the agent may not do: a status change kept for the office, a listing

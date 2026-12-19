@@ -34,7 +34,7 @@ export default async function AssistantsPage() {
         <h1 className="text-2xl font-semibold">Assistants</h1>
         <p className="text-sm text-muted">
           An assistant can do, to the listings an agent is the listing agent of, what that agent can do as their agent: nothing of anyone
-          else&rsquo;s, and nothing an agent holds by a position. What an assistant changes is recorded as theirs, on the agent&rsquo;s behalf.
+          else&rsquo;s, and nothing an agent holds by a position. An assistant is not shown when a listing&rsquo;s agreement ends. What an assistant changes is recorded as theirs, on the agent&rsquo;s behalf.
         </p>
       </div>
 

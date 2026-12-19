@@ -66,8 +66,8 @@ export async function getAssistantSettingsHistory(actor: Member | null) {
 
 /**
  * Changes how assistants are appointed, with a reason. It decides how the next
- * appointment is made. Those already made stand, and requests already waiting
- * for a broker still wait for one.
+ * appointment is made, including one asked for earlier and not yet approved.
+ * Those already made stand.
  */
 export async function saveAssistantSettings(actor: Member | null, appointedBy: unknown, basedOn: unknown, reason: unknown): Promise<AssistantSettings> {
   if (!can(actor, "settings")) throw notFound();
@@ -207,6 +207,10 @@ export async function decideAssistant(actor: Viewer, assistantKey: unknown, appr
       await record(tx, by, agent, helper, "Assistant Declined", null);
       return;
     }
+    // Approved under the policy in force now, not the one it was asked under. An appointment already made stands when
+    // the policy changes; a request still waiting does not become one that the MLS no longer lets a broker make.
+    if ((await latestAssistantSettings(tx)).appointedBy === "Staff")
+      throw new ListingError("At this MLS, assistants are now appointed by MLS staff. This request can be declined, and MLS staff asked to make the appointment.");
     const p = await pair(tx, agent.MemberKey, helper.MemberKey);
     if (p.brokerageKey !== row.BrokerageKey) throw notFound();
     await tx.update(assistant).set({ Status: "Active", StartTimestamp: new Date() }).where(eq(assistant.AssistantKey, row.AssistantKey));

@@ -9,12 +9,12 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { assistant, member, property, type Member, type Office } from "../src/db/schema";
-import { assistsWith, authorityOver, type Viewer } from "../src/lib/access";
+import { assistsWith, authorityOver, canViewExpiration, type Viewer } from "../src/lib/access";
 import { appointAssistant, assistantsFor, assistantsOfMember, decideAssistant, endAssistant, latestAssistantSettings, nameAssistant, saveAssistantSettings } from "../src/lib/assistants";
 import { withBrokerage } from "../src/lib/brokerage";
 import { reassignListing } from "../src/lib/changing-hands";
 import { addDocument, getDocumentForViewer } from "../src/lib/documents";
-import { NOT_YOURS, addPhoto, createListing, getHistory, getListing, updateListing } from "../src/lib/listings";
+import { NOT_YOURS, addPhoto, agreementEnded, createListing, getHistory, getListing, updateListing } from "../src/lib/listings";
 import { createMember, getMemberHistory, moveMember, setCapabilities, setMemberStatus, updateMember } from "../src/lib/members";
 import { createOffice, setMainOffice } from "../src/lib/offices";
 import { givePosition } from "../src/lib/positions";
@@ -99,8 +99,9 @@ describe("an assistant works for several agents (example 3)", () => {
     // The agents' own changes say nothing of the kind.
     await updateListing(f.alex, alexs.key, alexs.edit({ ListPrice: "411000" }));
     expect((await getHistory(alexs.key))[0].entry).toMatchObject({ ChangedByMemberKey: f.alex.MemberKey, OsmlsCapacity: null, OsmlsOnBehalfOfMemberKey: null });
-    // Riley sees what the agent sees of the agent's listing.
-    expect((await getListing(alexs.key, await now(f.riley)))!.expirationDate).toBe("2999-12-31");
+    // Riley sees the agent's documents, and is not shown when the agreement ends: that is the agent's, the broker's and managers'.
+    expect((await getListing(alexs.key, await now(f.riley)))!.expirationDate).toBeNull();
+    expect((await getListing(alexs.key, await now(f.alex)))!.expirationDate).toBe("2999-12-31");
     expect(await getDocumentForViewer(await now(f.riley), document.MediaKey)).not.toBeNull();
 
     // A listing of Sam's, who has not named Riley: read as any member reads it, and nothing changed.
@@ -115,7 +116,7 @@ describe("an assistant works for several agents (example 3)", () => {
     // Alex removes Riley. At the next request Riley has nothing of Alex's, and still has Jordan's.
     await endAssistant(f.alex, (await open(f.alex, f.riley)).AssistantKey);
     expect(await has(f.riley, alexs)).toEqual([false, null]);
-    expect(await has(f.riley, jordans)).toEqual([true, "2999-12-31"]);
+    expect(await has(f.riley, jordans)).toEqual([true, null]);
     // What Riley did for Alex is still on record as Riley's, for Alex.
     expect(await by(alexs.key)).toEqual([[f.riley.MemberMlsId, "Assistant", f.alex.MemberMlsId, false]]);
   });
@@ -141,6 +142,41 @@ describe("an assistant works for several agents (example 3)", () => {
 });
 
 describe("what an assistant never gets", () => {
+  it("the date an agreement ends: not shown, not changed, and not told by a refusal; unless by a managing position of their own", async () => {
+    const f = await firm();
+    const made = await listing(f.alex);
+    await appoint(f.alex, f.riley);
+    const date = async () => (await db.execute(sql`select "ExpirationDate"::text as d from "OsmlsListingAgreement" where "ListingKey" = ${made.key}`)).rows[0].d;
+    expect(canViewExpiration(await now(f.riley), await read(made.key))).toBe(false);
+    // Extending it, or bringing it forward: the same refusal, which says nothing of the date there is.
+    for (const sent of ["2999-12-30", "3000-06-30", "2027-01-01"]) {
+      const refusal = await updateListing(f.riley, made.key, made.edit({ ExpirationDate: sent })).catch((e) => JSON.stringify(e.fieldErrors));
+      expect(refusal).toBe(JSON.stringify({ ExpirationDate: "Only the listing agent, the responsible broker or a manager, or MLS staff can change the expiration date." }));
+    }
+    // Saving without it keeps the date, and the change is still theirs to make.
+    await updateListing(f.riley, made.key, made.edit({ ListPrice: "402000" }));
+    expect(await date()).toBe("2999-12-31");
+    // Once the agreement has run out, they are told so without the date.
+    const ended = await listing(f.alex);
+    await db.execute(sql`update "OsmlsListingAgreement" set "ExpirationDate" = current_date - 3 where "ListingKey" = ${ended.key}`);
+    await db.execute(sql`update "OsmlsExpirationSettings" set "ModificationTimestamp" = now() - interval '40 days' + "Version" * interval '1 second'`);
+    expect(await updateListing(f.riley, ended.key, ended.edit({ ListPrice: "1" })).catch((e: Error) => e.message)).toBe(agreementEnded(null));
+
+    // Jordan assists Alex and is also a manager of the office: shown the date, and able to extend it, by that position.
+    await appoint(f.alex, f.jordan);
+    expect(canViewExpiration(await now(f.jordan), await read(made.key))).toBe(false);
+    await givePosition(staff, { memberKey: f.jordan.MemberKey, position: "Manager", officeKey: f.main.OfficeKey }, "Appointed");
+    expect((await getListing(made.key, await now(f.jordan)))!.expirationDate).toBe("2999-12-31");
+    await updateListing(f.jordan, made.key, made.edit({ ExpirationDate: "3000-06-30" }));
+    expect(await date()).toBe("3000-06-30");
+    expect((await getHistory(made.key)).find((h) => h.entry.FieldName === "ExpirationDate")!.entry).toMatchObject({ OsmlsCapacity: "Manager", OsmlsOnBehalfOfMemberKey: null });
+    // An administrator who also assists is shown it by neither.
+    const support = await add(f.main, "brokerage");
+    await givePosition(staff, { memberKey: support.MemberKey, position: "Administrator", officeKey: f.main.OfficeKey }, "Appointed");
+    await appoint(f.alex, support);
+    expect((await getListing(made.key, await now(support)))!.expirationDate).toBeNull();
+  });
+
   it("nothing from a position the agent holds: the agent made responsible broker, the assistant still has that one person's own listings", async () => {
     const f = await firm();
     const [jordans, alexs, sams] = [await listing(f.jordan), await listing(f.alex), await listing(f.sam)];
@@ -153,7 +189,7 @@ describe("what an assistant never gets", () => {
     await updateListing(f.jordan, alexs.key, alexs.edit({ ListPrice: "420000" }));
 
     // Riley has Jordan's own listing as before, and none of the office's others: not to change, and not to see.
-    expect(await has(f.riley, jordans)).toEqual([true, "2999-12-31"]);
+    expect(await has(f.riley, jordans)).toEqual([true, null]);
     for (const l of [alexs, sams]) {
       expect(await has(f.riley, l)).toEqual([false, null]);
       await expect(updateListing(f.riley, l.key, l.edit({ ListPrice: "1" }))).rejects.toThrow(NOT_YOURS);
@@ -165,7 +201,7 @@ describe("what an assistant never gets", () => {
     await expect(reassignListing(f.riley, alexs.key, f.jordan.MemberKey, "No")).rejects.toThrow("Not found.");
     // A listing Jordan is given as broker's choice becomes Jordan's own, and so Riley's to assist with; one Jordan merely has authority over does not.
     await reassignListing(f.jordan, alexs.key, f.jordan.MemberKey, "Taking it myself");
-    expect(await has(f.riley, alexs)).toEqual([true, "2999-12-31"]);
+    expect(await has(f.riley, alexs)).toEqual([true, null]);
     expect(await has(f.riley, sams)).toEqual([false, null]);
   });
 
@@ -174,8 +210,8 @@ describe("what an assistant never gets", () => {
     const [alexs, jordans] = [await listing(f.alex), await listing(f.jordan)];
     await appoint(f.jordan, f.alex);
     await appoint(f.alex, f.riley);
-    expect(await has(f.alex, jordans)).toEqual([true, "2999-12-31"]);
-    expect(await has(f.riley, alexs)).toEqual([true, "2999-12-31"]);
+    expect(await has(f.alex, jordans)).toEqual([true, null]);
+    expect(await has(f.riley, alexs)).toEqual([true, null]);
     expect(await has(f.riley, jordans)).toEqual([false, null]);
     await expect(updateListing(f.riley, jordans.key, jordans.edit({ ListPrice: "1" }))).rejects.toThrow(NOT_YOURS);
     // What Alex does for Jordan is Alex's, for Jordan.
@@ -235,7 +271,7 @@ describe("what ends an appointment", () => {
     await setMemberStatus(staff, f.alex.MemberKey, "Active", "Renewed");
     expect(await has(f.riley, made)).toEqual([false, null]);
     await appoint(f.alex, f.riley);
-    expect(await has(f.riley, made)).toEqual([true, "2999-12-31"]);
+    expect(await has(f.riley, made)).toEqual([true, null]);
   });
 
   it("the assistant is suspended", async () => {
@@ -264,7 +300,7 @@ describe("what ends an appointment", () => {
     const jordans = await listing(f.jordan);
     await moveMember(staff, f.jordan.MemberKey, f.branch.OfficeKey, "To the branch");
     expect((await open(f.jordan, f.riley)).Status).toBe("Active");
-    expect(await has(f.riley, jordans)).toEqual([true, "2999-12-31"]);
+    expect(await has(f.riley, jordans)).toEqual([true, null]);
   });
 
   it("the assistant leaves the brokerage", async () => {
@@ -343,7 +379,7 @@ describe("how an assistant is appointed", () => {
     const made = await listing(f.alex);
     for (const who of [f.riley, null, staff]) await expect(nameAssistant(who, f.riley.MemberKey)).rejects.toThrow("Not found.");
     expect(await nameAssistant(f.alex, f.riley.MemberKey)).toBe("Active");
-    expect(await has(f.riley, made)).toEqual([true, "2999-12-31"]);
+    expect(await has(f.riley, made)).toEqual([true, null]);
     await expect(nameAssistant(f.alex, f.riley.MemberKey)).rejects.toThrow("is already your assistant");
     // Naming is for oneself: Jordan naming Riley gives Riley Jordan's listings, never Alex giving Riley Jordan's.
     const shownTo = (await assistantsFor(f.alex))!;
@@ -367,12 +403,40 @@ describe("how an assistant is appointed", () => {
     expect((await assistantsFor(f.broker))!.inReach.map((a) => [a.Status, a.agentKey, a.assistantKey])).toEqual([["Requested", f.alex.MemberKey, f.riley.MemberKey]]);
 
     await decideAssistant(f.broker, key, true);
-    expect(await has(f.riley, made)).toEqual([true, "2999-12-31"]);
+    expect(await has(f.riley, made)).toEqual([true, null]);
     await expect(decideAssistant(f.broker, key, false)).rejects.toThrow("That request has already been dealt with.");
     // Declined, it never counts.
     expect(await nameAssistant(f.jordan, f.riley.MemberKey)).toBe("Requested");
     await decideAssistant(f.broker, (await open(f.jordan, f.riley)).AssistantKey, false);
     expect((await open(f.jordan, f.riley)).Status).toBe("Declined");
+    // A request still waiting when the MLS changes to "MLS staff appoint" is held to that: declined, yes; approved, no.
+    const second = await add(f.main, "brokerage");
+    expect(await nameAssistant(f.alex, second.MemberKey)).toBe("Requested");
+    const waiting = (await open(f.alex, second)).AssistantKey;
+    await setting("Staff");
+    await expect(decideAssistant(f.broker, waiting, true)).rejects.toThrow("At this MLS, assistants are now appointed by MLS staff.");
+    expect((await open(f.alex, second)).Status).toBe("Requested");
+    expect(assistsWith(await now(second), await read(made.key))).toBeNull();
+    // The one approved before the change stands.
+    expect((await open(f.alex, f.riley)).Status).toBe("Active");
+    expect(await has(f.riley, made)).toEqual([true, null]);
+    // MLS staff make it, which is the policy now; or the broker declines it.
+    await appoint(f.alex, second);
+    expect((await open(f.alex, second)).Status).toBe("Active");
+    const third = await add(f.main, "brokerage");
+    await setting("Broker");
+    expect(await nameAssistant(f.alex, third.MemberKey)).toBe("Requested");
+    await setting("Staff");
+    await decideAssistant(f.broker, (await open(f.alex, third)).AssistantKey, false);
+    expect((await open(f.alex, third)).Status).toBe("Declined");
+    // Changed to "the agent", a waiting request can be approved: the agent could simply name them again.
+    await setting("Broker");
+    const fourth = await add(f.main, "brokerage");
+    await nameAssistant(f.alex, fourth.MemberKey);
+    await setting("Agent");
+    await decideAssistant(f.broker, (await open(f.alex, fourth)).AssistantKey, true);
+    expect((await open(f.alex, fourth)).Status).toBe("Active");
+    await setting("Broker");
     // A request is not approved for someone suspended meanwhile: it was ended with the suspension.
     expect(await nameAssistant(f.sam, f.riley.MemberKey)).toBe("Requested");
     const sams = (await open(f.sam, f.riley)).AssistantKey;
@@ -390,7 +454,7 @@ describe("how an assistant is appointed", () => {
     };
     let key = await again();
     for (const who of [f.riley, f.jordan, f.sam, null]) await expect(endAssistant(who, key)).rejects.toThrow("Not found.");
-    expect(await has(f.riley, made)).toEqual([true, "2999-12-31"]);
+    expect(await has(f.riley, made)).toEqual([true, null]);
     for (const who of [f.alex, f.broker, staff]) {
       await endAssistant(who, key);
       expect(await has(f.riley, made)).toEqual([false, null]);
@@ -398,6 +462,6 @@ describe("how an assistant is appointed", () => {
     }
     // Changing the setting ends nothing that was made.
     await setting("Staff");
-    expect(await has(f.riley, made)).toEqual([true, "2999-12-31"]);
+    expect(await has(f.riley, made)).toEqual([true, null]);
   });
 });

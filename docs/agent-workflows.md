@@ -45,8 +45,8 @@ Rules behind it:
   the agreement began and still to come. It is confidential:
   - Only the listing agent, the responsible broker and managers whose position
     reaches the listing, and MLS staff are shown it. Colleagues in the same
-    office are not, nor is an administrator, nor an agent who has since left the
-    brokerage.
+    office are not, nor is an administrator, nor the agent's assistant, nor an
+    agent who has since left the brokerage.
   - It is kept apart from the rest of the listing, so it is not in search, reports,
     client copies, exports or either data feed, and cannot be searched or sorted by.
   - The listing agent can move it later, to extend the agreement. Moving it
@@ -240,8 +240,8 @@ restrictive.
 
 | Permission | Who can view and download |
 | --- | --- |
-| Listing agent and brokerage positions (the default) | The listing agent; the responsible broker, managers and administrators whose position reaches the listing; and MLS staff |
-| Listing office and brokerage positions | The same, and agents in the listing office |
+| Listing agent, their assistant, and brokerage positions (the default) | The listing agent and their assistant; the responsible broker, managers and administrators whose position reaches the listing; and MLS staff |
+| Listing office, the agent's assistant, and brokerage positions | The same, and agents in the listing office |
 | All MLS members | Any active member: agents, brokerage staff and MLS staff |
 
 - The listing agent can add, rename, replace, and delete documents and change their

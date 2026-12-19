@@ -219,13 +219,15 @@ export function canViewDocument(
 
 /**
  * The date a listing's agreement ends is confidential: for the listing agent,
- * while still with the brokerage that holds the listing, and their assistant,
- * who keeps the agent's paperwork; the responsible broker and managers with
- * reach over it; and MLS staff. Not for colleagues in the same office, and not
- * for an administrator.
+ * while still with the brokerage that holds the listing; the responsible
+ * broker and managers with reach over it; and MLS staff. Not for colleagues in
+ * the same office, not for an administrator, and not for the agent's
+ * assistant: an assistant works on the agent's listings without it. Someone
+ * who assists and also holds a managing position of their own is shown it by
+ * that position.
  */
 export const canViewExpiration = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey" | "OsmlsBrokerageKey">): boolean =>
-  isStaff(viewer) || hasAsAgent(viewer, listing) || managesListing(viewer, listing);
+  isStaff(viewer) || isListingAgent(viewer, listing) || managesListing(viewer, listing);
 
 export function canViewShowing(viewer: Viewer, listing: ListingSide): boolean {
   if (isStaff(viewer)) return true;

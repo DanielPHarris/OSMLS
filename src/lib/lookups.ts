@@ -46,9 +46,10 @@ export const DOCUMENT_PERMISSIONS = ["Agent Only", "Office Only", "Private"] as 
 export type DocumentPermission = (typeof DOCUMENT_PERMISSIONS)[number];
 export const DOCUMENT_PERMISSION_LABELS: Record<DocumentPermission, string> = {
   // Each says who is shown the document. "Brokerage positions" are the responsible broker, managers and
-  // administrators whose position reaches the listing (access.ts, authorityOver). MLS staff see every document.
-  "Agent Only": "Listing agent and brokerage positions",
-  "Office Only": "Listing office and brokerage positions",
+  // administrators whose position reaches the listing (access.ts, authorityOver). The assistant is the listing
+  // agent's (assistsWith). MLS staff see every document.
+  "Agent Only": "Listing agent, their assistant, and brokerage positions",
+  "Office Only": "Listing office, the agent's assistant, and brokerage positions",
   Private: "All MLS members",
 };
 /** A new document is as restricted as it can be until someone chooses otherwise. */

@@ -14,8 +14,8 @@ const street = `Access Test Way ${run}`;
 const SHOWING_MARK = `showing-secret-${run}`;
 const LOCKBOX_MARK = `lockbox-spot-${run}`;
 const DOCS = {
-  agentOnly: { name: `Agent-only ${run}`, permission: "Listing agent and brokerage positions", body: `agent-bytes-${run}` },
-  officeOnly: { name: `Office-only ${run}`, permission: "Listing office and brokerage positions", body: `office-bytes-${run}` },
+  agentOnly: { name: `Agent-only ${run}`, permission: "Listing agent, their assistant, and brokerage positions", body: `agent-bytes-${run}` },
+  officeOnly: { name: `Office-only ${run}`, permission: "Listing office, the agent's assistant, and brokerage positions", body: `office-bytes-${run}` },
   members: { name: `Members ${run}`, permission: "All MLS members", body: `members-bytes-${run}` },
 } as const;
 type DocId = keyof typeof DOCS;

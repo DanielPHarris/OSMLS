@@ -554,11 +554,15 @@ test("an agent names an assistant, who works the agent's listing on their behalf
     await h.getByTestId("assisting").getByRole("link").first().click();
     await expect(h).toHaveURL(new RegExp(`/listings/${theirs}$`));
     await expect(h.getByTestId("acting-capacity")).toHaveText(`You can work on this listing as assistant to Agent ASA${run}. What you change is recorded as yours, on their behalf.`);
-    await expect(h.getByText("Listing agreement expires")).toBeVisible();
+    // An assistant is neither shown nor asked when the agreement ends, and the date stays as it was.
+    await expect(h.getByText("Listing agreement expires")).toHaveCount(0);
     await h.getByRole("link", { name: "Edit listing" }).click();
+    await expect(h.getByLabel("Listing agreement expires")).toHaveCount(0);
+    expect(await h.content()).not.toContain("2999-12-31");
     await h.getByLabel("List price").fill("515000");
     await h.getByRole("button", { name: "Save changes" }).click();
     await expect(h.getByTestId("list-price")).toHaveText("$515,000");
+    expect((await db.query(`select "ExpirationDate"::text as d from "OsmlsListingAgreement" where "ListingKey" = $1`, [theirs])).rows[0].d).toBe("2999-12-31");
     // A colleague's listing is not theirs to change, by the page or by its address.
     await h.goto(`/listings/${someoneElses}`);
     await expect(h.getByRole("link", { name: "Edit listing" })).toHaveCount(0);
