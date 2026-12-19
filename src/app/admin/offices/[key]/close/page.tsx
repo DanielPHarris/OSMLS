@@ -42,8 +42,8 @@ export default async function CloseOfficePage({ params }: { params: Promise<{ ke
         {back}
         <h1 className="mt-1 text-2xl font-semibold">Close {o.OfficeName}</h1>
         <p className="text-sm text-muted">
-          {review.brokerageName}. Say where everyone is going, mark anyone who is not, and review it before anything is saved. It is all done
-          together or not at all, and every change is recorded with the one reason you give.
+          {review.brokerageName}. Decide what happens to each person, deal with any listings that need a new agent, and review it before anything
+          is saved. It is all done together or not at all, and every change is recorded with the one reason you give.
         </p>
       </div>
       <CloseOfficeForm
