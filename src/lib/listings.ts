@@ -275,7 +275,8 @@ const NO_BUYER_SIDE: BuyerSide = { OsmlsBuyerRepresentation: null, BuyerAgentKey
  * that was asked may stay as it is, with nothing recorded, but once it has an
  * answer it keeps one. An agent of this MLS is recorded with the office they
  * are in now, and both stay as recorded if the same agent is named again later:
- * the sale does not follow them to another office.
+ * the sale does not follow them to another office, and stays good whatever has
+ * become of them since, including if they are no longer an agent.
  */
 async function buyerSideOf(tx: Tx, current: Property, input: ListingInput): Promise<BuyerSide> {
   if (input.StandardStatus !== "Closed") return NO_BUYER_SIDE;
@@ -290,16 +291,18 @@ async function buyerSideOf(tx: Tx, current: Property, input: ListingInput): Prom
   if (who === "No agent") return { ...NO_BUYER_SIDE, OsmlsBuyerRepresentation: who };
   if (who === "Agent outside this MLS")
     return { ...NO_BUYER_SIDE, OsmlsBuyerRepresentation: who, BuyerAgentFullName: input.BuyerAgentFullName ?? null, BuyerOfficeName: input.BuyerOfficeName ?? null };
-  const [agent] = await tx
-    .select({ MemberKey: member.MemberKey, MemberFullName: member.MemberFullName, OfficeKey: member.OfficeKey, OfficeName: office.OfficeName })
+  const [named] = await tx
+    .select({ MemberKey: member.MemberKey, MemberFullName: member.MemberFullName, OsmlsRole: member.OsmlsRole, OfficeKey: member.OfficeKey, OfficeName: office.OfficeName })
     .from(member)
     .leftJoin(office, eq(office.OfficeKey, member.OfficeKey))
-    .where(and(eq(member.MemberMlsId, input.BuyerAgentMemberId ?? ""), eq(member.OsmlsRole, "agent")));
-  if (!agent) return refuse("BuyerAgentMemberId", "No agent of this MLS has that member ID. Choose one from the list.");
-  if (current.OsmlsBuyerRepresentation === who && current.BuyerAgentKey === agent.MemberKey) {
+    .where(eq(member.MemberMlsId, input.BuyerAgentMemberId ?? ""));
+  // The agent already recorded, named again: the sale is left as it was recorded, whatever they are now.
+  if (named && current.OsmlsBuyerRepresentation === who && current.BuyerAgentKey === named.MemberKey) {
     const { OsmlsBuyerRepresentation, BuyerAgentKey, BuyerOfficeKey, BuyerAgentFullName, BuyerOfficeName } = current;
     return { OsmlsBuyerRepresentation, BuyerAgentKey, BuyerOfficeKey, BuyerAgentFullName, BuyerOfficeName };
   }
+  const agent = named?.OsmlsRole === "agent" ? named : undefined;
+  if (!agent) return refuse("BuyerAgentMemberId", "No agent of this MLS has that member ID. Choose one from the list.");
   if (!agent.OfficeKey || !agent.OfficeName) return refuse("BuyerAgentMemberId", "That agent is not in an office.");
   return { OsmlsBuyerRepresentation: who, BuyerAgentKey: agent.MemberKey, BuyerOfficeKey: agent.OfficeKey, BuyerAgentFullName: agent.MemberFullName, BuyerOfficeName: agent.OfficeName };
 }
@@ -421,6 +424,8 @@ export async function updateListing(
     const changed = [
       ...TRACKED_FIELDS.filter((f) => asText(current[f]) !== asText(input[f])).map((f) => ({ field: f as string, previous: asText(current[f]), next: asText(input[f]) })),
       ...changedAnswers(answersBefore, answers).map((f) => ({ field: f, previous: answerAsText(answersBefore[f]), next: answerAsText(answers[f]) })),
+      // Who the buyer's agent and office are, apart from what they are called: two agents can share a name and an office.
+      ...(["BuyerAgentKey", "BuyerOfficeKey"] as const).filter((f) => current[f] !== buyer[f]).map((f) => ({ field: f as string, previous: current[f], next: buyer[f] })),
     ];
     if (changed.length === 0) return { listing: current, changedFields: [] };
 

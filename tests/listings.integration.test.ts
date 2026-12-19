@@ -313,7 +313,7 @@ describe("the buyer's side of a sale (rehearsal scenario O4)", () => {
     const { changedFields } = await updateListing(listingAgent, key, sale({ OsmlsBuyerRepresentation: "Agent of this MLS", BuyerAgentMemberId: `${buyers.MemberFullName}, ${theirOffice.OfficeName} (AG2001)`, BuyerAgentFullName: "Typed By Mistake" }));
     const recorded = { OsmlsBuyerRepresentation: "Agent of this MLS", BuyerAgentKey: buyers.MemberKey, BuyerOfficeKey: theirOffice.OfficeKey, BuyerAgentFullName: buyers.MemberFullName, BuyerOfficeName: theirOffice.OfficeName };
     expect(await stored(key)).toEqual({ StandardStatus: "Closed", ...recorded });
-    expect(changedFields).toEqual(expect.arrayContaining(["OsmlsBuyerRepresentation", "BuyerAgentFullName", "BuyerOfficeName"]));
+    expect(changedFields).toEqual(expect.arrayContaining(["OsmlsBuyerRepresentation", "BuyerAgentFullName", "BuyerOfficeName", "BuyerAgentKey", "BuyerOfficeKey"]));
     const history = await historyFor(key);
     expect(history.find((h) => h.FieldName === "BuyerAgentFullName")).toMatchObject({ PreviousValue: null, NewValue: buyers.MemberFullName, ChangedByMemberID: "AG1001" });
 
@@ -326,6 +326,49 @@ describe("the buyer's side of a sale (rehearsal scenario O4)", () => {
       expect(await stored(key)).toEqual({ StandardStatus: "Closed", ...recorded });
     } finally {
       await db.update(member).set({ OfficeKey: buyers.OfficeKey }).where(eq(member.MemberKey, buyers.MemberKey));
+    }
+  });
+
+  it("stays correctable when the buyer's agent has since become MLS staff", async () => {
+    const key = await pending();
+    const [buyers] = await db.select().from(member).where(eq(member.MemberMlsId, "AG2001"));
+    await updateListing(listingAgent, key, sale({ OsmlsBuyerRepresentation: "Agent of this MLS", BuyerAgentMemberId: "AG2001" }));
+    const before = await stored(key);
+    await db.update(member).set({ OsmlsRole: "staff", OfficeKey: null }).where(eq(member.MemberKey, buyers.MemberKey));
+    try {
+      const { changedFields } = await updateListing(staff, key, sale({ OsmlsBuyerRepresentation: "Agent of this MLS", BuyerAgentMemberId: "AG2001", PublicRemarks: "Corrected." }), "Remarks corrected");
+      expect(changedFields).toEqual(["PublicRemarks"]);
+      expect(await stored(key)).toEqual(before);
+      // They cannot be named on another sale now.
+      await expect(updateListing(listingAgent, await pending(), sale({ OsmlsBuyerRepresentation: "Agent of this MLS", BuyerAgentMemberId: "AG2001" }))).rejects.toMatchObject({ fieldErrors: { BuyerAgentMemberId: expect.stringContaining("No agent of this MLS") } });
+    } finally {
+      await db.update(member).set({ OsmlsRole: "agent", OfficeKey: buyers.OfficeKey }).where(eq(member.MemberKey, buyers.MemberKey));
+    }
+  });
+
+  it("tells two agents of the same name and office apart", async () => {
+    const key = await pending();
+    const [buyers] = await db.select().from(member).where(eq(member.MemberMlsId, "AG2001"));
+    const twinId = `TW${Date.now()}`;
+    const { createMember } = await import("../src/lib/members");
+    const smtp = process.env.SMTP_URL;
+    delete process.env.SMTP_URL;
+    const { member: twin } = await createMember(staff as typeof buyers, {
+      firstName: buyers.MemberFirstName, lastName: buyers.MemberLastName, email: `${twinId}@osmls.example`, memberId: twinId, role: "agent", officeKey: buyers.OfficeKey!, phone: "",
+    }).finally(() => {
+      process.env.SMTP_URL = smtp;
+    });
+    expect(twin.MemberFullName).toBe(buyers.MemberFullName);
+    try {
+      await updateListing(listingAgent, key, sale({ OsmlsBuyerRepresentation: "Agent of this MLS", BuyerAgentMemberId: "AG2001" }));
+      const { changedFields } = await updateListing(staff, key, sale({ OsmlsBuyerRepresentation: "Agent of this MLS", BuyerAgentMemberId: twinId }), "The other agent of that name");
+      expect(changedFields).toEqual(["BuyerAgentKey"]);
+      expect((await stored(key)).BuyerAgentKey).toBe(twin.MemberKey);
+      expect((await historyFor(key)).filter((h) => h.FieldName === "BuyerAgentKey").map((h) => [h.PreviousValue, h.NewValue, h.OsmlsCorrectionReason])).toEqual(
+        expect.arrayContaining([[null, buyers.MemberKey, null], [buyers.MemberKey, twin.MemberKey, "The other agent of that name"]]),
+      );
+    } finally {
+      await db.update(member).set({ MemberStatus: "Inactive" }).where(eq(member.MemberKey, twin.MemberKey));
     }
   });
 
