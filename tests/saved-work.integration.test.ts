@@ -36,7 +36,7 @@ const NO_SUCH_KEY = "00000000-0000-4000-8000-000000000000";
 const criteria = (changes: Partial<SearchCriteria> = {}): SearchCriteria => ({ ...DEFAULT_CRITERIA, city: "Port Alder", ...changes });
 
 const listingFields = (changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
   StreetNumber: String(++serial), StreetName: `Saved Work St ${run}`, City: "Testville", StateOrProvince: "WA",
   PostalCode: "96555", BedroomsTotal: "3", BathroomsTotalInteger: "2", ...changes,
 });
@@ -285,7 +285,7 @@ describe("collections belong to their creator", () => {
     expect(JSON.stringify(before)).not.toContain(secret);
 
     await updateListing(owner, listing.ListingKey, { ...fields, StandardStatus: "Pending" });
-    await updateListing(owner, listing.ListingKey, { ...fields, StandardStatus: "Closed", ClosePrice: "490000", CloseDate: "2026-02-01" });
+    await updateListing(owner, listing.ListingKey, { ...fields, StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "490000", CloseDate: "2026-02-01" });
     const after = (await getCollection(who.otherOffice, theirs.CollectionKey))!;
     // The listing stays in the collection and shows as it is now.
     expect(after.rows[0].listing).toMatchObject({ StandardStatus: "Closed", ClosePrice: 490000 });

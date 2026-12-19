@@ -45,6 +45,7 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await expect(page.getByLabel("Street name")).toBeFocused();
 
   await page.getByLabel("Listing contract date").fill("2026-01-05");
+  await page.getByLabel("Listing agreement expires").fill("2999-12-31");
   await page.getByLabel("Street number").fill("42");
   await page.getByLabel("Street name").fill(street);
   await page.getByLabel("City").fill("Port Alder");
@@ -73,6 +74,9 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Changes saved.");
   await expect(page.getByTestId("list-price")).toHaveText("$510,000");
+  // The listing agent is shown when the agreement ends, and told who else can see it.
+  await expect(page.getByText("Listing agreement expires")).toBeVisible();
+  await expect(page.getByText("(seen only by the listing agent and MLS staff)")).toBeVisible();
   await signOut(page);
 
   // --- Another agent finds it ---
@@ -91,7 +95,9 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   const photoUrl = (await img.getAttribute("src"))!;
   expect((await page.request.get(photoUrl)).headers()["content-type"]).toBe("image/png");
-  // Not their listing: no edit, no history.
+  // Not their listing: no edit, no history, and nothing of when its agreement ends, on the page or in what the page was sent.
+  await expect(page.getByText("Listing agreement expires")).toHaveCount(0);
+  expect(await (await page.request.get(page.url())).text()).not.toMatch(/2999|Dec(ember)? 31/);
   await expect(page.getByRole("link", { name: "Edit listing" })).toHaveCount(0);
   await expect(page.getByTestId("history-table")).toHaveCount(0);
   const listingUrl = page.url();
@@ -133,6 +139,23 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await expect(correction).toContainText("Morgan Ellis");
   await expect(correction).toContainText("Bedroom count verified against county record.");
   await expect(correction).toContainText("Bedrooms Total");
+
+  // Staff correct the price the listing was first entered at. It is not a price change.
+  await page.getByRole("link", { name: "Correct listing" }).click();
+  const original = page.getByTestId("original-price");
+  await original.getByLabel("Original list price").fill("530,000");
+  await original.getByRole("button", { name: "Correct original price" }).click();
+  await expect(original.getByLabel("Reason for the correction")).toBeFocused();
+  await original.getByLabel("Reason for the correction").fill("First entered as 525,000 in error.");
+  await original.getByRole("button", { name: "Correct original price" }).click();
+  await expect(original.getByRole("status")).toContainText("Original list price corrected.");
+  await page.goto(listingUrl);
+  await expect(page.getByText("$530,000").first()).toBeVisible();
+  const fixed = row("Original List Price");
+  await expect(fixed).toContainText("$525,000");
+  await expect(fixed).toContainText("$530,000");
+  await expect(fixed).toContainText("First entered as 525,000 in error.");
+  await expect(row("Price Change")).toHaveCount(1);
   await signOut(page);
 
   // Signed out, the listing and its photo are not reachable.

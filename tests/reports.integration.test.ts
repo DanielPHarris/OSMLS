@@ -38,7 +38,7 @@ let serial = 0;
 
 const fields = (changes: Record<string, unknown> = {}) => ({
   StandardStatus: "Active", PropertyType: "Residential", ListPrice: String(300000 + ++serial * 1000),
-  ListingContractDate: "2026-01-01", StreetNumber: String(serial), StreetName: "Report Rd", City: CITY,
+  ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31", StreetNumber: String(serial), StreetName: "Report Rd", City: CITY,
   StateOrProvince: "WA", PostalCode: "96556", BedroomsTotal: "3", BathroomsTotalInteger: "2",
   CountyOrParish: "Markshire", ParcelNumber: `PARCEL-${run}-${serial}`,
   ShowingInstructions: SHOWING_MARK, LockBoxLocation: LOCKBOX_MARK, ...changes,

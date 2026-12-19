@@ -3,7 +3,7 @@ import Link from "next/link";
 import { signOut } from "./actions";
 import { AdminMenu } from "@/components/admin-menu";
 import { PhoneMenu, type MenuLink } from "@/components/phone-menu";
-import { can, canSeeMembers } from "@/lib/access";
+import { can, canSeeMembers, isStaff } from "@/lib/access";
 import { hasInventedPeople } from "@/lib/installation";
 import { getCurrentMember } from "@/lib/session";
 import "./globals.css";
@@ -33,6 +33,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         ...(can(current, "compliance") ? [{ href: "/admin/flags", label: "Flags" }] : []),
         ...(can(current, "imports") ? [{ href: "/admin/imports", label: "Imports" }] : []),
         ...(can(current, "data") ? [{ href: "/admin/data-access", label: "Data access" }] : []),
+        ...(isStaff(current) ? [{ href: "/admin/expiration", label: "Listing expiry" }] : []),
         ...(can(current, "settings") ? [{ href: "/admin/settings", label: "Settings" }, { href: "/admin/operations", label: "Operations" }] : []),
       ]
     : [];

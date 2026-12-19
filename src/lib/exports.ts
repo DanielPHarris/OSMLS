@@ -27,7 +27,7 @@ export const CLIENT_EXPORT_COLUMNS = [
   "ListingId", "StandardStatus", "PropertyType", "ListPrice", "ClosePrice", "CloseDate", "UnparsedAddress", "City", "StateOrProvince", "PostalCode",
   "BedroomsTotal", "BathroomsTotalInteger", "LivingArea", "LotSizeAcres", "YearBuilt", "PublicRemarks", "ListAgentFullName", "ListOfficeName",
 ] as const;
-export const AGENT_EXPORT_COLUMNS = [...CLIENT_EXPORT_COLUMNS, "OriginalListPrice", "CountyOrParish", "ParcelNumber", "DaysOnMarket", "CumulativeDaysOnMarket"] as const;
+export const AGENT_EXPORT_COLUMNS = [...CLIENT_EXPORT_COLUMNS, "OriginalListPrice", "CountyOrParish", "ParcelNumber", "DaysOnMarket", "CumulativeDaysOnMarket", "BuyerAgentFullName", "BuyerOfficeName"] as const;
 export const exportColumns = (kind: ExportKind): readonly string[] => (kind === "client" ? CLIENT_EXPORT_COLUMNS : AGENT_EXPORT_COLUMNS);
 
 type Cell = string | number | null;
@@ -70,6 +70,8 @@ export async function searchExport(viewer: Member | null, criteria: SearchCriter
         ParcelNumber: row.listing.ParcelNumber,
         DaysOnMarket: row.marketTime.daysOnMarket,
         CumulativeDaysOnMarket: row.marketTime.cumulativeDaysOnMarket,
+        BuyerAgentFullName: row.listing.BuyerAgentFullName,
+        BuyerOfficeName: row.listing.BuyerOfficeName,
       };
       // Each cell is taken by column name from one of those two, so nothing else about the listing can reach the file.
       return exportColumns(kind).map((column) => (CLIENT_EXPORT_COLUMNS as readonly string[]).includes(column) ? (shared[column] ?? null) : (further[column] ?? null));

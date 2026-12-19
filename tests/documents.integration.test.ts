@@ -52,7 +52,7 @@ const input = (changes: Record<string, unknown> = {}) => ({
   StandardStatus: "Active",
   PropertyType: "Residential",
   ListPrice: "500000",
-  ListingContractDate: "2026-01-15",
+  ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: "5",
   StreetName: "Document Test Ct",
   City: "Testville",
@@ -380,7 +380,7 @@ describe("who may manage documents", () => {
     const listing = await newListing();
     const doc = await addDocument(who.listingAgent, listing.ListingKey, { bytes: pdf("x"), name: "Final", permission: "Private" });
     await updateListing(who.listingAgent, listing.ListingKey, input({ StandardStatus: "Pending" }));
-    await updateListing(who.listingAgent, listing.ListingKey, input({ StandardStatus: "Closed", ClosePrice: "490000", CloseDate: "2026-02-01" }));
+    await updateListing(who.listingAgent, listing.ListingKey, input({ StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "490000", CloseDate: "2026-02-01" }));
     await expect(removeDocument(who.listingAgent, doc.MediaKey)).rejects.toThrow(/only be changed by MLS staff/);
     await expect(addDocument(who.listingAgent, listing.ListingKey, { bytes: pdf("y"), name: "Late", permission: "Private" })).rejects.toThrow(
       /only be changed by MLS staff/,
@@ -497,7 +497,7 @@ describe("who may read showing instructions", () => {
     await updateListing(
       who.listingAgent,
       listing.ListingKey,
-      input({ ...SHOWING, StandardStatus: "Closed", ClosePrice: "490000", CloseDate: "2026-02-01" }),
+      input({ ...SHOWING, StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "490000", CloseDate: "2026-02-01" }),
     );
     for (const name of ["listingAgent", "sameOffice", "staff"] as const)
       expect((await showingOf(listing.ListingKey, who[name])).visible, name).toBe(true);

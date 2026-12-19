@@ -21,6 +21,8 @@ type Props = {
   cancelHref: string;
   mapConfig: MapConfig;
   showingChoices: Pick<Choices, "requirements" | "contactTypes" | "lockBoxTypes">;
+  /** Agents of this MLS, offered when naming the buyer's agent in a sale. */
+  members: readonly string[];
 };
 
 export function ListingForm(props: Props) {
@@ -30,7 +32,7 @@ export function ListingForm(props: Props) {
   return <Questions key={state.tries} {...props} state={state} action={action} pending={pending} />;
 }
 
-function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorrection, cancelHref, mapConfig, showingChoices, state, action, pending }: Omit<Props, "listingKey"> & { state: FormState; action: (data: FormData) => void; pending: boolean }) {
+function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorrection, cancelHref, mapConfig, showingChoices, members, state, action, pending }: Omit<Props, "listingKey"> & { state: FormState; action: (data: FormData) => void; pending: boolean }) {
   const [values, setValues] = useState<Record<string, string>>(() => ({ ...initial, ...state.values }));
   const propertyType = values.PropertyType ?? "";
   const questions = questionsFor(fields, propertyType, false);
@@ -53,7 +55,7 @@ function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorre
         onChange={(changes) => setValues((now) => ({ ...now, ...changes }))}
         errors={errors}
         needed={needed}
-        choices={{ statuses: statusOptions, propertyTypes, ...showingChoices }}
+        choices={{ statuses: statusOptions, propertyTypes, members, ...showingChoices }}
         mapConfig={mapConfig}
         open={open}
         aboutType={

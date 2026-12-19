@@ -76,7 +76,7 @@ const home = (
 });
 const pending = (daysAgo: number) => ({ daysAgo, set: { StandardStatus: "Pending" as const } });
 // The sale date is filled in from daysAgo when the change is applied.
-const closed = (daysAgo: number, price: number) => ({ daysAgo, set: { StandardStatus: "Closed" as const, ClosePrice: price } });
+const closed = (daysAgo: number, price: number) => ({ daysAgo, set: { StandardStatus: "Closed" as const, OsmlsBuyerRepresentation: "No agent" as const, ClosePrice: price } });
 
 const homes: Home[] = [
   // For sale. The first is also the subject of the comparables below.
@@ -363,7 +363,8 @@ const { timeZone } = await latestSettings();
 let photoCount = 0;
 for (const h of before.absent) {
   const at = ago(h.enteredDaysAgo);
-  const current: ListingInput = { ...h.fields, ListingContractDate: localDate(at, timeZone) };
+  // Every demo agreement runs for six months from today, so that none ends while the demonstration is being looked at.
+  const current: ListingInput = { ...h.fields, ListingContractDate: localDate(at, timeZone), ExpirationDate: localDate(ago(-180), timeZone) };
   const created = await createListing(agent, current, { at });
   // Photos first: once a listing has closed, only MLS staff may change it.
   for (const bytes of sources.get(h.fields.ParcelNumber ?? "") ?? []) {

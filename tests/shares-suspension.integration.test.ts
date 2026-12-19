@@ -41,7 +41,7 @@ async function agentWithListing() {
     await createMember(admin, { firstName: "Sharing", lastName: `Agent${n}`, email: `sharing-${run}-${n}@osmls.example`, memberId: `SS${run}-${n}`, role: "agent", officeKey: office, phone: "" })
   ).member;
   const listing = await createListing(agent, {
-    StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+    StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
     StreetNumber: String(n), StreetName: `Suspension Rd ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98994",
     BedroomsTotal: "3", BathroomsTotalInteger: "2",
   });

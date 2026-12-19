@@ -19,7 +19,7 @@ let agent: Member;
 let definitions: FieldDefinition[];
 const CITY = "Port Searchley";
 const input = (changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-15",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: "1", StreetName: "Finder Ave", City: CITY, StateOrProvince: "WA", PostalCode: "98997",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", ...changes,
 });
@@ -163,7 +163,7 @@ describe("one question left blank", () => {
 describe("a period that moves with the day", () => {
   const sold = (n: string, CloseDate: string) => make(n, { StandardStatus: "Active" }).then(async (l) => {
     await updateListing(agent, l.ListingKey, input({ StreetNumber: n, StandardStatus: "Pending" }));
-    await updateListing(agent, l.ListingKey, input({ StreetNumber: n, StandardStatus: "Closed", ClosePrice: "490000", CloseDate }));
+    await updateListing(agent, l.ListingKey, input({ StreetNumber: n, StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "490000", CloseDate }));
   });
 
   it("means the days before the search is run, where typed dates stay as typed", async () => {
@@ -198,7 +198,7 @@ describe("a period that moves with the day", () => {
     for (const [n, back] of [["1", 5], ["2", 60]] as const) {
       const l = await createListing(agent, { ...long, StreetNumber: n });
       await updateListing(agent, l.ListingKey, { ...long, StreetNumber: n, StandardStatus: "Pending" });
-      await updateListing(agent, l.ListingKey, { ...long, StreetNumber: n, StandardStatus: "Closed", ClosePrice: "1", CloseDate: day(back) });
+      await updateListing(agent, l.ListingKey, { ...long, StreetNumber: n, StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "1", CloseDate: day(back) });
     }
     const keys = await db.select({ n: property.StreetNumber, key: property.ListingKey }).from(property).where(eq(property.City, CITY)).orderBy(asc(property.StreetNumber));
     expect((await getActivity(agent, saved.SavedSearchKey))!.matching.map((l) => l.ListingKey)).toEqual([keys[0].key]);

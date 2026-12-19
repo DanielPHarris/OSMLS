@@ -902,6 +902,45 @@ The maintainer has since added one phase:
    Not included: two-step sign-in, a screen for staff to manage fields, broker access,
    backups kept elsewhere, and migration.
 
+10. The listing record. A listing's record is complete and stays true: a wrongly entered
+    original price can be corrected, a sale names the buyer's side, and a listing leaves
+    the market when its agreement ends.
+
+    Approved by the maintainer on 2026-12-18. Five steps on one branch, reviewed after
+    each, with one pull request for the phase.
+
+    | Step | Delivers | Status |
+    | --- | --- | --- |
+    | 0 | An agent who has left a brokerage can no longer change its listings, or read what only the listing agent may. Changing an office's brokerage needs a reason, and confirming where it holds open listings | Built 2026-12-18 and reviewed |
+    | 1 | MLS staff can correct a listing's original list price, as a correction and not a price change | Built 2026-12-18 and reviewed |
+    | 2 | A sale says who represented the buyer: an agent of this MLS, an agent outside it, or no agent. Prices are checked to the cent as written | Built 2026-12-18 and reviewed |
+    | 3 | Every new listing records when its agreement ends, shown only to the listing agent and MLS staff. History can record a change OSMLS made by itself, with the rule applied | Built 2026-12-18 and reviewed |
+    | 4 | A listing is marked Expired by itself when its agreement ends, by rules MLS staff set, and its agent is told beforehand and afterwards | Built 2026-12-18 |
+
+    Rules across the phase:
+    - **The date an agreement ends is confidential.** It is kept apart from the listing, so
+      nothing that reads a listing can pass it on, and is in no feed, report or export.
+    - **Which statuses expire, and when, are settings and not program code,** because MLSs
+      differ. By default a listing that is on the market, held or withdrawn expires at the
+      end of the agreement's last day, and a sale in progress never does by itself.
+    - **A change of rule never reaches back.** A listing already past its date when a rule
+      changes is left as it is, for MLS staff to deal with.
+    - **OSMLS acts under its own name.** A change it makes by itself is recorded as its
+      own, with the rule in words and the version of the settings. It is never given a
+      member's account.
+    - **An agreement's end takes effect at the end of its last day, in the MLS's time
+      zone,** however late the listing is marked. Searches and feeds show the earlier
+      status until then, about an hour at most as shipped.
+    - **A listing entered before this phase has no date,** and never expires by itself.
+
+    This is the first rule in OSMLS made a setting because MLSs differ on it. It does not
+    make every rule a setting: evidence that MLSs really differ decides each one.
+
+    Not included: a broker role, or passing a listing to another agent; agents bringing
+    back their own expired listing; concessions and financing; reminders of an overdue
+    closing, and any other automatic status change; telling outside systems that a listing
+    has left the public feed; which status changes an agent may make, as a setting.
+
 Nothing else is planned here until the maintainer sets a new scope. Other ideas are
 kept in [docs/proposals](docs/proposals/README.md) and are not commitments.
 

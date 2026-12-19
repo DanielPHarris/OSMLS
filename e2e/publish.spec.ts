@@ -30,7 +30,7 @@ async function finished(page: Page) {
   const street = `Reviewed Rd ${run}-${++serial}`;
   const key = await newListing(page);
   await page.getByLabel("Property type").selectOption("Residential");
-  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "wa"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
+  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Listing agreement expires", "2999-12-31"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "wa"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
     await page.getByLabel(label).fill(value);
   await saved(page);
   return { key, street };
@@ -46,6 +46,9 @@ test("an agent looks a listing over as others will see it, and publishes it with
   await page.getByRole("button", { name: "Make photo 2 the main photo" }).click();
   await review(page);
   const shown = page.getByTestId("review-listing");
+  // When the agreement ends is said first, apart from what other members will see.
+  await expect(page.getByTestId("review-expiration")).toContainText("Listing agreement expires");
+  await expect(page.getByTestId("review-listing")).not.toContainText("agreement expires");
   await expect(shown).toContainText(`42 ${street}, Port Alder, WA 98001`);
   await expect(shown).toContainText("$525,000");
   await expect(shown.getByRole("img")).toHaveCount(2);

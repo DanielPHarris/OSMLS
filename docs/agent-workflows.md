@@ -22,6 +22,59 @@ Rules behind it:
 
 - A listing agent can change only their own listings, and not once a listing is
   Closed, Canceled, or Expired. After that, only a staff correction can change it.
+- The original list price is the price a listing was first entered at, and is set
+  once. If it was entered wrongly, MLS staff correct it from the listing's
+  correction page, with a reason. That is recorded as a correction, not as a price
+  change: the list price and the time it last changed stay as they were, and
+  saved-search activity and alerts do not report a price movement.
+- **Closing a sale** needs a close price, a close date, and who represented the
+  buyer, one of three:
+  - an agent of this MLS, chosen by typing their name. They are recorded with the
+    office they are in at that moment, and the sale keeps both if they later move;
+  - an agent outside this MLS, by their name and their office's name;
+  - no agent.
+
+  The listing agent may be the buyer's agent too. Members see the buyer's side on
+  the sold listing and in the agent export. It is not on a client copy or in the
+  public display feed; the full feed carries it (BuyerAgentKey, BuyerOfficeKey,
+  BuyerAgentFullName, BuyerOfficeName; the keys only for an agent of this MLS, and
+  none of the four where the buyer had no agent). Sales recorded before this was
+  asked show "Not recorded" until MLS staff add it. Afterwards, like anything on a
+  closed listing, it is changed only by a staff correction.
+- **When the listing agreement ends.** Every new listing says so, by a date after
+  the agreement began and still to come. It is confidential:
+  - Only the listing agent and MLS staff are shown it. Colleagues in the same
+    office are not, nor is an agent who has since left the brokerage.
+  - It is kept apart from the rest of the listing, so it is not in search, reports,
+    client copies, exports or either data feed, and cannot be searched or sorted by.
+  - The listing agent can move it later, to extend the agreement. Moving it
+    earlier, or any other exception, is a staff correction with a reason.
+  - It can be changed and never removed. The date first given, and every change
+    with who made it, stay in the listing's history, which MLS staff read.
+  - A listing entered before this was asked has no date, and is not asked for one
+    until someone gives it one.
+
+- **When the agreement ends, the listing expires by itself.** At the end of the
+  agreement's last day, in the MLS's time zone, OSMLS marks the listing Expired and
+  it leaves the market. Which statuses this applies to is the MLS's rule
+  ([administration](administration.md#listing-expiry)); as shipped, a listing that is
+  Coming Soon, Active, on Hold or Withdrawn expires, and one that is Active Under
+  Contract or Pending does not.
+  - The listing agent is emailed beforehand, 7 days as shipped, and again when it has
+    expired. To keep the listing on the market, extend the date before its last day
+    is over.
+  - From the end of that day the agent can no longer change the listing, its photos or
+    its documents, even in the hour or so before OSMLS marks it. If the agreement was extended and the date was
+    not, MLS staff put it right.
+  - A listing does not go back to a status it would at once expire from. A sale that
+    falls through after the agreement's date returns to Active only with a new date.
+  - An agent can still mark a listing Expired by hand.
+- Prices are kept to the cent. A list, close or original list price written more
+  finely than that is refused, not rounded.
+- An agent who has left the brokerage that holds a listing can no longer change it,
+  or read what only its listing agent may read, though the listing still names
+  them. Moving between a brokerage's own offices changes nothing. See
+  [administration](administration.md).
 - History is written in the same database transaction as the change it describes.
   The database refuses any attempt to edit or delete a history row.
 - Photos and listings are visible only to signed-in, active members.

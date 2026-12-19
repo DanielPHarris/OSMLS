@@ -43,7 +43,7 @@ Added 2026-12-15, after reading three MLSs' published residential entry forms an
 lists: one small, one large and one very large. All three had these, and OSMLS has none.
 They are not yet designed, and the comparison has not been rechecked.
 
-- Expiration date (see [concepts](concepts.md) for automatic expiry)
+- Expiration date: implemented in phase 10 of the charter, kept apart from the listing because it is confidential
 - Remarks for members only, never shown to clients or served in a public feed
 - Co-listing agent
 - Where the living area figure came from

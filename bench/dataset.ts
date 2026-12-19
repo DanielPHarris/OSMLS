@@ -9,7 +9,7 @@ import { createListing } from "../src/lib/listings";
 
 /** What the entry form would send for the listing with this number. Its price is what a price change alters. */
 export const formFor = (streetNumber: string, city: string, price: number) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: String(price), ListingContractDate: "2026-01-01",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: String(price), ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
   StreetNumber: streetNumber, StreetName: "Bench St", City: city, StateOrProvince: "WA", PostalCode: "96562",
   BedroomsTotal: "3", BathroomsTotalInteger: "2",
 });

@@ -69,6 +69,7 @@ test("documents and showing instructions reach only those allowed to see them", 
   await newListing(page);
   await page.getByLabel("Property type").selectOption("Residential");
   await page.getByLabel("Listing contract date").fill("2026-01-05");
+  await page.getByLabel("Listing agreement expires").fill("2999-12-31");
   await page.getByLabel("List price").fill("640000");
   await page.getByLabel("Street number").fill("17");
   await page.getByLabel("Street name").fill(street);
@@ -242,9 +243,22 @@ test("documents and showing instructions reach only those allowed to see them", 
   await page.goto(`${listingPath}/edit`);
   await page.getByLabel("Status").selectOption("Closed");
   await page.getByLabel("Close price").fill("630000");
-  await page.getByLabel("Close date").fill(new Date().toISOString().slice(0, 10));
+  // Yesterday by the server's clock, which is never later than today by the MLS's own: in its evening the server's date is already tomorrow's.
+  await page.getByLabel("Close date").fill(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
+  await page.getByRole("button", { name: "Save changes" }).click();
+  // A sale has to say who represented the buyer. What was typed is kept.
+  await expect(page.getByText("A closed listing needs to say who represented the buyer.")).toBeVisible();
+  await expect(page.getByLabel("Close price")).toHaveValue("630000");
+  await page.getByLabel("Buyer represented by").selectOption("Agent of this MLS");
+  // The agents of the MLS are offered by name and office, with the member ID at the end.
+  const offered = await page.locator("#suggest-BuyerAgentMemberId option").evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+  const buyersAgent = offered.find((o) => o.endsWith("(AG2001)"))!;
+  expect(buyersAgent).toMatch(/^.+, .+ \(AG2001\)$/);
+  await page.locator('input[name="BuyerAgentMemberId"]').fill(buyersAgent);
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Changes saved.");
+  await expect(page.getByText(`Buyer represented by`)).toBeVisible();
+  await expect(page.getByText(buyersAgent.replace(/ \(AG2001\)$/, ""))).toBeVisible();
 
   await expectShowing("listingAgent", true);
   await expectShowing("sameOffice", true);

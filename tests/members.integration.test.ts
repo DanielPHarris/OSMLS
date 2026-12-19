@@ -349,7 +349,7 @@ describe("details and role", () => {
   it("sets the office with the role, and leaves the member's listings with the office recorded on them", async () => {
     const { member: made } = await add();
     const listing = await createListing(await fresh(made), {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: String(++serial), StreetName: "Admin Ave", City: `Admin${run}`, StateOrProvince: "WA", PostalCode: "96564",
       BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });
@@ -402,7 +402,7 @@ describe("suspension", () => {
     const made = await fresh((await add()).member);
     const city = `Suspended${run}`;
     const listing = await createListing(made, {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: String(++serial), StreetName: "Admin Ave", City: city, StateOrProvince: "WA", PostalCode: "96564",
       BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });
@@ -413,7 +413,7 @@ describe("suspension", () => {
     await setAlertFrequency(made, key, "daily");
     delete process.env.SMTP_URL;
     await updateListing(made, listing.ListingKey, {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "480000", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "480000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: listing.StreetNumber, StreetName: "Admin Ave", City: city, StateOrProvince: "WA", PostalCode: "96564",
       BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });

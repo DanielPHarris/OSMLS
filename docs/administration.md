@@ -105,12 +105,34 @@ header and on each member's page.
   branches cannot be deactivated, and an active branch cannot be added under,
   moved under, or reactivated under an inactive main office.
 - **Moving an agent** needs a reason. Their listings keep the office recorded on
-  them and they remain the listing agent. What the old office's membership let
+  them and still name them as the listing agent.
+  - **Within one brokerage** (a main office and its branches) nothing else changes:
+    they go on working on their listings.
+  - **To another brokerage,** they can no longer change the old brokerage's
+    listings, photos or documents, or read what only the listing agent may read.
+    The listing page tells them so. Until a listing is dealt with, only MLS staff
+    can change it, as a correction with a reason. OSMLS has no way yet to pass a
+    listing to another agent.
+  - The same follows if their office is moved to another brokerage.
+
+  What the old office's membership let
   them see of colleagues' listings goes on their next request, including in a
   session already open, and the new office's comes. Saved work, client links, and
   alerts are untouched.
-- **Reasons and the record.** Deactivating, reactivating, and moving each need a
-  reason. Every change to an office is recorded with who, what, and when, and is
+- **Changing an office's brokerage** needs a reason. A listing is held by the
+  brokerage its office belongs to, so putting an office under another main office
+  changes which brokerage holds its listings, and with that who may change them and
+  read their private details. Where the office has open listings, the screen says
+  how many, and the change is refused until staff confirm they are authorized to
+  make it. The number is kept with the reason. No listing is transferred by this;
+  it is meant for correcting how offices are grouped.
+- **Changes OSMLS makes by itself.** A listing's history can record a change that
+  no person made: it shows OSMLS as the author, with the rule that was applied in
+  words, and where the rule came from settings, which version of them. OSMLS is
+  never shown under a member's name. Expiring a listing whose agreement has ended is
+  the one such change so far.
+- **Reasons and the record.** Deactivating, reactivating, moving, and changing a
+  brokerage each need a reason. Every change to an office is recorded with who, what, and when, and is
   shown on the office's page; a move is recorded on the member.
 - **One at a time.** Every change to an office's status or brokerage, and every
   move and reinstatement, takes the same MLS-wide turn as status and role changes,
@@ -189,6 +211,55 @@ at **Administration**, then **Settings**. No redeployment or restart is involved
 Not included: custom roles or groups, staff limited to particular offices,
 permissions for agents or brokers, settings that apply from a date or differ by
 office, and settings for comparables.
+
+## Listing expiry
+
+A listing leaves the market when its listing agreement ends. MLS staff see this on
+the **Listing expiry** screen; those who hold "Manage settings" change its rules.
+
+- **The rules are this MLS's own.** For each status a listing can be in, a number of
+  days after the agreement's last day, or blank for never. 0 is the end of that day,
+  in the MLS's time zone. And a number of days of warning to the listing agent, 0 for
+  none. MLSs differ on these, which is why they are settings.
+- **As shipped:** Coming Soon, Active, Hold and Withdrawn expire at the end of the
+  last day; Active Under Contract and Pending never do by themselves; 7 days'
+  warning.
+- **A change is a new version,** with who made it and why, shown in the change
+  record. Nothing stored is altered.
+- **A change never reaches back.** A new rule for a status applies to agreements that
+  end after it was saved, however many days the rule then waits. A listing whose
+  agreement had already ended at that moment is left exactly as it is. So making Pending listings expire does not take every overdue
+  pending sale off the market the moment it is saved. The screen says this before
+  you save, with how many open listings are past their dates now. Changing something
+  else, such as the days of warning, does not disturb a rule that was already in
+  force.
+- **How a listing is expired.** The scheduled command does it, about once an hour as
+  shipped, each listing by itself. It reads only the listings that are due, so
+  listings the rules leave alone, however many, never delay one that is. The status change is dated to the end of the
+  agreement's last day, so days on market are right however late it runs; the
+  listing's last-modified time is the real time, which is what a system reading the
+  feed asks about. History shows OSMLS as the author, with the rule in words and the
+  settings version.
+- **Until it is marked,** searches and the feeds show the listing in its earlier
+  status: up to an hour as shipped, longer if the scheduled command is not running.
+  Its agent cannot change it, its photos or its documents in that time. Run the
+  command more often to shorten it.
+- **Staff can always correct.** Extend an agreement that was extended, or put an
+  expired listing back with a new date. A listing cannot be moved, by anyone, into a
+  status it would at once expire from: give it the new date in the same correction.
+- **What is left to staff,** listed on the screen:
+  - open listings past their agreement's date, because their status never expires or
+    because a rule changed after they ran out;
+  - open listings whose agent has left the brokerage or is suspended, which only staff
+    can change and nobody is warned about;
+  - open listings with no date, entered before it was asked for, which never expire
+    by themselves.
+- **Email.** With no email set up, nothing is sent and listings expire all the same.
+  A warning the mail server did not take is tried again at the next run.
+
+Not included: agents bringing back their own expired listing, rules that begin on a
+future date or differ by office or property type, closing a pending sale on a date,
+and telling a system that reads the public feed that a listing has left it.
 
 ## Compliance flags and relisting links
 

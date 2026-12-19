@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "../db";
-import { account, historyTransactional, member, office, session, signInAttempt, user, verification, type Member } from "../db/schema";
+import { account, historyTransactional, member, office, session, signInAttempt, user, verification, type Member, type Property } from "../db/schema";
 import { can, canSeeMembers, capabilityOver } from "./access";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
@@ -510,6 +510,28 @@ export async function getMemberForAdmin(actor: Member | null, key: unknown) {
 }
 
 export const listOffices = () => db.select().from(office).orderBy(asc(office.OfficeName));
+
+/** How an agent is offered, and shown, where a sale names the buyer's agent: the member ID at the end is what is read back. */
+export const agentChoice = (a: { MemberFullName: string; OfficeName: string | null; MemberMlsId: string }) =>
+  `${a.MemberFullName}${a.OfficeName ? `, ${a.OfficeName}` : ""} (${a.MemberMlsId})`;
+
+/** The buyer's agent of a sale, where they are an agent of this MLS, as the entry form shows them: named as recorded at the sale. */
+export async function buyerAgentChoice(listing: Pick<Property, "BuyerAgentKey" | "BuyerAgentFullName" | "BuyerOfficeName">): Promise<string | null> {
+  if (!listing.BuyerAgentKey) return null;
+  const [agent] = await db.select({ MemberMlsId: member.MemberMlsId }).from(member).where(eq(member.MemberKey, listing.BuyerAgentKey));
+  return agent ? agentChoice({ MemberFullName: listing.BuyerAgentFullName ?? "", OfficeName: listing.BuyerOfficeName, MemberMlsId: agent.MemberMlsId }) : null;
+}
+
+/** Active agents, for naming the buyer's agent in a sale. Any signed-in member may see who the agents of the MLS are. */
+export async function listAgentChoices(): Promise<string[]> {
+  const rows = await db
+    .select({ MemberFullName: member.MemberFullName, OfficeName: office.OfficeName, MemberMlsId: member.MemberMlsId })
+    .from(member)
+    .leftJoin(office, eq(office.OfficeKey, member.OfficeKey))
+    .where(and(eq(member.OsmlsRole, "agent"), eq(member.MemberStatus, "Active")))
+    .orderBy(asc(member.MemberLastName), asc(member.MemberFirstName));
+  return rows.map(agentChoice);
+}
 
 /**
  * Suspends or reinstates a member, with a reason. Taken in turn with every

@@ -207,7 +207,7 @@ describe("the other conditions", () => {
   it("the real alert task counts a refused send as a failure", async () => {
     const [owner] = await db.select().from(member).where(eq(member.MemberMlsId, "AG1001"));
     const city = `Opsville${Date.now()}`;
-    const fields = { StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", StreetNumber: "1", StreetName: "Ops Ave", City: city, StateOrProvince: "WA", PostalCode: "96562", BedroomsTotal: "3", BathroomsTotalInteger: "2" };
+    const fields = { StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31", StreetNumber: "1", StreetName: "Ops Ave", City: city, StateOrProvince: "WA", PostalCode: "96562", BedroomsTotal: "3", BathroomsTotalInteger: "2" };
     const listing = await createListing(owner, fields);
     const saved = await createSavedSearch(owner, `Ops ${city}`, { ...DEFAULT_CRITERIA, city, statuses: [] });
     await setAlertFrequency(owner, saved.SavedSearchKey, "daily");
@@ -220,7 +220,7 @@ describe("the other conditions", () => {
       delivered.push(m);
     };
     try {
-      const run = await runScheduled({ now: after(25), send, tasks: [SCHEDULED_TASKS[0]], mediaDir: target.mediaDir });
+      const run = await runScheduled({ now: after(25), send, tasks: [SCHEDULED_TASKS.find((t) => t.name === "Send alerts")!], mediaDir: target.mediaDir });
       expect(run.tasks[0]).toMatchObject({ name: "Send alerts", outcome: "Failed" });
       expect(JSON.parse(run.tasks[0].detail).refused).toBeGreaterThanOrEqual(1);
       expect(run.outcome).toBe("Failed");

@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
-import { FieldError } from "@/components/messages";
+import { FieldError, Message } from "@/components/messages";
 import { mlsTimes } from "@/lib/market-time";
 import { canSeeMembers } from "@/lib/access";
 import { fieldLabel } from "@/lib/format";
-import { getOfficeForAdmin, listMainOffices } from "@/lib/offices";
+import { brokerageChangeWarning, getOfficeForAdmin, listMainOffices } from "@/lib/offices";
 import { requireMember } from "@/lib/session";
 import { setMainOfficeAction, setOfficeStatusAction, updateOfficeAction } from "../../../admin-actions";
 
@@ -15,7 +15,7 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
   // Null for anyone who may not administer, and for an office that does not exist, alike.
   const found = await getOfficeForAdmin(current, (await params).key);
   if (!found) notFound();
-  const { office: o, main, branches, members, history } = found;
+  const { office: o, main, branches, members, history, openListings } = found;
   const mainOffices = await listMainOffices();
   const officeNames = new Map(mainOffices.map((m) => [m.OfficeKey, m.OfficeName]));
   const active = o.OfficeStatus === "Active";
@@ -88,8 +88,8 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
             ))}
           </p>
         )}
-        <ActionForm action={setMainOfficeAction.bind(null, o.OfficeKey)} className="flex flex-wrap items-end gap-3">
-          <label className="label">
+        <ActionForm action={setMainOfficeAction.bind(null, o.OfficeKey)} className="space-y-3">
+          <label className="label block">
             Branch of
             <select name="mainOfficeKey" defaultValue={o.MainOfficeKey ?? ""} className="field">
               <option value="">No one: a main office</option>
@@ -102,6 +102,24 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
                   </option>
                 ))}
             </select>
+            <FieldError name="mainOfficeKey" />
+          </label>
+          {openListings > 0 && (
+            <>
+              <Message tone="attention" role="note" testId="brokerage-warning">
+                {brokerageChangeWarning(o.OfficeName, openListings)}
+              </Message>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="confirmed" value="yes" className="mt-1" />
+                <span>I am authorized to change this office&rsquo;s brokerage.</span>
+              </label>
+              <FieldError name="confirmed" />
+            </>
+          )}
+          <label className="label block">
+            Reason
+            <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
+            <FieldError name="reason" />
           </label>
           <button className="btn-secondary">Save brokerage</button>
         </ActionForm>

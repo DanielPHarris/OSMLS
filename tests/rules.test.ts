@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseListingInput } from "../src/lib/listing-input";
+import { parseListingInput, datesInFuture } from "../src/lib/listing-input";
 import { parseBounds, sniffImageType } from "../src/lib/listings";
 import { canTransition, changeTypeForStatus, isTerminal } from "../src/lib/rules/status";
 
@@ -7,7 +7,7 @@ const valid = {
   StandardStatus: "Active",
   PropertyType: "Residential",
   ListPrice: "450000",
-  ListingContractDate: "2026-01-15",
+  ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: "12",
   StreetName: "Alder St",
   UnitNumber: "",
@@ -81,13 +81,21 @@ describe("listing validation", () => {
     ["BedroomsTotal", "2.5"],
     ["PostalCode", "9800"],
     ["StateOrProvince", "Washington"],
-    ["ListingContractDate", "2999-01-01"],
     ["YearBuilt", "1200"],
     ["StandardStatus", "Sold"],
   ])("rejects %s = %s", (field, value) => {
     const result = parseListingInput({ ...valid, [field]: value });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors[field]).toBeTruthy();
+  });
+
+  it("takes today to be the date it is given, the MLS's own, for the dates that cannot be later than today", () => {
+    const sale = { ListingContractDate: "2026-12-01", CloseDate: "2026-12-19" };
+    // Six in the evening on the 18th in Las Vegas is already the 19th in UTC. Neither date may be the 19th yet.
+    expect(datesInFuture(sale, "2026-12-18")).toEqual({ CloseDate: "Close date cannot be in the future." });
+    expect(datesInFuture({ ListingContractDate: "2026-12-19", CloseDate: null }, "2026-12-18")).toEqual({ ListingContractDate: "Listing contract date cannot be in the future." });
+    expect(datesInFuture(sale, "2026-12-19")).toEqual({});
+    expect(datesInFuture({ ListingContractDate: "2026-12-18", CloseDate: null }, "2026-12-18")).toEqual({});
   });
 
   it("rejects dates that are well formed but not on the calendar", () => {

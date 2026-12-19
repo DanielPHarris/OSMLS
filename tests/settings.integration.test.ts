@@ -46,7 +46,7 @@ async function listing(steps: Step[], options: Options = {}) {
   const agent = options.agent ?? agents.harbor;
   const moment = (at: string | Date) => (typeof at === "string" ? on(at) : at);
   const fields = (status: string) => ({
-    StandardStatus: status, PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+    StandardStatus: status, PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
     StreetNumber: "1", StreetName: options.street ?? `Settings Rd ${run}-${++serial}`, City: `Settings${run}`, StateOrProvince: "WA", PostalCode: "98998",
     BedroomsTotal: "3", BathroomsTotalInteger: "2", CountyOrParish: "Test County",
     ParcelNumber: options.parcel === undefined ? `S${run}-${++serial}` : (options.parcel ?? ""),
@@ -272,7 +272,7 @@ describe("one version for the whole of an operation", () => {
     const owner = agents.harbor;
     const city = `SettingsAlert${run}`;
     const fields = (price: string) => ({
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: price, ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: price, ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: "9", StreetName: "Alert Settings Ave", City: city, StateOrProvince: "WA", PostalCode: "98997",
       BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });

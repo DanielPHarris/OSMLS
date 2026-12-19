@@ -19,7 +19,7 @@ import { listFieldDefinitions, loadFieldDefinitions } from "../src/lib/field-def
 import { answersOf } from "../src/lib/listing-fields";
 import { defaultComparableCriteria, findComparables } from "../src/lib/market-research";
 import { monthlyDues, monthlyDuesSql } from "../src/lib/rules/field-relations";
-import { ListingError, createListing, searchListings, updateListing } from "../src/lib/listings";
+import { ListingError, createListing, mlsDate, searchListings, updateListing } from "../src/lib/listings";
 import { listingReport } from "../src/lib/reports";
 import { createSavedSearch, openSavedSearch } from "../src/lib/saved-work";
 import { DEFAULT_CRITERIA, criteriaToFilters, type SearchCriteria } from "../src/lib/search-criteria";
@@ -28,7 +28,7 @@ let agent: Member;
 let staff: Member;
 const CITY = "Fieldsborough";
 const input = (changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-15",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: "1", StreetName: "Described Way", City: CITY, StateOrProvince: "WA", PostalCode: "98999",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", ...changes,
 });
@@ -88,7 +88,7 @@ describe("entering and changing answers", () => {
     const made = await createListing(agent, input());
     const edit = await failure(updateListing(agent, made.ListingKey, input({ GarageSpaces: "-1", ListPrice: "0" })));
     expect(Object.keys(edit.fieldErrors).sort()).toEqual(["GarageSpaces", "ListPrice"]);
-    expect(await historyOf(made.ListingKey)).toHaveLength(1);
+    expect(await historyOf(made.ListingKey)).toHaveLength(2);
   });
 
   it("does not ask land, and records what is removed when a home becomes land", async () => {
@@ -260,7 +260,7 @@ describe("land without bedrooms and bathrooms", () => {
   });
 
   it("is blank in reports, files and the feed, and finds comparable land", async () => {
-    const sold = { StandardStatus: "Closed", ClosePrice: "90000", CloseDate: new Date().toISOString().slice(0, 10) };
+    const sold = { StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "90000", CloseDate: await mlsDate(new Date()) };
     const fresh = await createListing(agent, unasked({ StreetNumber: "75" }));
     const old = await createListing(agent, land({ StreetNumber: "76", BedroomsTotal: "0", BathroomsTotalInteger: "0" }));
     await updateListing(agent, fresh.ListingKey, unasked({ StreetNumber: "75", StandardStatus: "Pending" }));

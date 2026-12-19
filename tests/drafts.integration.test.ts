@@ -15,7 +15,7 @@ import { createDataConsumer } from "../src/lib/data-exchange";
 import { addDraftPhoto, deleteDraft, draftAddress, draftState, getDraft, getDraftPhoto, listDrafts, orderDraftPhotos, removeDraftPhoto, saveDraft, type Change } from "../src/lib/drafts";
 import { listFieldDefinitions } from "../src/lib/field-definitions";
 import type { FieldDefinition } from "../src/lib/listing-fields";
-import { addPhoto, createListing, getPhoto, mediaDir, searchListings, searchPins } from "../src/lib/listings";
+import { addPhoto, createListing, getPhoto, mediaDir, mlsDate, searchListings, searchPins } from "../src/lib/listings";
 import { MAX_PHOTOS_PER_LISTING } from "../src/lib/rules/local";
 import { GET as feed } from "../src/app/api/reso/[[...path]]/route";
 import { overlapping } from "./overlap";
@@ -49,7 +49,7 @@ async function started(answers: Record<string, string> = { StreetName: `Draft Rd
 const answersIn = async (key: string) => (await getDraft(agent, key))?.answers;
 const rowOf = async (key: string) => (await db.select().from(listingDraft).where(eq(listingDraft.DraftKey, key)))[0];
 const COMPLETE = {
-  PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", StreetNumber: "1", StreetName: "Whole Rd", City: "Testville",
+  PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31", StreetNumber: "1", StreetName: "Whole Rd", City: "Testville",
   StateOrProvince: "wa", PostalCode: "98991", BedroomsTotal: "3", BathroomsTotalInteger: "2",
 };
 const problemsOf = (answers: Record<string, string>) => Object.fromEntries(draftState(fields, answers).problems.map((p) => [p.name, p.message]));
@@ -154,7 +154,7 @@ describe("what is left to finish", () => {
 
   it("asks nothing that depends on a property type until there is one, and assumes none", () => {
     const missing = Object.keys(problemsOf({}));
-    expect(missing.sort()).toEqual(["City", "ListPrice", "ListingContractDate", "PostalCode", "PropertyType", "StateOrProvince", "StreetName", "StreetNumber"]);
+    expect(missing.sort()).toEqual(["City", "ExpirationDate", "ListPrice", "ListingContractDate", "PostalCode", "PropertyType", "StateOrProvince", "StreetName", "StreetNumber"]);
     const { BedroomsTotal, BathroomsTotalInteger, ...land } = { ...COMPLETE, PropertyType: "Land" };
     expect([BedroomsTotal, BathroomsTotalInteger]).toEqual(["3", "2"]);
     expect(problemsOf(land)).toEqual({});
@@ -178,7 +178,7 @@ describe("what is left to finish", () => {
     for (const change of [{}, { PostalCode: "1" }, { StreetName: "" }, { BedroomsTotal: "" }, { BathroomsTotalInteger: "x" }, { GarageSpaces: "2.3" }, { ListingContractDate: "2999-01-01" }, { YearBuilt: "12" }, { BathroomsFull: "9" }, { Latitude: "47" }, { StateOrProvince: "Wash" }, { ListPrice: "0" }] as Record<string, string>[]) {
       const answers = { ...COMPLETE, StreetNumber: randomUUID().slice(0, 8), ...change };
       const refused = await createListing(agent, { ...answers, StandardStatus: "Active" }).then(() => false, () => true);
-      expect([change, draftState(fields, answers).problems.length > 0]).toEqual([change, refused]);
+      expect([change, draftState(fields, answers, await mlsDate(new Date())).problems.length > 0]).toEqual([change, refused]);
     }
   });
 

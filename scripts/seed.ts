@@ -128,7 +128,8 @@ async function story(agent: Actor, fields: ListingInput, enteredDaysAgo: number,
     { AssociationYN: "yes" },
   ][n % 5];
   const answers = { ...(fields.PropertyType === "Residential" ? home : {}), ...(["Residential", "Land"].includes(fields.PropertyType) ? dues : {}) };
-  const current: ListingInput = { ...fields, ...answers, ListingContractDate: dateAgo(enteredDaysAgo) };
+  // Every demo agreement runs for six months from today, so that none ends while the demonstration is being looked at.
+  const current: ListingInput = { ...fields, ...answers, ListingContractDate: dateAgo(enteredDaysAgo), ExpirationDate: dateAgo(-180) };
   const created = await createListing(agent, current, { at: ago(enteredDaysAgo) });
   for (const change of changes) {
     Object.assign(current, change.set);
@@ -140,7 +141,7 @@ async function story(agent: Actor, fields: ListingInput, enteredDaysAgo: number,
 
 const closed = (daysAgo: number, price: number): Change => ({
   daysAgo,
-  set: { StandardStatus: "Closed", ClosePrice: price, CloseDate: dateAgo(daysAgo) },
+  set: { StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: price, CloseDate: dateAgo(daysAgo) },
 });
 const status = (daysAgo: number, to: ListingInput["StandardStatus"]): Change => ({ daysAgo, set: { StandardStatus: to } });
 

@@ -10,8 +10,15 @@ import { SHOWING_OPEN_TO_MEMBERS_STATUSES } from "./rules/status";
  */
 
 export type Viewer =
-  | (Pick<Member, "MemberKey" | "OfficeKey" | "OsmlsRole" | "MemberStatus"> & Partial<Pick<Member, "OsmlsCapabilities">>)
+  | (Pick<Member, "MemberKey" | "OfficeKey" | "OsmlsRole" | "MemberStatus"> & Partial<Pick<Member, "OsmlsCapabilities">> & InBrokerage)
   | null;
+
+/**
+ * The offices of the member's brokerage, their own included, as found when the
+ * member was loaded (brokerage.ts). Where it was not loaded, the member is taken
+ * to belong to their own office alone, which allows less, never more.
+ */
+export type InBrokerage = { OsmlsBrokerageOfficeKeys?: readonly string[] };
 export type ListingSide = Pick<Property, "ListAgentKey" | "ListOfficeKey" | "StandardStatus">;
 
 /** An inactive (suspended) account can do nothing, whatever its role. */
@@ -42,8 +49,25 @@ export const capabilityOver = (target: Pick<Member, "OsmlsRole">): Capability =>
 /** The Members screens are for whoever manages agents or manages staff. */
 export const canSeeMembers = (viewer: Viewer): boolean => can(viewer, "members") || can(viewer, "staff");
 
-const isListingAgent = (viewer: Viewer, listing: ListingSide): boolean =>
-  isActive(viewer) && viewer.OsmlsRole === "agent" && viewer.MemberKey === listing.ListAgentKey;
+/**
+ * Whether a member is still with the brokerage that holds a listing: in the
+ * office named on it, or in another office of the same brokerage. An agent who
+ * has left for another brokerage is not, though the listing still names them.
+ */
+export const isWithListingBrokerage = (
+  member: Pick<Member, "OfficeKey"> & InBrokerage,
+  listing: Pick<Property, "ListOfficeKey">,
+): boolean =>
+  member.OfficeKey != null &&
+  (member.OsmlsBrokerageOfficeKeys ?? [member.OfficeKey]).includes(listing.ListOfficeKey);
+
+/**
+ * The listing agent, while still with the brokerage that holds the listing.
+ * This is the one meaning of "the listing agent" for what may be read or
+ * changed: an agent who has left the brokerage, or is suspended, has none of it.
+ */
+export const isListingAgent = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey">): boolean =>
+  isActive(viewer) && viewer.OsmlsRole === "agent" && viewer.MemberKey === listing.ListAgentKey && isWithListingBrokerage(viewer, listing);
 
 /** An agent in the one office named on the listing (not the whole brokerage). */
 const isInListingOffice = (viewer: Viewer, listing: ListingSide): boolean =>
@@ -90,6 +114,14 @@ export function canViewDocument(
       return false;
   }
 }
+
+/**
+ * The date a listing's agreement ends is confidential: for the listing agent,
+ * while still with the brokerage that holds the listing, and MLS staff. Not for
+ * colleagues in the same office, and not for a broker until there is one.
+ */
+export const canViewExpiration = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey">): boolean =>
+  isStaff(viewer) || isListingAgent(viewer, listing);
 
 export function canViewShowing(viewer: Viewer, listing: ListingSide): boolean {
   if (isStaff(viewer)) return true;

@@ -7,7 +7,7 @@ import { MULTI_VALUE_SEPARATOR } from "@/lib/lookups";
 import type { MapConfig } from "@/lib/map-config";
 import { LocationPicker } from "./location-picker";
 
-export type Choices = { statuses?: readonly string[]; propertyTypes: readonly string[]; requirements: readonly string[]; contactTypes: readonly string[]; lockBoxTypes: readonly string[] };
+export type Choices = { statuses?: readonly string[]; propertyTypes: readonly string[]; requirements: readonly string[]; contactTypes: readonly string[]; lockBoxTypes: readonly string[]; /** Agents of this MLS, each as "Name, Office (member ID)". */ members?: readonly string[] };
 
 type Section = { name: string; questions: EntryField[] };
 type Props = {
@@ -194,8 +194,16 @@ export function EntrySections({ sections, values, onChange, errors, needed, choi
               inputMode={q.input === "decimal" ? "decimal" : q.input === "whole" ? "numeric" : undefined}
               maxLength={q.maxLength ?? 200}
               autoComplete="off"
+              list={q.suggest ? `suggest-${q.name}` : undefined}
               onChange={(e) => set(q.name, e.target.value)}
             />
+          )}
+          {q.suggest === "members" && (
+            <datalist id={`suggest-${q.name}`}>
+              {(choices.members ?? []).map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
           )}
           {after}
         </label>

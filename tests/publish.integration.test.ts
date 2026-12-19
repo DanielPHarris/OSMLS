@@ -34,7 +34,7 @@ afterAll(async () => {
 });
 
 const complete = (): Record<string, string> => ({
-  PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", StreetNumber: String(++made), StreetName: `Publish Rd ${run}`, City: "Testville",
+  PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31", StreetNumber: String(++made), StreetName: `Publish Rd ${run}`, City: "Testville",
   StateOrProvince: "wa", PostalCode: "98992", BedroomsTotal: "3", BathroomsTotalInteger: "2", GarageSpaces: "2.5", PublicRemarks: "As reviewed.",
   ShowingRequirements: "Appointment Only|Call Listing Agent", Latitude: "47.5", Longitude: "-122.5",
 });
@@ -55,7 +55,10 @@ describe("publishing what was reviewed", () => {
     expect(review.problems).toEqual([]);
     const { listingKey } = await publishDraft(agent, key, review.seal, "Active");
     const made = (await getListing(listingKey, agent))!.listing;
-    for (const [name, value] of Object.entries(review.asListing)) expect([name, made[name as keyof typeof made]]).toEqual([name, value]);
+    // The date the agreement ends is the one answer not kept on the listing itself: it is confidential, and kept apart.
+    const { ExpirationDate: expires, ...onTheListing } = review.asListing;
+    for (const [name, value] of Object.entries(onTheListing)) expect([name, made[name as keyof typeof made]]).toEqual([name, value]);
+    expect((await getListing(listingKey, agent))!.expirationDate).toBe(expires);
     expect(made).toMatchObject({ StandardStatus: "Active", StateOrProvince: "WA", OsmlsLocalFields: { GarageSpaces: 2.5 }, ListAgentKey: agent.MemberKey, ListOfficeKey: agent.OfficeKey, OriginalListPrice: 500000, OnMarketDate: await mlsDate(new Date()) });
 
     const direct = await createListing(agent, { ...answers, StandardStatus: "Active", StreetNumber: "d" + answers.StreetNumber });
@@ -85,6 +88,7 @@ describe("publishing what was reviewed", () => {
     const history = await db.select().from(historyTransactional).where(eq(historyTransactional.ResourceRecordKey, listingKey)).orderBy(asc(historyTransactional.OsmlsSequence));
     expect(history.map((h) => [h.FieldName, h.PreviousValue, h.NewValue, h.ChangeType, h.ChangedByMemberKey])).toEqual([
       ["StandardStatus", null, "Coming Soon", "New Listing", agent.MemberKey],
+      ["ExpirationDate", null, "2999-12-31", null, agent.MemberKey],
       ["Media", null, "3 photos added", null, agent.MemberKey],
     ]);
   });

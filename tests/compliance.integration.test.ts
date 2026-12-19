@@ -59,11 +59,11 @@ const on = (date: string) => new Date(`${date}T21:00:00Z`);
 type Step = [status: string, date: string];
 type Options = { agent?: Member; parcel?: string | null; street?: string };
 const fields = (status: string, options: Options, date?: string) => ({
-  StandardStatus: status, PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+  StandardStatus: status, PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2025-10-01", ExpirationDate: "2999-12-31",
   StreetNumber: "1", StreetName: options.street ?? `Compliance Rd ${run}-${++serial}`, City: `Compliance${run}`, StateOrProvince: "WA", PostalCode: "98995",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", CountyOrParish: "Test County",
   ParcelNumber: options.parcel === undefined ? `C${run}-${++serial}` : (options.parcel ?? ""),
-  ...(status === "Closed" ? { ClosePrice: "495000", CloseDate: date } : {}),
+  ...(status === "Closed" ? { ClosePrice: "495000", CloseDate: date, OsmlsBuyerRepresentation: "No agent" } : {}),
 });
 /** Enters a listing and takes it through status changes on the dates given. */
 async function listing(steps: Step[] = [["Active", "2026-03-01"]], options: Options = {}) {

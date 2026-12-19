@@ -25,7 +25,7 @@ let serial = 0;
 /** Each group of tests works in a town of its own, so their listings never mix. */
 const town = (label: string) => `${label}${run}`;
 const fields = (city: string, changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
   StreetNumber: String(++serial), StreetName: "Activity Ave", City: city, StateOrProvince: "WA", PostalCode: "96559",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", ...changes,
 });
@@ -163,7 +163,7 @@ describe("what counts as activity", () => {
     const entered = await make(city);
     await change(priced, { ListPrice: "490000" });
     await change(sold, { StandardStatus: "Pending" });
-    await change(sold, { StandardStatus: "Closed", ClosePrice: "495000", CloseDate: "2026-03-03" });
+    await change(sold, { StandardStatus: "Closed", OsmlsBuyerRepresentation: "No agent", ClosePrice: "495000", CloseDate: "2026-03-03" });
     // Not events: remarks, beds, and the address.
     await change(quiet, { PublicRemarks: "New remarks.", BedroomsTotal: "4", StreetName: "Quiet Ct" });
 

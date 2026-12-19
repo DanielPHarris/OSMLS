@@ -11,6 +11,8 @@ import { changeMemberEmail, createMember, moveMember, sendPasswordLink, setCapab
 import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/lib/offices";
 import { getCurrentMember } from "@/lib/session";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
+import { saveExpirationSettings } from "@/lib/expiration";
+import { EXPIRING_CHOICES } from "@/lib/expiration-rules";
 
 /*
  * Every action asks who is signed in and hands that to src/lib/members.ts,
@@ -155,6 +157,24 @@ export async function saveSettingsAction(basedOn: number, _previous: FormState, 
   return { ok: true, message: "Settings saved. Every figure is now worked out with them." };
 }
 
+export async function saveExpirationSettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await saveExpirationSettings(
+      current,
+      { days: Object.fromEntries(EXPIRING_CHOICES.map((status) => [status, formData.get(`days.${status}`)])), noticeDays: formData.get("noticeDays") },
+      basedOn,
+      formData.get("reason"),
+    );
+  } catch (err) {
+    return { ...failure(err), startOver: err instanceof SettingsMovedOn };
+  } finally {
+    // Also after a refusal: a save refused as out of date must show the current rules.
+    revalidatePath("/", "layout");
+  }
+  return { ok: true, message: "Rules saved. They apply to agreements that end from now on." };
+}
+
 export type DataConsumerFormState = FormState & {
   /** The new bearer token. It is shown this once and cannot be read back later. */
   token?: string;
@@ -245,7 +265,7 @@ export async function updateOfficeAction(key: string, _previous: FormState, form
 export async function setMainOfficeAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {
   const current = await getCurrentMember();
   try {
-    await setMainOffice(current, key, formData.get("mainOfficeKey"));
+    await setMainOffice(current, key, formData.get("mainOfficeKey"), formData.get("reason"), formData.get("confirmed") === "yes");
   } catch (err) {
     return failure(err);
   }

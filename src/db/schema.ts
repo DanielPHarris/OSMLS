@@ -28,6 +28,7 @@ import {
   OFFICE_STATUSES,
   PROPERTY_TYPES,
   ROLES,
+  BUYER_REPRESENTATIONS,
   STANDARD_STATUSES,
   sqlList,
 } from "../lib/lookups";
@@ -213,6 +214,15 @@ export const property = pgTable(
       .notNull()
       .references(() => office.OfficeKey),
 
+    // The buyer's side of a sale. Null on a listing that has not closed, and on one closed before this was asked.
+    OsmlsBuyerRepresentation: text(),
+    // An agent of this MLS, and the office they were in when the sale was recorded: it does not follow them if they move.
+    BuyerAgentKey: uuid().references(() => member.MemberKey),
+    BuyerOfficeKey: uuid().references(() => office.OfficeKey),
+    // As they were when the sale was recorded; for an agent outside this MLS, as typed.
+    BuyerAgentFullName: text(),
+    BuyerOfficeName: text(),
+
     // Answers to described fields (OsmlsFieldDefinition), by field name. Written only through checkAnswers.
     OsmlsLocalFields: jsonb().notNull().default({}),
 
@@ -235,6 +245,15 @@ export const property = pgTable(
     check(
       "Property_Closed_has_price_and_date",
       sql`${t.StandardStatus} <> 'Closed' OR (${t.ClosePrice} IS NOT NULL AND ${t.CloseDate} IS NOT NULL)`,
+    ),
+    check("Property_OsmlsBuyerRepresentation_valid", sql.raw(`"OsmlsBuyerRepresentation" IN (${sqlList(BUYER_REPRESENTATIONS)})`)),
+    check(
+      "Property_buyer_side_fits_its_representation",
+      sql`CASE ${t.OsmlsBuyerRepresentation}
+        WHEN 'Agent of this MLS' THEN ${t.BuyerAgentKey} IS NOT NULL AND ${t.BuyerOfficeKey} IS NOT NULL AND ${t.BuyerAgentFullName} IS NOT NULL AND ${t.BuyerOfficeName} IS NOT NULL
+        WHEN 'Agent outside this MLS' THEN ${t.BuyerAgentKey} IS NULL AND ${t.BuyerOfficeKey} IS NULL AND ${t.BuyerAgentFullName} IS NOT NULL AND ${t.BuyerOfficeName} IS NOT NULL
+        ELSE ${t.BuyerAgentKey} IS NULL AND ${t.BuyerOfficeKey} IS NULL AND ${t.BuyerAgentFullName} IS NULL AND ${t.BuyerOfficeName} IS NULL
+      END`,
     ),
     check("Property_Latitude_range", sql`${t.Latitude} BETWEEN -90 AND 90`),
     check("Property_Longitude_range", sql`${t.Longitude} BETWEEN -180 AND 180`),
@@ -353,10 +372,9 @@ export const historyTransactional = pgTable(
     PreviousValue: text(),
     NewValue: text(),
     ChangeType: text(),
-    ChangedByMemberKey: uuid()
-      .notNull()
-      .references(() => member.MemberKey),
-    ChangedByMemberID: text().notNull(),
+    // Who made the change. Both are null where OSMLS made it by itself (OsmlsChangedBySystem).
+    ChangedByMemberKey: uuid().references(() => member.MemberKey),
+    ChangedByMemberID: text(),
     ModificationTimestamp: timestamptz().notNull().defaultNow(),
     // The order rows were committed in: a trigger hands the numbers out one
     // transaction at a time (migration 0008). Settles the order of changes that
@@ -366,8 +384,22 @@ export const historyTransactional = pgTable(
     // True when MLS staff, rather than the listing agent, made the change.
     OsmlsStaffCorrection: boolean().notNull().default(false),
     OsmlsCorrectionReason: text(),
+    // True when OSMLS made the change by itself, by a rule, with no person acting. It is never given a member's name:
+    // a made-up account could be suspended or edited, and would make an automatic change look like someone's decision.
+    OsmlsChangedBySystem: boolean().notNull().default(false),
+    // The rule applied, in words, as it stood when it was applied: "Listing agreement ended 2027-03-31".
+    OsmlsRule: text(),
+    // The version of the settings the rule was read from, where it came from settings.
+    OsmlsRuleVersion: integer(),
   },
   (t) => [
+    check(
+      "HistoryTransactional_made_by_a_member_or_by_a_rule",
+      sql`CASE WHEN ${t.OsmlsChangedBySystem}
+        THEN ${t.ChangedByMemberKey} IS NULL AND ${t.ChangedByMemberID} IS NULL AND ${t.OsmlsRule} IS NOT NULL AND length(trim(${t.OsmlsRule})) > 0 AND NOT ${t.OsmlsStaffCorrection}
+        ELSE ${t.ChangedByMemberKey} IS NOT NULL AND ${t.ChangedByMemberID} IS NOT NULL AND ${t.OsmlsRule} IS NULL AND ${t.OsmlsRuleVersion} IS NULL
+      END`,
+    ),
     check(
       "HistoryTransactional_correction_has_reason",
       sql`NOT ${t.OsmlsStaffCorrection} OR length(trim(${t.OsmlsCorrectionReason})) > 0`,
@@ -672,6 +704,53 @@ export const dataRequest = pgTable(
 );
 
 export type Media = typeof media.$inferSelect;
+/**
+ * The date a listing's agreement ends. Kept apart from the listing on purpose:
+ * it is confidential, for the listing agent and MLS staff only, and a great many
+ * places read whole listings. Nothing that reads a listing can hand it on by
+ * accident, because it is not there. Read it through expirationFor (listings.ts).
+ * A listing entered before this was asked has no row, and never expires by itself.
+ */
+export const listingAgreement = pgTable("OsmlsListingAgreement", {
+  ListingKey: uuid()
+    .primaryKey()
+    .references(() => property.ListingKey),
+  ExpirationDate: date({ mode: "string" }).notNull(),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  // The expiration date the listing agent was last warned about. A later date, after an extension, is warned about afresh.
+  OsmlsNoticeSentFor: date({ mode: "string" }),
+  // Set when OSMLS expires the listing, and cleared once its agent has been told, or there is no one to tell.
+  OsmlsExpiredNoticeOwed: boolean().notNull().default(false),
+});
+
+/**
+ * When a listing leaves the market because its agreement has ended, as each MLS
+ * decides it. Like the market-time settings: a change never alters a stored
+ * version, it adds the next, with who made it and why.
+ *
+ * ExpiresAfterDays names each status that expires, with how many days after
+ * the agreement's last day (0 is at the end of that day). A status it does not
+ * name never expires by itself. A version applies only to agreements that end
+ * after it was saved: see expiration.ts.
+ */
+export const expirationSettings = pgTable(
+  "OsmlsExpirationSettings",
+  {
+    Version: integer().primaryKey(),
+    ExpiresAfterDays: jsonb().$type<Record<string, number>>().notNull(),
+    // How many days before the agreement's last day its agent is told. 0 sends no warning.
+    NoticeDays: integer().notNull(),
+    // Null only for the first version, which the installation makes.
+    ChangedByMemberKey: uuid().references(() => member.MemberKey),
+    Reason: text(),
+    ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [
+    check("OsmlsExpirationSettings_ExpiresAfterDays_is_an_object", sql`jsonb_typeof(${t.ExpiresAfterDays}) = 'object'`),
+    check("OsmlsExpirationSettings_NoticeDays_range", sql`${t.NoticeDays} BETWEEN 0 AND 60`),
+  ],
+);
+
 export type HistoryRow = typeof historyTransactional.$inferSelect;
 export type SavedSearch = typeof savedSearch.$inferSelect;
 export type Collection = typeof collection.$inferSelect;

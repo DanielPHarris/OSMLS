@@ -66,8 +66,8 @@ const refused = (work: Promise<unknown>) => expect(work).rejects.toThrow("Not fo
 const importFile = () => {
   const n = ++serial;
   return [
-    "SourceListingId,ListAgentMlsId,StandardStatus,PropertyType,ListPrice,ListingContractDate,StreetNumber,StreetName,City,StateOrProvince,PostalCode,BedroomsTotal,BathroomsTotalInteger",
-    `PROBE-${run}-${n},AG1001,Active,Residential,400000,2026-01-01,${n},Probe Rd ${run},Testville,WA,98982,3,2`,
+    "SourceListingId,ListAgentMlsId,StandardStatus,PropertyType,ListPrice,ListingContractDate,ExpirationDate,StreetNumber,StreetName,City,StateOrProvince,PostalCode,BedroomsTotal,BathroomsTotalInteger",
+    `PROBE-${run}-${n},AG1001,Active,Residential,400000,2026-01-01,2999-12-31,${n},Probe Rd ${run},Testville,WA,98982,3,2`,
   ].join("\n");
 };
 
@@ -116,7 +116,7 @@ const probes: Probe[] = [
   { name: "open an office", needs: "offices", attempt: (as) => found(getOfficeForAdmin(as, offices[0].OfficeKey)) },
   { name: "add an office", needs: "offices", attempt: (as) => createOffice(as, { name: `Probe ${run}-${++serial}`, officeId: `PR${run}-${serial}`, phone: "", mainOfficeKey: "" }) },
   { name: "edit an office", needs: "offices", attempt: async (as) => { const o = await anOffice(); await updateOffice(as, o.OfficeKey, { name: `${o.OfficeName} edited`, officeId: o.OfficeMlsId, phone: "" }); } },
-  { name: "put an office under a main office", needs: "offices", attempt: async (as) => setMainOffice(as, (await anOffice()).OfficeKey, (await anOffice()).OfficeKey) },
+  { name: "put an office under a main office", needs: "offices", attempt: async (as) => setMainOffice(as, (await anOffice()).OfficeKey, (await anOffice()).OfficeKey, "probe") },
   { name: "deactivate an office", needs: "offices", attempt: async (as) => setOfficeStatus(as, (await anOffice()).OfficeKey, "Inactive", "probe") },
   { name: "open the flag queue", needs: "compliance", attempt: (as) => found(listFlags(as)) },
   { name: "read a listing's relisting link", needs: "compliance", attempt: (as) => found(getRelistingLink(as, listingKey)) },

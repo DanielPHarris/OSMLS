@@ -6,6 +6,7 @@ import { jobRun, operatingCondition, type JobRun, type Member, type OperatingCon
 import { can } from "./access";
 import { sendDueAlerts } from "./alerts";
 import { INSTALLATION_ID_SQL, knownMigrations, mediaFolderOwner, pruneBackups, sweepUnreferencedFiles, takeBackup, type BackupTarget } from "./backup";
+import { expireListings, sendExpiryNotices } from "./expiration";
 import { cleanUpImports } from "./imports";
 import { mediaDir } from "./listings";
 import { mailEnabled, sendMail, type Mail } from "./mail";
@@ -212,6 +213,25 @@ export type ScheduledTask = { name: string; run: (now: Date, send: Send) => Prom
 const ALERT_FAILURES = ["refused", "uncertain", "paused", "error"] as const;
 
 export const SCHEDULED_TASKS: ScheduledTask[] = [
+  // First, so that what follows sees listings as they now stand: an alert sent in this run reports a listing that has just expired.
+  {
+    name: "Expire listings",
+    run: async (now) => {
+      const { expired, leftAsTheyAre, failed, more } = await expireListings({ now });
+      const detail = `${expired} expired, ${leftAsTheyAre} left as they are${more ? ", more waiting for the next run" : ""}`;
+      if (failed > 0) throw new Error(`${detail}, ${failed} could not be expired`);
+      return { detail };
+    },
+  },
+  {
+    name: "Tell agents of expiring listings",
+    run: async (now, send) => {
+      const { warned, told, noOne, failed } = await sendExpiryNotices({ now, send });
+      const detail = `${warned} warned, ${told} told of an expiry, ${noOne} with no one to tell`;
+      if (failed > 0) throw new Error(`${detail}, ${failed} could not be sent and will be tried again`);
+      return { detail };
+    },
+  },
   {
     name: "Send alerts",
     run: async (now, send) => {
