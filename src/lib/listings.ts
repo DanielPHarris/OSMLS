@@ -361,6 +361,8 @@ export async function createListingIn(
     /** The calendar date of `now` in the MLS time zone. */
     today: string;
     origin?: ListingOrigin;
+    /** The brokerage that will hold it, where that was settled beforehand, as a review settles it. Otherwise the office's. */
+    heldBy?: string;
   },
 ): Promise<Property> {
   const { answers = {}, listingAgent, actor, now, today, origin } = made;
@@ -377,6 +379,7 @@ export async function createListingIn(
       OnMarketDate: input.StandardStatus === "Active" ? today : null,
       ListAgentKey: listingAgent.MemberKey,
       ListOfficeKey: listingAgent.OfficeKey,
+      ...(made.heldBy ? { OsmlsBrokerageKey: made.heldBy } : {}),
       OriginalEntryTimestamp: now,
       ModificationTimestamp: now,
       StatusChangeTimestamp: now,

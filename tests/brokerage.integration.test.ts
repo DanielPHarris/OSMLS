@@ -265,6 +265,69 @@ describe("a brokerage is a record, and a listing names the one that holds it", (
     await updateListing(agent, made.ListingKey, fields({ StreetNumber: made.StreetNumber, ListPrice: "405000" }));
   });
 
+  it("is not published under a brokerage its agent did not review: the office went to another while the review was open", async () => {
+    const { randomUUID } = await import("node:crypto");
+    const { publishDraft, reviewDraft, saveDraft, ReviewChanged } = await import("../src/lib/drafts");
+    const harborview = await addOffice();
+    const lakeside = await addOffice(harborview.OfficeKey);
+    const summit = await addOffice();
+    const agent = await addAgent(lakeside);
+    const answers = { PropertyType: "Land", ListPrice: "300000", ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31", StreetNumber: String(++serial), StreetName: `Brokerage Test Way ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98999" };
+    const key = randomUUID();
+    await saveDraft(agent, key, Object.fromEntries(Object.entries(answers).map(([name, now]) => [name, { was: [""], now }])), false);
+    const reviewed = (await reviewDraft(agent, key))!;
+    expect(reviewed.problems).toEqual([]);
+    expect(reviewed.brokerage).toEqual({ BrokerageKey: await brokerageOf(harborview), BrokerageName: harborview.OfficeName });
+
+    // The agent's office, the same office, is sold to Summit while the review is open.
+    await setMainOffice(staff, lakeside.OfficeKey, summit.OfficeKey, "Lakeside sold to Summit");
+
+    await expect(publishDraft(agent, key, reviewed.seal, "Active")).rejects.toThrow(ReviewChanged);
+    expect(await db.select().from(property).where(eq(property.ListAgentKey, agent.MemberKey))).toEqual([]);
+    // Looked at again, it says Summit, and is published as Summit's.
+    const again = (await reviewDraft(agent, key))!;
+    expect(again.brokerage.BrokerageName).toBe(summit.OfficeName);
+    expect(again.office).toEqual(reviewed.office);
+    expect(again.seal).not.toBe(reviewed.seal);
+    const { listingKey } = await publishDraft(agent, key, again.seal, "Active");
+    expect((await row(listingKey)).OsmlsBrokerageKey).toBe(await brokerageOf(summit));
+  });
+
+  it("counts a relisting's days on market by the brokerage each listing was held by, whatever is done to the offices since", async () => {
+    const { getMarketTime } = await import("../src/lib/market-time");
+    const { STARTING_MARKET_TIME_SETTINGS } = await import("../src/lib/rules/market-time");
+    const on = (date: string) => new Date(`${date}T21:00:00Z`);
+    const harborview = await addOffice();
+    const lakeside = await addOffice(harborview.OfficeKey);
+    const summit = await addOffice();
+    const atMain = await addAgent(harborview);
+    const atBranch = await addAgent(lakeside);
+    const parcel = { ParcelNumber: `BR${run}-${++serial}`, CountyOrParish: "Test County", StreetNumber: "9" };
+    const earlier = fields({ ...parcel, ListingContractDate: "2026-02-01" });
+    // Listed by Harborview's main office for 60 days, canceled, and relisted ten days later by its Lakeside branch.
+    const first = await createListing(atMain, earlier, { at: on("2026-03-01") });
+    await updateListing(atMain, first.ListingKey, { ...earlier, StandardStatus: "Canceled" }, null, { at: on("2026-04-30") });
+    const second = await createListing(atBranch, earlier, { at: on("2026-05-10") });
+    const counted = async (resets: boolean) => {
+      const figures = (await getMarketTime([second.ListingKey], { asOf: on("2026-05-20"), settings: { ...STARTING_MARKET_TIME_SETTINGS, brokerageChangeResets: resets } })).get(second.ListingKey)!;
+      return { dom: figures.daysOnMarket, cdom: figures.cumulativeDaysOnMarket };
+    };
+    // One brokerage both times, so the count continues even where a different brokerage would start it again.
+    expect(await counted(true)).toEqual({ dom: 10, cdom: 70 });
+
+    // Lakeside is then sold to Summit. Both listings were Harborview's and still are: the figure does not move.
+    await setMainOffice(staff, lakeside.OfficeKey, summit.OfficeKey, "Lakeside sold to Summit", true);
+    expect(await counted(true)).toEqual({ dom: 10, cdom: 70 });
+    expect(await counted(false)).toEqual({ dom: 10, cdom: 70 });
+
+    // A third listing of the property, taken at Lakeside now that it is Summit's, is with a different brokerage.
+    await updateListing(staff, second.ListingKey, { ...earlier, StandardStatus: "Canceled" }, "Canceled for the test", { at: on("2026-05-20") });
+    const third = await createListing(atBranch, earlier, { at: on("2026-05-25") });
+    const later = async (resets: boolean) => (await getMarketTime([third.ListingKey], { asOf: on("2026-05-30"), settings: { ...STARTING_MARKET_TIME_SETTINGS, brokerageChangeResets: resets } })).get(third.ListingKey)!.cumulativeDaysOnMarket;
+    expect(await later(true)).toBe(5);
+    expect(await later(false)).toBe(75);
+  });
+
   it("allows nothing that depends on a brokerage to someone whose brokerage was not looked up", async () => {
     const { isListingAgent } = await import("../src/lib/access");
     const office = await addOffice();

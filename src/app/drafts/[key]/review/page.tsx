@@ -35,6 +35,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ key: st
     ["Photos", photoKeys],
     ["Listing agent", found.agent],
     ["Office", found.office],
+    ["Brokerage", found.brokerage],
   ];
   const parts = Object.fromEntries(named.map(([label, value]) => [label, JSON.stringify(value)]));
   return (
@@ -71,6 +72,10 @@ export default async function ReviewPage({ params }: { params: Promise<{ key: st
           <strong>Listing agreement expires {formatDate(asListing.ExpirationDate)}.</strong> When the agreement ends, OSMLS marks the listing Expired by itself and it leaves the market, unless you have extended the date first. Check it against the signed agreement. Only you and MLS staff are shown this date.
         </Message>
       )}
+
+      <p className="text-sm" data-testid="review-brokerage">
+        This listing will be held by <strong>{found.brokerage.BrokerageName}</strong>, and serviced from {found.office.OfficeName}.
+      </p>
 
       <section aria-label="As other members will see it" className="space-y-6 rounded-lg border border-line p-4 sm:p-5" data-testid="review-listing">
         <div>
