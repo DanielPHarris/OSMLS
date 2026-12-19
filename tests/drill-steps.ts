@@ -18,7 +18,7 @@ const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%E
 const [step, argument] = process.argv.slice(2);
 const [agent] = await db.select().from(member).where(eq(member.MemberMlsId, "AG1001"));
 const fields = (street: string, price: string) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: price, ListingContractDate: "2026-01-01",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: price, ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
   StreetNumber: "1", StreetName: street, City: "Drillville", StateOrProvince: "WA", PostalCode: "98981", BedroomsTotal: "3", BathroomsTotalInteger: "2",
 });
 const highest = async () => ({

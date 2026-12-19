@@ -25,7 +25,7 @@ let serial = 0;
 /** Each group of tests works in a town of its own, so their listings never mix. */
 const town = (label: string) => `${label}${run}`;
 const fields = (city: string, changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
   StreetNumber: String(++serial), StreetName: "Activity Ave", City: city, StateOrProvince: "WA", PostalCode: "96559",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", ...changes,
 });

@@ -28,7 +28,7 @@ let agent: Member;
 let staff: Member;
 const CITY = "Fieldsborough";
 const input = (changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-15",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: "1", StreetName: "Described Way", City: CITY, StateOrProvince: "WA", PostalCode: "98999",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", ...changes,
 });
@@ -88,7 +88,7 @@ describe("entering and changing answers", () => {
     const made = await createListing(agent, input());
     const edit = await failure(updateListing(agent, made.ListingKey, input({ GarageSpaces: "-1", ListPrice: "0" })));
     expect(Object.keys(edit.fieldErrors).sort()).toEqual(["GarageSpaces", "ListPrice"]);
-    expect(await historyOf(made.ListingKey)).toHaveLength(1);
+    expect(await historyOf(made.ListingKey)).toHaveLength(2);
   });
 
   it("does not ask land, and records what is removed when a home becomes land", async () => {

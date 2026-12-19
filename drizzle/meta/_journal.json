@@ -162,6 +162,13 @@
       "when": 1797623743957,
       "tag": "0022_buyer_side",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797647426344,
+      "tag": "0023_expiration_and_system_changes",
+      "breakpoints": true
     }
   ]
 }

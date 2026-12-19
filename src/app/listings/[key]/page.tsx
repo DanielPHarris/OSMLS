@@ -49,7 +49,7 @@ export default async function ListingPage({
   // getListing leaves out whatever this viewer may not see.
   const found = await getListing((await params).key, current);
   if (!found) notFound();
-  const { listing, agent, office, photos, documents, showingVisible } = found;
+  const { listing, agent, office, photos, documents, showingVisible, expirationDate } = found;
   const notice = NOTICES[(await searchParams).notice ?? ""];
   const isStaff = current.OsmlsRole === "staff";
   const editable = canEdit(current, listing) && (isStaff || !isTerminal(listing.StandardStatus as StandardStatus));
@@ -116,6 +116,8 @@ export default async function ListingPage({
         more={[
           ["On market date", formatDate(listing.OnMarketDate)],
           ["Original list price", formatMoney(listing.OriginalListPrice)],
+          // Confidential: here only for the listing agent and MLS staff.
+          ...(expirationDate ? ([["Listing agreement expires", `${formatDate(expirationDate)} (seen only by the listing agent and MLS staff)`]] as [string, string][]) : []),
           ...(listing.StandardStatus === "Closed"
             ? ([
                 ["Close price", formatMoney(listing.ClosePrice)],
@@ -283,16 +285,31 @@ export default async function ListingPage({
                 <tr key={entry.HistoryTransactionalKey} className="border-b border-line last:border-0">
                   <td className="td whitespace-nowrap">{formatDateTime(entry.ModificationTimestamp)}</td>
                   <td className="td">
-                    {changedByName}
-                    <span className="block text-xs text-muted">
-                      {entry.ChangedByMemberID} · {changedByRole === "staff" ? "MLS staff" : "Agent"}
-                    </span>
+                    {entry.OsmlsChangedBySystem ? (
+                      <>
+                        OSMLS
+                        <span className="block text-xs text-muted">Automatic, by rule</span>
+                      </>
+                    ) : (
+                      <>
+                        {changedByName}
+                        <span className="block text-xs text-muted">
+                          {entry.ChangedByMemberID} · {changedByRole === "staff" ? "MLS staff" : "Agent"}
+                        </span>
+                      </>
+                    )}
                   </td>
                   <td className="td">{definitionOf(entry.FieldName)?.label ?? fieldLabel(entry.FieldName)}</td>
                   <td className="td">{historyValue(entry.FieldName, entry.PreviousValue)}</td>
                   <td className="td">{historyValue(entry.FieldName, entry.NewValue)}</td>
                   <td className="td">
                     {entry.ChangeType}
+                    {entry.OsmlsChangedBySystem && (
+                      <span className="block">
+                        <strong>Rule:</strong> {entry.OsmlsRule}
+                        {entry.OsmlsRuleVersion != null && ` (settings version ${entry.OsmlsRuleVersion})`}
+                      </span>
+                    )}
                     {entry.OsmlsStaffCorrection && (
                       <span className="block text-amber-900">
                         <strong>Staff correction:</strong> {entry.OsmlsCorrectionReason}

@@ -268,6 +268,9 @@ deferred; it would need rules written against that MLS's own data.
   that is not on the list, a column given twice, or a required column missing
   refuses the whole file, so nothing is silently ignored. Photos, documents and
   listing numbers are not imported.
+- **When the agreement ends.** `ExpirationDate` must be in the file, and each row
+  needs a date after its contract date and still to come, as a listing entered by
+  hand does. A file made for an earlier version has to have the column added.
 - **Bedrooms and bathrooms.** Both columns must be in the file. A blank is refused, with
   the reason, for every type except Land; write 0 where there are none. Earlier versions
   quietly took a blank as 0.

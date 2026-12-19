@@ -49,7 +49,7 @@ async function started(answers: Record<string, string> = { StreetName: `Draft Rd
 const answersIn = async (key: string) => (await getDraft(agent, key))?.answers;
 const rowOf = async (key: string) => (await db.select().from(listingDraft).where(eq(listingDraft.DraftKey, key)))[0];
 const COMPLETE = {
-  PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", StreetNumber: "1", StreetName: "Whole Rd", City: "Testville",
+  PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31", StreetNumber: "1", StreetName: "Whole Rd", City: "Testville",
   StateOrProvince: "wa", PostalCode: "98991", BedroomsTotal: "3", BathroomsTotalInteger: "2",
 };
 const problemsOf = (answers: Record<string, string>) => Object.fromEntries(draftState(fields, answers).problems.map((p) => [p.name, p.message]));
@@ -154,7 +154,7 @@ describe("what is left to finish", () => {
 
   it("asks nothing that depends on a property type until there is one, and assumes none", () => {
     const missing = Object.keys(problemsOf({}));
-    expect(missing.sort()).toEqual(["City", "ListPrice", "ListingContractDate", "PostalCode", "PropertyType", "StateOrProvince", "StreetName", "StreetNumber"]);
+    expect(missing.sort()).toEqual(["City", "ExpirationDate", "ListPrice", "ListingContractDate", "PostalCode", "PropertyType", "StateOrProvince", "StreetName", "StreetNumber"]);
     const { BedroomsTotal, BathroomsTotalInteger, ...land } = { ...COMPLETE, PropertyType: "Land" };
     expect([BedroomsTotal, BathroomsTotalInteger]).toEqual(["3", "2"]);
     expect(problemsOf(land)).toEqual({});

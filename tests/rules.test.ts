@@ -7,7 +7,7 @@ const valid = {
   StandardStatus: "Active",
   PropertyType: "Residential",
   ListPrice: "450000",
-  ListingContractDate: "2026-01-15",
+  ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: "12",
   StreetName: "Alder St",
   UnitNumber: "",

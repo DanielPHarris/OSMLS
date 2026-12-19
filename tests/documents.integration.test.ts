@@ -52,7 +52,7 @@ const input = (changes: Record<string, unknown> = {}) => ({
   StandardStatus: "Active",
   PropertyType: "Residential",
   ListPrice: "500000",
-  ListingContractDate: "2026-01-15",
+  ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: "5",
   StreetName: "Document Test Ct",
   City: "Testville",

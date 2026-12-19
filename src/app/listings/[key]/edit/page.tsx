@@ -31,7 +31,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
   const current = await requireMember();
   const found = await getListing((await params).key, current);
   if (!found) notFound();
-  const { listing, photos, documents } = found;
+  const { listing, photos, documents, expirationDate } = found;
   const status = listing.StandardStatus as StandardStatus;
   const isStaff = current.OsmlsRole === "staff";
   if (!canEdit(current, listing) || (!isStaff && isTerminal(status))) redirect(`/listings/${listing.ListingKey}`);
@@ -43,6 +43,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
   }
   for (const [name, answer] of Object.entries(answersOf(listing))) initial[name] = answerAsInput(answer);
   // The buyer's agent is asked for by name and member ID, and stored by key.
+  if (expirationDate) initial.ExpirationDate = expirationDate;
   const buyerAgent = await buyerAgentChoice(listing);
   if (buyerAgent) {
     initial.BuyerAgentMemberId = buyerAgent;

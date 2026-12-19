@@ -45,6 +45,7 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await expect(page.getByLabel("Street name")).toBeFocused();
 
   await page.getByLabel("Listing contract date").fill("2026-01-05");
+  await page.getByLabel("Listing agreement expires").fill("2999-12-31");
   await page.getByLabel("Street number").fill("42");
   await page.getByLabel("Street name").fill(street);
   await page.getByLabel("City").fill("Port Alder");
@@ -73,6 +74,9 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toContainText("Changes saved.");
   await expect(page.getByTestId("list-price")).toHaveText("$510,000");
+  // The listing agent is shown when the agreement ends, and told who else can see it.
+  await expect(page.getByText("Listing agreement expires")).toBeVisible();
+  await expect(page.getByText("(seen only by the listing agent and MLS staff)")).toBeVisible();
   await signOut(page);
 
   // --- Another agent finds it ---
@@ -91,7 +95,9 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
   const photoUrl = (await img.getAttribute("src"))!;
   expect((await page.request.get(photoUrl)).headers()["content-type"]).toBe("image/png");
-  // Not their listing: no edit, no history.
+  // Not their listing: no edit, no history, and nothing of when its agreement ends, on the page or in what the page was sent.
+  await expect(page.getByText("Listing agreement expires")).toHaveCount(0);
+  expect(await (await page.request.get(page.url())).text()).not.toMatch(/2999|Dec(ember)? 31/);
   await expect(page.getByRole("link", { name: "Edit listing" })).toHaveCount(0);
   await expect(page.getByTestId("history-table")).toHaveCount(0);
   const listingUrl = page.url();

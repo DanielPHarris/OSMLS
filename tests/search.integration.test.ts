@@ -19,7 +19,7 @@ let agent: Member;
 let definitions: FieldDefinition[];
 const CITY = "Port Searchley";
 const input = (changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-15",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: "1", StreetName: "Finder Ave", City: CITY, StateOrProvince: "WA", PostalCode: "98997",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", ...changes,
 });

@@ -126,6 +126,10 @@ header and on each member's page.
   how many, and the change is refused until staff confirm they are authorized to
   make it. The number is kept with the reason. No listing is transferred by this;
   it is meant for correcting how offices are grouped.
+- **Changes OSMLS makes by itself.** A listing's history can record a change that
+  no person made: it shows OSMLS as the author, with the rule that was applied in
+  words, and where the rule came from settings, which version of them. OSMLS is
+  never shown under a member's name. Nothing makes such a change yet.
 - **Reasons and the record.** Deactivating, reactivating, moving, and changing a
   brokerage each need a reason. Every change to an office is recorded with who, what, and when, and is
   shown on the office's page; a move is recorded on the member.

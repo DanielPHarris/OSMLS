@@ -29,7 +29,7 @@ async function listing(steps: Step[], options: Options = {}) {
     StandardStatus: status,
     PropertyType: "Residential",
     ListPrice: "500000",
-    ListingContractDate: "2026-01-01",
+    ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
     StreetNumber: "1",
     StreetName: `Market Time Rd ${serial}`,
     City: "Testville",
@@ -257,7 +257,7 @@ describe("each setting changes the calculation", () => {
   it("time zone: a change near midnight falls on a different date", async () => {
     const agent = agents.harborMain;
     const fields = (status: string) => ({
-      StandardStatus: status, PropertyType: "Residential", ListPrice: "1", ListingContractDate: "2026-01-01",
+      StandardStatus: status, PropertyType: "Residential", ListPrice: "1", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: "2", StreetName: `Midnight Way ${Date.now()}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98999",
       BedroomsTotal: "1", BathroomsTotalInteger: "1", ParcelNumber: newParcel(), CountyOrParish: "Test County",
     });

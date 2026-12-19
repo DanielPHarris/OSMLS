@@ -36,7 +36,7 @@ const NO_SUCH_KEY = "00000000-0000-4000-8000-000000000000";
 const criteria = (changes: Partial<SearchCriteria> = {}): SearchCriteria => ({ ...DEFAULT_CRITERIA, city: "Port Alder", ...changes });
 
 const listingFields = (changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
   StreetNumber: String(++serial), StreetName: `Saved Work St ${run}`, City: "Testville", StateOrProvince: "WA",
   PostalCode: "96555", BedroomsTotal: "3", BathroomsTotalInteger: "2", ...changes,
 });

@@ -27,7 +27,7 @@ let other: Member;
 let serial = 0;
 
 const fields = (changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
   StreetNumber: String(++serial), StreetName: "Shared Ave", City: `Shares${run}`, StateOrProvince: "WA", PostalCode: "96563",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", ShowingInstructions: SHOWING_MARK, ...changes,
 });

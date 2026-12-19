@@ -20,6 +20,7 @@ async function signIn(page: Page, email: string) {
 async function fillRequired(page: Page, street: string) {
   await page.getByLabel("Property type").selectOption("Residential");
   await page.getByLabel("Listing contract date").fill("2026-01-05");
+  await page.getByLabel("Listing agreement expires").fill("2999-12-31");
   await page.getByLabel("List price").fill("450000");
   await page.getByLabel("Street number").fill("9");
   await page.getByLabel("Street name").fill(street);

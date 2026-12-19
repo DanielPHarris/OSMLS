@@ -5,7 +5,7 @@
  * ever differ.
  */
 export const LISTING_COLUMNS = [
-  "StandardStatus", "PropertyType", "ListPrice", "ListingContractDate", "StreetNumber", "StreetName", "UnitNumber", "City", "CountyOrParish", "ParcelNumber",
+  "StandardStatus", "PropertyType", "ListPrice", "ListingContractDate", "ExpirationDate", "StreetNumber", "StreetName", "UnitNumber", "City", "CountyOrParish", "ParcelNumber",
   "StateOrProvince", "PostalCode", "BedroomsTotal", "BathroomsTotalInteger", "LivingArea", "LotSizeAcres", "YearBuilt", "PublicRemarks",
   "ShowingInstructions", "ShowingRequirements", "ShowingContactName", "ShowingContactPhone", "ShowingContactType", "LockBoxType", "LockBoxLocation",
   "Latitude", "Longitude", "ClosePrice", "CloseDate", "OsmlsBuyerRepresentation", "BuyerAgentMemberId", "BuyerAgentFullName", "BuyerOfficeName",
@@ -17,7 +17,7 @@ export const IMPORT_COLUMNS = [...LISTING_COLUMNS, ...IMPORT_ONLY_COLUMNS] as co
 
 /** A file without one of these is refused whole. The rest may be left out, as they may be left blank on the form. */
 export const REQUIRED_IMPORT_COLUMNS = [
-  "StandardStatus", "PropertyType", "ListPrice", "ListingContractDate", "StreetNumber", "StreetName", "City", "StateOrProvince", "PostalCode",
+  "StandardStatus", "PropertyType", "ListPrice", "ListingContractDate", "ExpirationDate", "StreetNumber", "StreetName", "City", "StateOrProvince", "PostalCode",
   "BedroomsTotal", "BathroomsTotalInteger", "ListAgentMlsId", "SourceListingId",
 ] as const;
 

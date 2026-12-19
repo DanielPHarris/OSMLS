@@ -20,7 +20,7 @@ const fields = (changes: Record<string, unknown> = {}) => ({
   StandardStatus: "Active",
   PropertyType: "Residential",
   ListPrice: "600000",
-  ListingContractDate: "2026-01-01",
+  ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
   StreetNumber: String(++serial),
   StreetName: `Research Rd ${run}`,
   City: "Testville",

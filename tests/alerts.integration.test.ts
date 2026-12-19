@@ -28,7 +28,7 @@ let serial = 0;
 
 const town = (label: string) => `${label}${run}`;
 const fields = (city: string, changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
   StreetNumber: String(++serial), StreetName: "Alert Ave", City: city, StateOrProvince: "WA", PostalCode: "96562",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", ...changes,
 });

@@ -13,9 +13,9 @@ import { Client } from "pg";
 const password = process.env.DEMO_PASSWORD!;
 const run = Date.now();
 const STREET = `Screen Import Rd ${run}`;
-const HEADER = "SourceListingId,ListAgentMlsId,StandardStatus,PropertyType,ListPrice,ListingContractDate,StreetNumber,StreetName,City,StateOrProvince,PostalCode,BedroomsTotal,BathroomsTotalInteger,PublicRemarks";
+const HEADER = "SourceListingId,ListAgentMlsId,StandardStatus,PropertyType,ListPrice,ListingContractDate,ExpirationDate,StreetNumber,StreetName,City,StateOrProvince,PostalCode,BedroomsTotal,BathroomsTotalInteger,PublicRemarks";
 const line = (id: string, number: number, changes: { price?: string; status?: string } = {}) =>
-  `${id},AG2001,${changes.status ?? "Active"},Residential,${changes.price ?? "610000"},2026-01-01,${number},${STREET},Maple Ridge,WA,98983,3,2,"Imported, through the screen"`;
+  `${id},AG2001,${changes.status ?? "Active"},Residential,${changes.price ?? "610000"},2026-01-01,2999-12-31,${number},${STREET},Maple Ridge,WA,98983,3,2,"Imported, through the screen"`;
 const file = (lines: string[]) => ({ name: "from-screen.csv", mimeType: "text/csv", buffer: Buffer.from([HEADER, ...lines].join("\r\n")) });
 
 async function signIn(page: Page, email: string) {

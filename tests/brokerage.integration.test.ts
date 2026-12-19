@@ -32,7 +32,7 @@ const addAgent = async (in_: Office) => {
   ).member;
 };
 const fields = (changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "400000", ListingContractDate: "2026-01-15",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "400000", ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: "12", StreetName: `Brokerage Test Way ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98999",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", ShowingInstructions: "Call the listing agent first.",
   ...changes,

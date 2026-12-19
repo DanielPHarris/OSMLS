@@ -372,10 +372,9 @@ export const historyTransactional = pgTable(
     PreviousValue: text(),
     NewValue: text(),
     ChangeType: text(),
-    ChangedByMemberKey: uuid()
-      .notNull()
-      .references(() => member.MemberKey),
-    ChangedByMemberID: text().notNull(),
+    // Who made the change. Both are null where OSMLS made it by itself (OsmlsChangedBySystem).
+    ChangedByMemberKey: uuid().references(() => member.MemberKey),
+    ChangedByMemberID: text(),
     ModificationTimestamp: timestamptz().notNull().defaultNow(),
     // The order rows were committed in: a trigger hands the numbers out one
     // transaction at a time (migration 0008). Settles the order of changes that
@@ -385,8 +384,22 @@ export const historyTransactional = pgTable(
     // True when MLS staff, rather than the listing agent, made the change.
     OsmlsStaffCorrection: boolean().notNull().default(false),
     OsmlsCorrectionReason: text(),
+    // True when OSMLS made the change by itself, by a rule, with no person acting. It is never given a member's name:
+    // a made-up account could be suspended or edited, and would make an automatic change look like someone's decision.
+    OsmlsChangedBySystem: boolean().notNull().default(false),
+    // The rule applied, in words, as it stood when it was applied: "Listing agreement ended 2027-03-31".
+    OsmlsRule: text(),
+    // The version of the settings the rule was read from, where it came from settings.
+    OsmlsRuleVersion: integer(),
   },
   (t) => [
+    check(
+      "HistoryTransactional_made_by_a_member_or_by_a_rule",
+      sql`CASE WHEN ${t.OsmlsChangedBySystem}
+        THEN ${t.ChangedByMemberKey} IS NULL AND ${t.ChangedByMemberID} IS NULL AND ${t.OsmlsRule} IS NOT NULL AND length(trim(${t.OsmlsRule})) > 0 AND NOT ${t.OsmlsStaffCorrection}
+        ELSE ${t.ChangedByMemberKey} IS NOT NULL AND ${t.ChangedByMemberID} IS NOT NULL AND ${t.OsmlsRule} IS NULL AND ${t.OsmlsRuleVersion} IS NULL
+      END`,
+    ),
     check(
       "HistoryTransactional_correction_has_reason",
       sql`NOT ${t.OsmlsStaffCorrection} OR length(trim(${t.OsmlsCorrectionReason})) > 0`,
@@ -691,6 +704,21 @@ export const dataRequest = pgTable(
 );
 
 export type Media = typeof media.$inferSelect;
+/**
+ * The date a listing's agreement ends. Kept apart from the listing on purpose:
+ * it is confidential, for the listing agent and MLS staff only, and a great many
+ * places read whole listings. Nothing that reads a listing can hand it on by
+ * accident, because it is not there. Read it through expirationFor (listings.ts).
+ * A listing entered before this was asked has no row, and never expires by itself.
+ */
+export const listingAgreement = pgTable("OsmlsListingAgreement", {
+  ListingKey: uuid()
+    .primaryKey()
+    .references(() => property.ListingKey),
+  ExpirationDate: date({ mode: "string" }).notNull(),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
+
 export type HistoryRow = typeof historyTransactional.$inferSelect;
 export type SavedSearch = typeof savedSearch.$inferSelect;
 export type Collection = typeof collection.$inferSelect;

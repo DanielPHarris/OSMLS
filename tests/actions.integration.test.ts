@@ -52,7 +52,7 @@ afterAll(async () => {
 describe("sharing a listing by email while the settings change", () => {
   it("gives the same expiry date in the email and in the message shown afterwards", async () => {
     const listing = await createListing(agent, {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: "1", StreetName: `Action Rd ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98996",
       BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });

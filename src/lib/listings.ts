@@ -6,6 +6,7 @@ import { db, type Tx } from "../db";
 import { FILES_LOCK, INSTALLATION_ID_SQL, mediaFolderOwner } from "./backup";
 import {
   historyTransactional,
+  listingAgreement,
   marketTimeSettings,
   media,
   member,
@@ -14,12 +15,12 @@ import {
   type Member,
   type Property,
 } from "../db/schema";
-import { canViewDocument, canViewShowing, isListingAgent, type InBrokerage, type Viewer } from "./access";
+import { canViewDocument, canViewExpiration, canViewShowing, isListingAgent, type InBrokerage, type Viewer } from "./access";
 import { brokerageOfficeKeys } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
 import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
-import { money, parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
+import { inputToday, money, parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
 import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStatus } from "./lookups";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
 import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from "./market-time";
@@ -203,6 +204,10 @@ export function validatedNewListing(raw: Record<string, unknown>, alsoWrong: Fie
   if ((STANDARD_STATUSES as readonly unknown[]).includes(status) && !INITIAL_STATUSES.includes(status as StandardStatus)) {
     errors.StandardStatus = `A new listing must start as ${INITIAL_STATUSES.join(" or ")}.`;
   }
+  // Every new listing says when its agreement ends, and that has not happened yet.
+  const expires = parsed.ok ? parsed.data.ExpirationDate : undefined;
+  if (raw.ExpirationDate == null || String(raw.ExpirationDate).trim() === "") errors.ExpirationDate ??= "Enter the date the listing agreement expires.";
+  else if (expires != null && expires <= inputToday()) errors.ExpirationDate ??= "Expiration date must be in the future.";
   if (!parsed.ok || Object.keys(errors).length > 0) throw new ListingError("Some fields need attention.", errors);
   return parsed.data;
 }
@@ -258,11 +263,22 @@ export type ListingOrigin = { note: string };
  * member importing. The caller has validated the fields with
  * validatedNewListing and taken the property's turn.
  */
-/** A listing's fields as columns: the buyer's agent's member ID is a question asked on the form, not something stored. */
+/**
+ * A listing's fields as columns of the listing. Two things asked on the form
+ * are not: the buyer's agent's member ID, which is a question, and the date the
+ * agreement ends, which is kept apart (OsmlsListingAgreement).
+ */
 function asColumns(input: ListingInput) {
   const columns = { ...input };
   delete columns.BuyerAgentMemberId;
+  delete columns.ExpirationDate;
   return columns;
+}
+
+/** The date a listing's agreement ends, or null where none was recorded. Confidential: ask canViewExpiration first. */
+export async function expirationFor(reader: Pick<typeof db, "select">, listingKey: string): Promise<string | null> {
+  const [row] = await reader.select({ ExpirationDate: listingAgreement.ExpirationDate }).from(listingAgreement).where(eq(listingAgreement.ListingKey, listingKey));
+  return row?.ExpirationDate ?? null;
 }
 
 type BuyerSide = Pick<Property, "OsmlsBuyerRepresentation" | "BuyerAgentKey" | "BuyerOfficeKey" | "BuyerAgentFullName" | "BuyerOfficeName">;
@@ -340,19 +356,15 @@ export async function createListingIn(
       StatusChangeTimestamp: now,
     })
     .returning();
-  await tx.insert(historyTransactional).values({
-    ResourceRecordKey: created.ListingKey,
-    ResourceRecordID: created.ListingId,
-    ClassName: created.PropertyType,
-    FieldName: "StandardStatus",
-    PreviousValue: null,
-    NewValue: created.StandardStatus,
-    ChangeType: "New Listing",
-    ChangedByMemberKey: actor.MemberKey,
-    ChangedByMemberID: actor.MemberMlsId,
-    ModificationTimestamp: now,
-    OsmlsCorrectionReason: origin?.note ?? null,
-  });
+  const expires = made.input.ExpirationDate;
+  if (!expires) throw new ListingError("Some fields need attention.", { ExpirationDate: "Enter the date the listing agreement expires." });
+  await tx.insert(listingAgreement).values({ ListingKey: created.ListingKey, ExpirationDate: expires, ModificationTimestamp: now });
+  const by = { ResourceRecordKey: created.ListingKey, ResourceRecordID: created.ListingId, ClassName: created.PropertyType, ChangedByMemberKey: actor.MemberKey, ChangedByMemberID: actor.MemberMlsId, ModificationTimestamp: now };
+  await tx.insert(historyTransactional).values([
+    { ...by, FieldName: "StandardStatus", PreviousValue: null, NewValue: created.StandardStatus, ChangeType: "New Listing", OsmlsCorrectionReason: origin?.note ?? null },
+    // The date first given stays on record here, whatever it is extended to later.
+    { ...by, FieldName: "ExpirationDate", PreviousValue: null, NewValue: expires, ChangeType: null },
+  ]);
   return created;
 }
 
@@ -427,9 +439,29 @@ export async function updateListing(
       // Who the buyer's agent and office are, apart from what they are called: two agents can share a name and an office.
       ...(["BuyerAgentKey", "BuyerOfficeKey"] as const).filter((f) => current[f] !== buyer[f]).map((f) => ({ field: f as string, previous: current[f], next: buyer[f] })),
     ];
+
+    // The date the agreement ends. Left blank it stays as it is: it can be changed, never removed.
+    const [agreement] = await tx.select().from(listingAgreement).where(eq(listingAgreement.ListingKey, listingKey)).for("update");
+    const expiresBefore = agreement?.ExpirationDate ?? null;
+    const expires = parsed.data.ExpirationDate ?? expiresBefore;
+    if (expires !== expiresBefore && expires != null) {
+      if (!correction.OsmlsStaffCorrection) {
+        // The agent extends an agreement. Ending it sooner, or any other exception, is for MLS staff, with a reason.
+        if (expiresBefore != null && expires < expiresBefore)
+          throw new ListingError("Some fields need attention.", { ExpirationDate: "Only MLS staff can move the expiration date earlier." });
+        if (expires <= localDate(when.at ?? new Date(), settings.timeZone))
+          throw new ListingError("Some fields need attention.", { ExpirationDate: "Expiration date must be in the future." });
+      }
+      changed.push({ field: "ExpirationDate", previous: expiresBefore, next: expires });
+    }
     if (changed.length === 0) return { listing: current, changedFields: [] };
 
     const now = when.at ?? new Date();
+    if (expires !== expiresBefore && expires != null)
+      await tx
+        .insert(listingAgreement)
+        .values({ ListingKey: listingKey, ExpirationDate: expires, ModificationTimestamp: now })
+        .onConflictDoUpdate({ target: listingAgreement.ListingKey, set: { ExpirationDate: expires, ModificationTimestamp: now } });
     const statusChanged = from !== to;
     const priceChanged = current.ListPrice !== input.ListPrice;
 
@@ -461,7 +493,9 @@ export async function updateListing(
             ? changeTypeForStatus(from, to)
             : field === "ListPrice"
               ? "Price Change"
-              : null,
+              : field === "ExpirationDate" && previous != null && next != null && next > previous
+                ? "Agreement Extended"
+                : null,
         ChangedByMemberKey: actor.MemberKey,
         ChangedByMemberID: actor.MemberMlsId,
         ModificationTimestamp: now,
@@ -1080,6 +1114,8 @@ export async function getListing(listingKey: string, viewer: Viewer) {
   const showingVisible = canViewShowing(viewer, row.listing);
   return {
     ...row,
+    // Confidential. Null for everyone but the listing agent and MLS staff, and where none was recorded.
+    expirationDate: canViewExpiration(viewer, row.listing) ? await expirationFor(db, listingKey) : null,
     listing: showingVisible ? row.listing : withoutShowing(row.listing),
     showingVisible,
     photos: allMedia.filter((m) => m.MediaCategory === "Photo"),
@@ -1093,7 +1129,8 @@ export async function getHistory(listingKey: string) {
   return db
     .select({ entry: historyTransactional, changedByName: member.MemberFullName, changedByRole: member.OsmlsRole })
     .from(historyTransactional)
-    .innerJoin(member, eq(member.MemberKey, historyTransactional.ChangedByMemberKey))
+    // A change OSMLS made by itself has no member: its row says so, and names the rule.
+    .leftJoin(member, eq(member.MemberKey, historyTransactional.ChangedByMemberKey))
     .where(eq(historyTransactional.ResourceRecordKey, listingKey))
     .orderBy(desc(historyTransactional.ModificationTimestamp), desc(historyTransactional.OsmlsSequence));
 }

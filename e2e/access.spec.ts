@@ -69,6 +69,7 @@ test("documents and showing instructions reach only those allowed to see them", 
   await newListing(page);
   await page.getByLabel("Property type").selectOption("Residential");
   await page.getByLabel("Listing contract date").fill("2026-01-05");
+  await page.getByLabel("Listing agreement expires").fill("2999-12-31");
   await page.getByLabel("List price").fill("640000");
   await page.getByLabel("Street number").fill("17");
   await page.getByLabel("Street name").fill(street);

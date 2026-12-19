@@ -45,7 +45,7 @@ test("an agent answers described fields, members search them, and a new one need
   await expect(page.getByLabel("First association fee")).toBeVisible();
   await page.getByLabel("Property type").selectOption("Residential");
 
-  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
+  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Listing agreement expires", "2999-12-31"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
     await page.getByLabel(label).fill(value);
 
   // ---- A wrong answer is marked, next to the question, and nothing typed is lost ----
@@ -157,7 +157,7 @@ test("a field called something else since a review was opened is shown again und
   await signIn(page, "alex.rivera@osmls.example");
   await newListing(page);
   await page.getByLabel("Property type").selectOption("Residential");
-  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
+  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Listing agreement expires", "2999-12-31"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "WA"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
     await page.getByLabel(label).fill(value);
   await page.getByRole("group", { name: "Covered spaces" }).getByRole("button", { name: "Yes" }).click();
   await page.getByRole("link", { name: "Review", exact: true }).first().click();

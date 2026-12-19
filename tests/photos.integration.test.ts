@@ -34,7 +34,7 @@ afterAll(async () => {
 });
 
 const fields = () => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", StreetNumber: String(++made),
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31", StreetNumber: String(++made),
   StreetName: `Photo Rd ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98991", BedroomsTotal: "3", BathroomsTotalInteger: "2",
 });
 async function withPhotos(count: number) {

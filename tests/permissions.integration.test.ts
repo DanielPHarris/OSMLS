@@ -66,8 +66,8 @@ const refused = (work: Promise<unknown>) => expect(work).rejects.toThrow("Not fo
 const importFile = () => {
   const n = ++serial;
   return [
-    "SourceListingId,ListAgentMlsId,StandardStatus,PropertyType,ListPrice,ListingContractDate,StreetNumber,StreetName,City,StateOrProvince,PostalCode,BedroomsTotal,BathroomsTotalInteger",
-    `PROBE-${run}-${n},AG1001,Active,Residential,400000,2026-01-01,${n},Probe Rd ${run},Testville,WA,98982,3,2`,
+    "SourceListingId,ListAgentMlsId,StandardStatus,PropertyType,ListPrice,ListingContractDate,ExpirationDate,StreetNumber,StreetName,City,StateOrProvince,PostalCode,BedroomsTotal,BathroomsTotalInteger",
+    `PROBE-${run}-${n},AG1001,Active,Residential,400000,2026-01-01,2999-12-31,${n},Probe Rd ${run},Testville,WA,98982,3,2`,
   ].join("\n");
 };
 

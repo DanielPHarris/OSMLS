@@ -66,7 +66,7 @@ describe("what a bearer token can read", () => {
   it("serves a token an authenticated query and a photo, only from the allowlist, until the token is revoked", async () => {
     const since = new Date(Date.now() - 1000).toISOString();
     const listing = await createListing(agent, {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "512345.5", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "512345.5", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: "1", StreetName: `Feed Rd ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98993",
       BedroomsTotal: "3", BathroomsTotalInteger: "2", ShowingInstructions: `secret-showing-${run}`, LockBoxLocation: `secret-lockbox-${run}`,
     });
@@ -154,7 +154,7 @@ describe("what a bearer token can read", () => {
     const { token } = await createDataConsumer(admin, { feed: "full", name: `Proof ${run} paging` });
     const city = `Paging${run}`;
     const fields = (price: number) => ({
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: String(price), ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: String(price), ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: String(price), StreetName: "Paging Rd", City: city, StateOrProvince: "WA", PostalCode: "98992", BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });
     // The consumer asks for pages of two, so the server cuts each page short and links to the next.
@@ -263,7 +263,7 @@ describe("what describes the feed", () => {
     const { token } = await createDataConsumer(admin, { feed: "full", name: `Proof ${run} lookup` });
     const city = `Lookup City ${run}`;
     const listing = await createListing(agent, {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: "1", StreetName: "Lookup Rd", City: city, StateOrProvince: "WA", PostalCode: "98991", BedroomsTotal: "3", BathroomsTotalInteger: "2",
       CountyOrParish: `Lookup County ${run}`,
     });
@@ -292,7 +292,7 @@ describe("what describes the feed", () => {
     expect((await values("CountyOrParish")).map((v) => v.LookupValue)).toContain(`Lookup County ${run}`);
     // A state is called standard only if it is a real postal abbreviation. "ZZ" is accepted by OSMLS and is not one.
     await createListing(agent, {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: "2", StreetName: "Lookup Rd", City: city, StateOrProvince: "ZZ", PostalCode: "98991", BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });
     const states = await values("StateOrProvince");
@@ -317,14 +317,14 @@ describe("reading listings with what belongs to them", () => {
   it("expands a listing's photos, held to the same allowlist, and nothing else", async () => {
     const { token } = await createDataConsumer(admin, { feed: "full", name: `Proof ${run} expand` });
     const listing = await createListing(agent, {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: "1", StreetName: `Expand Rd ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98990", BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });
     const first = await addPhoto(agent, listing.ListingKey, png);
     const second = await addPhoto(agent, listing.ListingKey, png);
     const document = await addDocument(agent, listing.ListingKey, { bytes: pdf, name: `secret-expanded-${run}`, permission: "Private" });
     const bare = await createListing(agent, {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "400000", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "400000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: "2", StreetName: `Expand Rd ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98990", BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });
 
@@ -359,7 +359,7 @@ describe("reading listings with what belongs to them", () => {
     const { timeZone } = await latestSettings();
     const days = (n: number) => daysAgo(n, timeZone);
     const fields = (number: number, status = "Active") => ({
-      StandardStatus: status, PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+      StandardStatus: status, PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: String(number), StreetName: "Figures Rd", City: city, StateOrProvince: "WA", PostalCode: "98989", BedroomsTotal: "3", BathroomsTotalInteger: "2",
       CountyOrParish: "Test County", ParcelNumber: `F${run}-${number}`,
     });
@@ -428,7 +428,7 @@ describe("what a consumer must reconcile, and when access ends", () => {
   it("moves a listing's timestamp when a photo is added or removed, so a poll says to read its photos again", async () => {
     const { token } = await createDataConsumer(admin, { feed: "full", name: `Proof ${run} photos` });
     const listing = await createListing(agent, {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: "1", StreetName: `Photo Rd ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98988", BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });
     const stamp = async () => (await (await get(`/Property('${listing.ListingKey}')?$select=ModificationTimestamp`, token)).json()).ModificationTimestamp;
@@ -523,7 +523,7 @@ describe("what a consumer must reconcile, and when access ends", () => {
     for (const [n, text] of remarks.entries()) {
       made.push(
         await createListing(agent, {
-          StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+          StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
           StreetNumber: String(n + 1), StreetName: "Remarks Rd", City: city, StateOrProvince: "WA", PostalCode: "98986", BedroomsTotal: "3", BathroomsTotalInteger: "2",
           PublicRemarks: text,
         }),
@@ -569,7 +569,7 @@ describe("what a consumer must reconcile, and when access ends", () => {
   it("holds the limit when requests arrive at the same moment, for records and photos alike", async () => {
     const { consumer, token } = await createDataConsumer(admin, { feed: "full", name: `Proof ${run} burst` });
     const listing = await createListing(agent, {
-      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+      StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
       StreetNumber: "1", StreetName: `Burst Rd ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98987", BedroomsTotal: "3", BathroomsTotalInteger: "2",
     });
     const photo = await addPhoto(agent, listing.ListingKey, png);

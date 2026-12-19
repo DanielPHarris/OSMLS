@@ -143,6 +143,8 @@ export const listingInputSchema = z
         .refine((s) => s <= today(), "Close date cannot be in the future.")
         .nullable(),
     ),
+    // The date the listing agreement ends. Confidential, and kept apart from the listing (schema.ts, OsmlsListingAgreement).
+    ExpirationDate: z.preprocess(blankToNull, isoDate("Expiration date").nullable()).optional(),
     // The buyer's side of a sale. Which of the three below it needs depends on this answer; the others are set aside.
     OsmlsBuyerRepresentation: z.preprocess(blankToNull, z.enum(BUYER_REPRESENTATIONS, { error: "Choose who represented the buyer." }).nullable()).optional(),
     // An agent of this MLS, by member ID. The entry form offers "Name, Office (ID)" and the ID is read from the end.
@@ -182,11 +184,15 @@ export const listingInputSchema = z
         message: "A location needs both latitude and longitude. Fill in both, or clear both.",
       });
     }
+    if (v.ExpirationDate != null && v.ExpirationDate <= v.ListingContractDate)
+      ctx.addIssue({ code: "custom", path: ["ExpirationDate"], message: "Expiration date must be after the listing contract date." });
     if (v.CloseDate != null && v.CloseDate < v.ListingContractDate)
       ctx.addIssue({ code: "custom", path: ["CloseDate"], message: "Close date cannot be before the listing contract date." });
   });
 
 export type ListingInput = z.infer<typeof listingInputSchema>;
+/** Today, as the checks on dates here take it. */
+export const inputToday = today;
 export type FieldErrors = Record<string, string>;
 
 /** Validate raw form values. Returns either clean data or one message per field. */

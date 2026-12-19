@@ -30,7 +30,7 @@ async function finished(page: Page) {
   const street = `Reviewed Rd ${run}-${++serial}`;
   const key = await newListing(page);
   await page.getByLabel("Property type").selectOption("Residential");
-  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "wa"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
+  for (const [label, value] of [["List price", "525000"], ["Listing contract date", "2026-01-05"], ["Listing agreement expires", "2999-12-31"], ["Street number", "42"], ["Street name", street], ["City", "Port Alder"], ["State", "wa"], ["ZIP code", "98001"], ["Bedrooms", "3"], ["Bathrooms", "2"]])
     await page.getByLabel(label).fill(value);
   await saved(page);
   return { key, street };

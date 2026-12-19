@@ -5,7 +5,7 @@ import { draftPhoto, historyTransactional, listingDraft, media, member, office, 
 import { DRAFT_BUILT_IN, notFor, questionsFor } from "./entry-form";
 import { listFieldDefinitions } from "./field-definitions";
 import { fieldsFor, type Answers, type FieldDefinition } from "./listing-fields";
-import { parseListingInput, type ListingInput } from "./listing-input";
+import { inputToday, parseListingInput, type ListingInput } from "./listing-input";
 import { ListingError, actingNow, canReorder, checkedAnswers, createListingIn, isKey, mlsDate, photoNotAdded, propertyTurnKeys, storePhoto, takePropertyTurns, validatedNewListing, type Actor } from "./listings";
 import { MAX_PHOTOS_PER_LISTING } from "./rules/local";
 import { INITIAL_STATUSES } from "./rules/status";
@@ -62,7 +62,7 @@ export type DraftState = { answers: DraftAnswers; problems: Problem[]; setAside:
 
 // Stands in for an answer that is missing or wrong, so that the rest is read and the rules between answers are checked all the same.
 const STAND_IN: DraftAnswers = {
-  PropertyType: "Land", ListPrice: "1", ListingContractDate: "2000-01-01", StreetNumber: "1", StreetName: "-", City: "-", StateOrProvince: "AA", PostalCode: "00000",
+  PropertyType: "Land", ListPrice: "1", ListingContractDate: "2000-01-01", ExpirationDate: "2999-12-31", StreetNumber: "1", StreetName: "-", City: "-", StateOrProvince: "AA", PostalCode: "00000",
   BedroomsTotal: "0", BathroomsTotalInteger: "0",
 };
 
@@ -88,6 +88,9 @@ function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswer
     parsed = parseListingInput(from);
   }
   if (!parsed.ok) throw new Error("A draft could not be read as a listing.");
+  // What a new listing is held to beyond the rules for any listing (validatedNewListing): when its agreement ends, and that it has not.
+  if (!given.ExpirationDate?.trim()) note({ ExpirationDate: "Enter the date the listing agreement expires." });
+  else if (parsed.data.ExpirationDate != null && parsed.data.ExpirationDate <= inputToday()) note({ ExpirationDate: "Expiration date must be in the future." });
   const described = checkedAnswers(definitions, type, given);
   note(described.errors);
 

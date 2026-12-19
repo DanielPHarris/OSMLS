@@ -23,7 +23,7 @@ let serial = 0;
 const pdf = (text: string) => new TextEncoder().encode(`%PDF-1.4\n% ${text}\n%%EOF\n`);
 const png = () => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 const form = (changes: Record<string, unknown> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-15",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: String(++serial), StreetName: "Suspension Race Rd", City: `Racetown${run}`, StateOrProvince: "WA", PostalCode: "98999",
   BedroomsTotal: "3", BathroomsTotalInteger: "2", ...changes,
 });

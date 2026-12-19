@@ -115,6 +115,14 @@ export function canViewDocument(
   }
 }
 
+/**
+ * The date a listing's agreement ends is confidential: for the listing agent,
+ * while still with the brokerage that holds the listing, and MLS staff. Not for
+ * colleagues in the same office, and not for a broker until there is one.
+ */
+export const canViewExpiration = (viewer: Viewer, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey">): boolean =>
+  isStaff(viewer) || isListingAgent(viewer, listing);
+
 export function canViewShowing(viewer: Viewer, listing: ListingSide): boolean {
   if (isStaff(viewer)) return true;
   if (isListingAgent(viewer, listing) || isInListingOffice(viewer, listing)) return true;

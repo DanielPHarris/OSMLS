@@ -33,7 +33,7 @@ const get = (path: string, token: string, headers: Record<string, string> = {}) 
 const getPhoto = (key: string, token: string) =>
   photoRoute(new Request(`http://localhost:3000/api/reso-photo/${key}`, { headers: { Authorization: `Bearer ${token}` } }), { params: Promise.resolve({ key }) });
 const fields = (city: string, changes: Record<string, string> = {}) => ({
-  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01",
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "500000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
   StreetNumber: String(++serial), StreetName: "Feed St", City: city, StateOrProvince: "WA", PostalCode: "98985", BedroomsTotal: "3", BathroomsTotalInteger: "2",
   CountyOrParish: `County ${run}`, ParcelNumber: `P${run}-${serial}`, ...changes,
 });

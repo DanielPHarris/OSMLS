@@ -363,7 +363,8 @@ const { timeZone } = await latestSettings();
 let photoCount = 0;
 for (const h of before.absent) {
   const at = ago(h.enteredDaysAgo);
-  const current: ListingInput = { ...h.fields, ListingContractDate: localDate(at, timeZone) };
+  // Every demo agreement runs for six months from today, so that none ends while the demonstration is being looked at.
+  const current: ListingInput = { ...h.fields, ListingContractDate: localDate(at, timeZone), ExpirationDate: localDate(ago(-180), timeZone) };
   const created = await createListing(agent, current, { at });
   // Photos first: once a listing has closed, only MLS staff may change it.
   for (const bytes of sources.get(h.fields.ParcelNumber ?? "") ?? []) {

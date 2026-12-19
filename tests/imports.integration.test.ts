@@ -24,13 +24,13 @@ let office: string;
 let serial = 0;
 const smtp = process.env.SMTP_URL;
 
-const HEADER = ["SourceListingId", "ListAgentMlsId", "StandardStatus", "PropertyType", "ListPrice", "ListingContractDate", "StreetNumber", "StreetName", "City", "StateOrProvince", "PostalCode", "BedroomsTotal", "BathroomsTotalInteger", "ParcelNumber", "CountyOrParish", "PublicRemarks"];
+const HEADER = ["SourceListingId", "ListAgentMlsId", "StandardStatus", "PropertyType", "ListPrice", "ListingContractDate", "ExpirationDate", "StreetNumber", "StreetName", "City", "StateOrProvince", "PostalCode", "BedroomsTotal", "BathroomsTotalInteger", "ParcelNumber", "CountyOrParish", "PublicRemarks"];
 type Row = Partial<Record<(typeof HEADER)[number], string>>;
 /** A row for a property of its own, unless told otherwise. */
 const row = (changes: Row = {}): Row => {
   const n = ++serial;
   return {
-    SourceListingId: `SRC-${run}-${n}`, ListAgentMlsId: agent.MemberMlsId, StandardStatus: "Active", PropertyType: "Residential", ListPrice: "450000", ListingContractDate: "2026-01-01",
+    SourceListingId: `SRC-${run}-${n}`, ListAgentMlsId: agent.MemberMlsId, StandardStatus: "Active", PropertyType: "Residential", ListPrice: "450000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
     StreetNumber: String(n), StreetName: `Import Rd ${run}`, City: CITY, StateOrProvince: "WA", PostalCode: "98984", BedroomsTotal: "3", BathroomsTotalInteger: "2",
     ParcelNumber: `I${run}-${n}`, CountyOrParish: "Test County", PublicRemarks: "Imported, with a comma",
     ...changes,
@@ -100,8 +100,10 @@ describe("the first proof of importing", () => {
     expect(Date.now() - created.OriginalEntryTimestamp.getTime()).toBeLessThan(60_000);
 
     const history = await db.select().from(historyTransactional).where(eq(historyTransactional.ResourceRecordKey, created.ListingKey));
-    expect(history).toHaveLength(1);
-    expect(history[0]).toMatchObject({
+    // The listing, and the date its agreement ends, as the file gave it.
+    expect(history).toHaveLength(2);
+    expect(history.find((h) => h.FieldName === "ExpirationDate")).toMatchObject({ NewValue: "2999-12-31", ChangedByMemberKey: admin.MemberKey });
+    expect(history.find((h) => h.FieldName === "StandardStatus")).toMatchObject({
       FieldName: "StandardStatus", NewValue: "Active", ChangeType: "New Listing", ChangedByMemberKey: admin.MemberKey, ChangedByMemberID: admin.MemberMlsId, OsmlsStaffCorrection: false,
       OsmlsCorrectionReason: `Imported from Source ${run} (file listings.csv, row 1), on behalf of the listing agent.`,
     });

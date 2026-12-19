@@ -41,6 +41,21 @@ Rules behind it:
   none of the four where the buyer had no agent). Sales recorded before this was
   asked show "Not recorded" until MLS staff add it. Afterwards, like anything on a
   closed listing, it is changed only by a staff correction.
+- **When the listing agreement ends.** Every new listing says so, by a date after
+  the agreement began and still to come. It is confidential:
+  - Only the listing agent and MLS staff are shown it. Colleagues in the same
+    office are not, nor is an agent who has since left the brokerage.
+  - It is kept apart from the rest of the listing, so it is not in search, reports,
+    client copies, exports or either data feed, and cannot be searched or sorted by.
+  - The listing agent can move it later, to extend the agreement. Moving it
+    earlier, or any other exception, is a staff correction with a reason.
+  - It can be changed and never removed. The date first given, and every change
+    with who made it, stay in the listing's history, which MLS staff read.
+  - A listing entered before this was asked has no date, and is not asked for one
+    until someone gives it one.
+
+  OSMLS does not yet act on the date: a listing still leaves the market only when
+  someone changes its status.
 - Prices are kept to the cent. A list, close or original list price written more
   finely than that is refused, not rounded.
 - An agent who has left the brokerage that holds a listing can no longer change it,

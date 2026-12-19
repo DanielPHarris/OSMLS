@@ -16,7 +16,7 @@ const input = (changes: Record<string, unknown> = {}) => ({
   StandardStatus: "Active",
   PropertyType: "Residential",
   ListPrice: "500000",
-  ListingContractDate: "2026-01-15",
+  ListingContractDate: "2026-01-15", ExpirationDate: "2999-12-31",
   StreetNumber: "77",
   StreetName: "Integration Test Way",
   City: "Testville",
@@ -51,8 +51,10 @@ describe("listing changes and their history", () => {
     expect(created.OriginalListPrice).toBe(500000);
     expect(created.OnMarketDate).not.toBeNull();
     const history = await historyFor(created.ListingKey);
-    expect(history).toHaveLength(1);
-    expect(history[0]).toMatchObject({
+    // The listing itself, and the date its agreement ends as first given.
+    expect(history).toHaveLength(2);
+    expect(history.find((h) => h.FieldName === "ExpirationDate")).toMatchObject({ PreviousValue: null, NewValue: "2999-12-31", ChangedByMemberID: "AG1001" });
+    expect(history.find((h) => h.ChangeType === "New Listing")).toMatchObject({
       ChangeType: "New Listing",
       NewValue: "Active",
       ChangedByMemberID: "AG1001",
@@ -71,7 +73,7 @@ describe("listing changes and their history", () => {
     expect(listing.PriceChangeTimestamp).not.toBeNull();
     expect(listing.OriginalListPrice).toBe(500000);
 
-    const rows = (await historyFor(created.ListingKey)).filter((r) => r.ChangeType !== "New Listing");
+    const rows = (await historyFor(created.ListingKey)).filter((r) => r.ChangeType !== "New Listing" && r.FieldName !== "ExpirationDate");
     const price = rows.find((r) => r.FieldName === "ListPrice");
     expect(price).toMatchObject({ PreviousValue: "500000", NewValue: "485000", ChangeType: "Price Change" });
     expect(rows.find((r) => r.FieldName === "StandardStatus")).toMatchObject({ PreviousValue: "Active", NewValue: "Pending" });
@@ -82,7 +84,7 @@ describe("listing changes and their history", () => {
     const created = await createListing(listingAgent, input());
     const { changedFields } = await updateListing(listingAgent, created.ListingKey, input());
     expect(changedFields).toEqual([]);
-    expect(await historyFor(created.ListingKey)).toHaveLength(1);
+    expect(await historyFor(created.ListingKey)).toHaveLength(2);
   });
 
   it("refuses a status change that is not permitted, and changes nothing", async () => {
@@ -93,7 +95,7 @@ describe("listing changes and their history", () => {
     const [after] = await db.select().from(property).where(eq(property.ListingKey, created.ListingKey));
     expect(after.StandardStatus).toBe("Active");
     expect(after.ListPrice).toBe(500000);
-    expect(await historyFor(created.ListingKey)).toHaveLength(1);
+    expect(await historyFor(created.ListingKey)).toHaveLength(2);
   });
 
   it("refuses edits from an agent who is not the listing agent", async () => {

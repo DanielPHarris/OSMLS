@@ -83,7 +83,7 @@ test("a draft begins with one fact, is saved as it is typed, and is there to com
   await expect(page.getByLabel("ZIP code")).toBeFocused();
   for (const [label, value] of [["ZIP code", "98001"], ["State", "wa"], ["Street number", "7"]]) await page.getByLabel(label).fill(value);
   await page.getByRole("button", { name: "Open all sections" }).click();
-  for (const [label, value] of [["List price", "615000"], ["Listing contract date", "2026-01-05"], ["Bedrooms", "3"], ["Bathrooms", "2"]]) await page.getByLabel(label).fill(value);
+  for (const [label, value] of [["List price", "615000"], ["Listing contract date", "2026-01-05"], ["Listing agreement expires", "2999-12-31"], ["Bedrooms", "3"], ["Bathrooms", "2"]]) await page.getByLabel(label).fill(value);
   await expect(left(page)).toHaveText("Everything needed is here.");
 
   // Land is not asked for bedrooms. The answers wait in case it was a slip.
