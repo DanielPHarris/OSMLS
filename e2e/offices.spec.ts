@@ -405,3 +405,88 @@ test("a manager and an administrator work on their office's listing by their pos
   await expect(rows.filter({ hasText: `AUD${run}` }).getByTestId("history-capacity")).toHaveText("As Administrator");
   for (const page of [m, a, staff]) await page.context().close();
 });
+
+test("a broker gives a departed agent's listings to another of her agents; staff transfer one to another brokerage on recorded authorization", async ({ browser }) => {
+  const office = async (id: string, name: string) => (await db.query(`insert into "Office" ("OfficeMlsId", "OfficeName") values ($1, $2) returning "OfficeKey", "OsmlsBrokerageKey"`, [id, name])).rows[0];
+  const firm = await office(`CH${run}`, `Hands Firm ${run}`);
+  const other = await office(`CX${run}`, `Hands Other ${run}`);
+  const emails = { broker: `ch-broker-${run}@osmls.example`, leaver: `ch-leaver-${run}@osmls.example`, taker: `ch-taker-${run}@osmls.example`, colleague: `ch-colleague-${run}@osmls.example` };
+  const broker = await insertAgent(emails.broker, `CHB${run}`, firm.OfficeKey);
+  const leaver = await insertAgent(emails.leaver, `CHL${run}`, firm.OfficeKey);
+  await insertAgent(emails.taker, `CHT${run}`, firm.OfficeKey);
+  await insertAgent(emails.colleague, `CHC${run}`, firm.OfficeKey);
+  await db.query(`insert into "OsmlsPosition" ("MemberKey", "Position", "BrokerageKey") values ($1, 'Responsible Broker', $2)`, [broker, firm.OsmlsBrokerageKey]);
+  const [stays, alsoStays, goes] = [await insertListing("81", leaver, firm.OfficeKey), await insertListing("82", leaver, firm.OfficeKey), await insertListing("83", leaver, firm.OfficeKey)];
+  for (const l of [stays, alsoStays, goes]) await db.query(`insert into "OsmlsListingAgreement" ("ListingKey", "ExpirationDate") values ($1, '2999-12-31')`, [l]);
+  const agentOf = async (key: string) => (await db.query(`select m."MemberMlsId" as id, p."OsmlsBrokerageKey" as b from "Property" p join "Member" m on m."MemberKey" = p."ListAgentKey" where p."ListingKey" = $1`, [key])).rows[0];
+  const page = async (email: string) => {
+    const p = await (await browser.newContext()).newPage();
+    await signIn(p, email);
+    return p;
+  };
+
+  // While the agent is with the firm, the broker's page has nothing, and a colleague has no such page.
+  const b = await page(emails.broker);
+  await b.getByRole("link", { name: "Brokerage" }).click();
+  await expect(b.getByTestId("none-in-need")).toBeVisible();
+  const c = await page(emails.colleague);
+  await expect(c.getByRole("link", { name: "Brokerage" })).toHaveCount(0);
+  expect((await c.request.get("/brokerage")).status()).toBe(404);
+  await c.goto(`/listings/${stays}`);
+  await expect(c.getByTestId("changing-hands")).toHaveCount(0);
+
+  // The agent goes to another brokerage. Nothing moves; the broker is shown all three.
+  await db.query(`update "Member" set "OfficeKey" = $1 where "MemberKey" = $2`, [other.OfficeKey, leaver]);
+  await b.reload();
+  const inNeed = b.getByTestId("agent-in-need");
+  await expect(inNeed).toContainText(`Agent CHL${run} has left the brokerage: 3 listings`);
+
+  // One goes with the agent: staff transfer it from the listing, saying why and on whose word.
+  const staff = await page(STAFF);
+  await staff.goto(`/listings/${goes}`);
+  const transfer = staff.getByTestId("transfer-form");
+  await transfer.getByLabel("Member ID of the agent it goes to").fill(`CHL${run}`);
+  await transfer.getByLabel("Reason").fill("The seller goes with the agent");
+  await transfer.getByRole("button", { name: "Transfer listing" }).click();
+  // Refused without who authorized it: the browser asks for it, and so does the server.
+  expect((await agentOf(goes)).b).toBe(firm.OsmlsBrokerageKey);
+  await transfer.getByLabel("Who authorized it").fill("Seller's release; both brokers by email");
+  await transfer.getByRole("button", { name: "Transfer listing" }).click();
+  await expect(transfer.getByRole("status")).toContainText("Listing transferred.");
+  expect(await agentOf(goes)).toEqual({ id: `CHL${run}`, b: other.OsmlsBrokerageKey });
+  const row = staff.getByTestId("history-table").getByRole("row").filter({ hasText: "Brokerage" }).first();
+  await expect(row).toContainText(`Hands Firm ${run}`);
+  await expect(row).toContainText(`Hands Other ${run}`);
+  await expect(row.getByTestId("history-authorized-by")).toHaveText("Authorized by: Seller's release; both brokers by email");
+  await expect(row).toContainText("The seller goes with the agent");
+
+  // The broker gives the two that stay to another of her agents, in one go.
+  await b.reload();
+  await expect(inNeed).toContainText("2 listings");
+  await inNeed.locator('select[name="toAgent"]').selectOption({ label: `Agent CHT${run} (CHT${run}), Hands Firm ${run}` });
+  await inNeed.getByLabel("Reason").fill("Left for another firm");
+  await inNeed.getByRole("button", { name: "Reassign all" }).click();
+  await expect(b.getByTestId("none-in-need")).toBeVisible();
+  for (const l of [stays, alsoStays]) expect(await agentOf(l)).toEqual({ id: `CHT${run}`, b: firm.OsmlsBrokerageKey });
+
+  // On a listing itself she can reassign, and is not offered a transfer or another firm's agents.
+  await b.goto(`/listings/${stays}`);
+  await expect(b.getByTestId("transfer-form")).toHaveCount(0);
+  const choices = await b.getByTestId("reassign-form").locator("option").allInnerTexts();
+  expect(choices.some((o) => o.includes(`CHC${run}`))).toBe(true);
+  expect(choices.some((o) => o.includes(`CHL${run}`) || o.includes("Hands Other"))).toBe(false);
+  await b.getByTestId("reassign-form").locator('select[name="toAgent"]').selectOption({ label: `Agent CHC${run} (CHC${run}), Hands Firm ${run}` });
+  await b.getByTestId("reassign-form").getByLabel("Reason").fill("Closer to the property");
+  await b.getByTestId("reassign-form").getByRole("button", { name: "Reassign listing" }).click();
+  await expect(b.getByTestId("reassign-form").getByRole("status")).toContainText("Listing reassigned.");
+  expect((await agentOf(stays)).id).toBe(`CHC${run}`);
+  // The new agent works it; history says who gave it to them, and as what.
+  await c.goto(`/listings/${stays}`);
+  await expect(c.getByRole("link", { name: "Edit listing" })).toBeVisible();
+  await staff.goto(`/listings/${stays}`);
+  const reassigned = staff.getByTestId("history-table").getByRole("row").filter({ hasText: "Listing Agent" }).first();
+  await expect(reassigned).toContainText(`CHB${run}`);
+  await expect(reassigned.getByTestId("history-capacity")).toHaveText("As Responsible Broker");
+  await expect(reassigned).toContainText("Closer to the property");
+  for (const p of [b, c, staff]) await p.context().close();
+});

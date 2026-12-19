@@ -3,12 +3,12 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { FieldError, Message } from "@/components/messages";
 import { mlsTimes } from "@/lib/market-time";
-import { canSeeMembers } from "@/lib/access";
+import { canSeeMembers, isStaff } from "@/lib/access";
 import { fieldLabel } from "@/lib/format";
 import { POSITIONS, roleLabel } from "@/lib/lookups";
 import { brokerageChangeWarning, getOfficeForAdmin, listMainOffices } from "@/lib/offices";
 import { requireMember } from "@/lib/session";
-import { endPositionAction, givePositionAction, setMainOfficeAction, setOfficeStatusAction, updateOfficeAction } from "../../../admin-actions";
+import { endPositionAction, givePositionAction, transferWithOfficeAction, setMainOfficeAction, setOfficeStatusAction, updateOfficeAction } from "../../../admin-actions";
 
 export default async function OfficePage({ params }: { params: Promise<{ key: string }> }) {
   const formatDateTime = await mlsTimes();
@@ -16,7 +16,7 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
   // Null for anyone who may not administer, and for an office that does not exist, alike.
   const found = await getOfficeForAdmin(current, (await params).key);
   if (!found) notFound();
-  const { office: o, brokerage, main, branches, members, history, openListings, heldElsewhere, positions, candidates } = found;
+  const { office: o, brokerage, main, branches, members, history, openListings, heldElsewhere, leftBehind, positions, candidates } = found;
   const responsible = positions.filter((p) => p.Position === "Responsible Broker" && p.inEffect);
   const answersFor = responsible.find((p) => p.OfficeKey != null) ?? responsible[0] ?? null;
   const mainOffices = await listMainOffices();
@@ -41,8 +41,57 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
       {heldElsewhere > 0 && (
         <Message tone="attention" role="note" testId="held-elsewhere">
           {heldElsewhere} open {heldElsewhere === 1 ? "listing" : "listings"} serviced from this office {heldElsewhere === 1 ? "is" : "are"} held by another brokerage,
-          left with it when this office changed brokerage. This office&rsquo;s people cannot change {heldElsewhere === 1 ? "it" : "them"}. Only MLS staff can, as a correction.
+          left with it when this office changed brokerage. This office&rsquo;s people cannot change {heldElsewhere === 1 ? "it" : "them"}. The
+          brokerage that holds {heldElsewhere === 1 ? "it" : "them"} can reassign {heldElsewhere === 1 ? "it" : "them"} to its own agents.
         </Message>
+      )}
+
+      {leftBehind.length > 0 && isStaff(current) && (
+        <section className="card space-y-3" aria-labelledby="left-behind-heading" data-testid="left-behind">
+          <h2 id="left-behind-heading" className="text-base font-semibold">
+            Transfer listings to {brokerage.BrokerageName}
+          </h2>
+          <p className="text-sm text-muted">
+            Nothing here happens by itself. Tick the listings whose sellers and brokers have agreed that they go with this office. Each goes to{" "}
+            {brokerage.BrokerageName} with the agent it has now, and its documents, showing instructions and agreement date go with it. Those you
+            leave stay with the brokerage that holds them.
+          </p>
+          <ActionForm action={transferWithOfficeAction.bind(null, o.OfficeKey)} className="space-y-3">
+            <ul className="divide-y divide-line text-sm">
+              {leftBehind.map((l) => (
+                <li key={l.ListingKey} className="py-2">
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" name="listings" value={l.ListingKey} disabled={!l.agentCanTakeIt} className="mt-1" />
+                    <span>
+                      <Link href={`/listings/${l.ListingKey}`} className="text-brand underline">
+                        {l.ListingId}
+                      </Link>{" "}
+                      {l.UnparsedAddress}
+                      <span className="block text-xs text-muted">
+                        Held by {l.heldBy}. Agent: {l.agentName}
+                        {!l.agentCanTakeIt && ". Its agent is not an active agent of this brokerage: transfer it from the listing itself, to an agent you choose."}
+                      </span>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <FieldError name="listings" />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="label">
+                Reason
+                <input name="reason" required maxLength={500} className="field" />
+                <FieldError name="reason" />
+              </label>
+              <label className="label">
+                Who authorized it
+                <input name="authorizedBy" required maxLength={500} className="field" />
+                <FieldError name="authorizedBy" />
+              </label>
+            </div>
+            <button className="btn-secondary">Transfer the ticked listings</button>
+          </ActionForm>
+        </section>
       )}
 
       <section className="card space-y-3" aria-labelledby="details-heading" data-testid="office-details">

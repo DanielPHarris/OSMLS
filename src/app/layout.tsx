@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { holdsManagingPosition } from "@/lib/changing-hands";
 import { roleLabel } from "@/lib/lookups";
 import Link from "next/link";
 import { signOut } from "./actions";
@@ -25,6 +26,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         { href: "/saved-searches", label: "Saved searches" },
         { href: "/collections", label: "Collections" },
         ...(current.OsmlsRole === "agent" ? [{ href: "/search?mine=1&s=1", label: "My listings" }, { href: "/drafts", label: "My drafts" }, newListing] : []),
+        // For a responsible broker or manager: the listings they answer for whose agent cannot act.
+        ...(holdsManagingPosition(current) ? [{ href: "/brokerage", label: "Brokerage" }] : []),
       ]
     : [];
   const admin: MenuLink[] = current

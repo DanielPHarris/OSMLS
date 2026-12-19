@@ -12,6 +12,7 @@ import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/li
 import { getCurrentMember } from "@/lib/session";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
 import { saveExpirationSettings } from "@/lib/expiration";
+import { agentKeyByMemberId, reassignAllOf, reassignListing, transferListing, transferWithOffice } from "@/lib/changing-hands";
 import { endPosition, givePosition } from "@/lib/positions";
 import { STATUS_CHANGES, changeName, saveStatusChangeSettings } from "@/lib/status-changes";
 import { EXPIRING_CHOICES } from "@/lib/expiration-rules";
@@ -175,6 +176,54 @@ export async function saveExpirationSettingsAction(basedOn: number, _previous: F
     revalidatePath("/", "layout");
   }
   return { ok: true, message: "Rules saved. They apply to agreements that end from now on." };
+}
+
+export async function reassignListingAction(listingKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await reassignListing(current, listingKey, formData.get("toAgent"), formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Listing reassigned." };
+}
+
+/** Every open listing of one agent's that the person acting may reassign, to another agent, with one reason. */
+export async function reassignAllOfAction(fromAgentKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  let given: number;
+  try {
+    given = await reassignAllOf(current, fromAgentKey, formData.get("toAgent"), formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${given} ${given === 1 ? "listing" : "listings"} reassigned.` };
+}
+
+/** The destination agent is named by member ID, as staff have it in front of them. */
+export async function transferListingAction(listingKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await transferListing(current, listingKey, await agentKeyByMemberId(current, formData.get("toAgentId")), formData.get("reason"), formData.get("authorizedBy"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Listing transferred." };
+}
+
+export async function transferWithOfficeAction(officeKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  let moved: number;
+  try {
+    moved = await transferWithOffice(current, officeKey, formData.getAll("listings"), formData.get("reason"), formData.get("authorizedBy"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${moved} ${moved === 1 ? "listing" : "listings"} transferred.` };
 }
 
 export async function saveStatusChangeSettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {

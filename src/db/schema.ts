@@ -418,6 +418,8 @@ export const historyTransactional = pgTable(
     // The position a member made the change by, where it was not as the listing's own agent or as MLS staff:
     // "Responsible Broker", "Manager" or "Administrator". Kept as it was then, whatever they hold since.
     OsmlsCapacity: text(),
+    // For a listing transferred to another brokerage: on whose word, as MLS staff wrote it. OSMLS does not decide whose is enough.
+    OsmlsAuthorizedBy: text(),
     // True when OSMLS made the change by itself, by a rule, with no person acting. It is never given a member's name:
     // a made-up account could be suspended or edited, and would make an automatic change look like someone's decision.
     OsmlsChangedBySystem: boolean().notNull().default(false),

@@ -1,0 +1,283 @@
+/*
+ * A listing changing hands: reassigned within the brokerage that holds it, by
+ * whoever answers for it there; transferred to another brokerage, by MLS staff
+ * on recorded authorization. Written as the scenarios read (X1, X2, and the
+ * proposal's examples 2 and 4), and each power tested both ways. Runs against
+ * the test database.
+ */
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { db, pool } from "../src/db";
+import { listingAgreement, member, property, type Member, type Office } from "../src/db/schema";
+import { withBrokerage } from "../src/lib/brokerage";
+import { agentsToReassignTo, listingsNeedingAnAgent, reassignAllOf, reassignListing, transferListing, transferWithOffice } from "../src/lib/changing-hands";
+import { addDocument, getDocumentForViewer } from "../src/lib/documents";
+import { LEFT_BROKERAGE, createListing, getHistory, getListing, updateListing } from "../src/lib/listings";
+import { getMarketTime } from "../src/lib/market-time";
+import { createMember, moveMember, setMemberStatus } from "../src/lib/members";
+import { createOffice, setMainOffice } from "../src/lib/offices";
+import { givePosition } from "../src/lib/positions";
+
+const run = Date.now();
+let staff: Member;
+let serial = 0;
+const smtp = process.env.SMTP_URL;
+
+const addOffice = async (mainOfficeKey = "") => {
+  const n = ++serial;
+  return createOffice(staff, { name: `Zz Hands ${run} ${n}`, officeId: `ZC${run}-${n}`, phone: "", city: "", state: "", mainOfficeKey });
+};
+const add = async (in_: Office, role: "agent" | "brokerage" = "agent") => {
+  const n = ++serial;
+  return (await createMember(staff, { firstName: "Hands", lastName: `Member${n}`, email: `hands-${run}-${n}@osmls.example`, memberId: `ZD${run}-${n}`, role, officeKey: in_.OfficeKey, phone: "" })).member;
+};
+const give = (who: Member, held: string, at: Office, whole = false) => givePosition(staff, { memberKey: who.MemberKey, position: held, officeKey: at.OfficeKey, whole }, "Appointed");
+const fields = (changes: Record<string, unknown> = {}) => ({
+  StandardStatus: "Active", PropertyType: "Residential", ListPrice: "400000", ListingContractDate: "2026-01-15",
+  StreetNumber: "12", StreetName: `Hands Test Way ${run}`, City: "Testville", StateOrProvince: "WA", PostalCode: "98999", BedroomsTotal: "3", BathroomsTotalInteger: "2",
+  ...changes,
+});
+const listing = async (agent: Member) => {
+  const StreetNumber = String(++serial);
+  const made = await createListing(agent, fields({ StreetNumber, ExpirationDate: "2999-12-31" }));
+  return { key: made.ListingKey, id: made.ListingId, edit: (changes: Record<string, unknown> = {}) => fields({ StreetNumber, ...changes }) };
+};
+const read = async (key: string) => (await db.select().from(property).where(eq(property.ListingKey, key)))[0];
+const whose = async (key: string) => {
+  const l = await read(key);
+  return [l.ListAgentKey, l.ListOfficeKey, l.OsmlsBrokerageKey];
+};
+const moves = async (key: string) =>
+  (await getHistory(key))
+    .map((h) => h.entry)
+    .filter((h) => h.ChangeType === "Reassigned" || h.ChangeType === "Transferred")
+    .map((h) => ({ field: h.FieldName, from: h.PreviousValue, to: h.NewValue, type: h.ChangeType, by: h.ChangedByMemberID, capacity: h.OsmlsCapacity, staff: h.OsmlsStaffCorrection, reason: h.OsmlsCorrectionReason, authorizedBy: h.OsmlsAuthorizedBy }));
+/** The member as they are now, as a page would load them. */
+const now = async (m: Member) => (await db.select().from(member).where(eq(member.MemberKey, m.MemberKey)))[0];
+const named = (m: Member) => `${m.MemberFullName} (${m.MemberMlsId})`;
+const pdf = new TextEncoder().encode("%PDF-1.4\n% hands test\n%%EOF\n");
+const brokerageOf = async (o: Office) => (await withBrokerage(db, { MemberKey: staff.MemberKey, OfficeKey: o.OfficeKey }))!.OsmlsBrokerageKey!;
+/** Two firms: Harborview with a main office and a branch, and Summit. */
+const firms = async () => {
+  const main = await addOffice();
+  const branch = await addOffice(main.OfficeKey);
+  const summit = await addOffice();
+  const [alex, jordan, broker, branchManager, branchAgent, summitAgent, summitBroker] = [await add(main), await add(main), await add(main), await add(branch), await add(branch), await add(summit), await add(summit)];
+  const support = await add(main, "brokerage");
+  await give(broker, "Responsible Broker", main, true);
+  await give(branchManager, "Manager", branch);
+  await give(support, "Administrator", main, true);
+  await give(summitBroker, "Responsible Broker", summit, true);
+  return { main, branch, summit, alex, jordan, broker, branchManager, branchAgent, summitAgent, summitBroker, support };
+};
+
+beforeAll(async () => {
+  delete process.env.SMTP_URL;
+  staff = (await db.select().from(member)).find((m) => m.MemberMlsId === "ST0001")!;
+});
+afterAll(async () => {
+  process.env.SMTP_URL = smtp;
+  await db.execute(sql`update "Member" set "MemberStatus" = 'Inactive' where "MemberMlsId" like ${`ZD${run}-%`}`);
+  await pool.end();
+});
+
+describe("an agent moves to another brokerage (X1)", () => {
+  it("the old firm keeps the listing that stays and gives it to one of its own; the other goes with the agent, on recorded authorization", async () => {
+    const f = await firms();
+    const [stays, goes] = [await listing(f.alex), await listing(f.alex)];
+    const officeOnly = await addDocument(f.alex, stays.key, { bytes: pdf, name: "Office only", permission: "Office Only" });
+    const marketBefore = await getMarketTime([stays.key, goes.key]);
+    const before = await read(stays.key);
+
+    await moveMember(staff, f.alex.MemberKey, f.summit.OfficeKey, "Joined Summit");
+
+    // Alex has lost both at once, and what was confidential in them.
+    for (const l of [stays, goes]) await expect(updateListing(f.alex, l.key, l.edit({ ListPrice: "1" }))).rejects.toThrow(LEFT_BROKERAGE);
+    expect(await getDocumentForViewer(await now(f.alex), officeOnly.MediaKey)).toBeNull();
+    expect((await getListing(stays.key, await now(f.alex)))!.expirationDate).toBeNull();
+    // Nothing moved by itself.
+    expect(await whose(stays.key)).toEqual([f.alex.MemberKey, f.main.OfficeKey, await brokerageOf(f.main)]);
+
+    // Harborview's responsible broker is shown both as having no agent able to act, and nobody else is.
+    expect((await listingsNeedingAnAgent(f.broker))!.map((l) => [l.ListingId, l.why, l.agentName, l.ExpirationDate])).toEqual(
+      [stays, goes].map((l) => [l.id, "left", f.alex.MemberFullName, "2999-12-31"]).sort(),
+    );
+    for (const who of [f.jordan, f.support, f.alex, null]) expect(await listingsNeedingAnAgent(who)).toBeNull();
+    expect(await listingsNeedingAnAgent(f.summitBroker)).toEqual([]);
+
+    // She gives the one that stays to Jordan, with a reason.
+    await reassignListing(f.broker, stays.key, f.jordan.MemberKey, "Alex left; the seller stays with us");
+    expect(await whose(stays.key)).toEqual([f.jordan.MemberKey, f.main.OfficeKey, await brokerageOf(f.main)]);
+    expect(await moves(stays.key)).toEqual([
+      { field: "ListAgentKey", from: named(f.alex), to: named(f.jordan), type: "Reassigned", by: f.broker.MemberMlsId, capacity: "Responsible Broker", staff: false, reason: "Alex left; the seller stays with us", authorizedBy: null },
+    ]);
+    // Nothing else about the listing changed.
+    expect({ ...(await read(stays.key)), ListAgentKey: null, ModificationTimestamp: null }).toEqual({ ...before, ListAgentKey: null, ModificationTimestamp: null });
+    await updateListing(f.jordan, stays.key, stays.edit({ ListPrice: "405000" }));
+    expect((await getListing(stays.key, f.jordan))!.expirationDate).toBe("2999-12-31");
+
+    // The other goes with Alex: MLS staff transfer it, saying why and on whose word.
+    await transferListing(staff, goes.key, f.alex.MemberKey, "The seller is going with Alex", "Seller's signed release, and both brokers by email 12 Jan");
+    expect(await whose(goes.key)).toEqual([f.alex.MemberKey, f.summit.OfficeKey, await brokerageOf(f.summit)]);
+    const recorded = await moves(goes.key);
+    expect(recorded.map((r) => [r.field, r.from, r.to]).sort()).toEqual([
+      ["ListOfficeKey", `${f.main.OfficeName} (${f.main.OfficeMlsId})`, `${f.summit.OfficeName} (${f.summit.OfficeMlsId})`],
+      ["OsmlsBrokerageKey", f.main.OfficeName, f.summit.OfficeName],
+    ]);
+    for (const r of recorded) expect(r).toMatchObject({ type: "Transferred", by: staff.MemberMlsId, capacity: null, staff: true, reason: "The seller is going with Alex", authorizedBy: "Seller's signed release, and both brokers by email 12 Jan" });
+    // Alex works it again, now as Summit's; Harborview has nothing over it.
+    await updateListing(f.alex, goes.key, goes.edit({ ListPrice: "406000" }));
+    await expect(updateListing(f.broker, goes.key, goes.edit({ ListPrice: "1" }))).rejects.toThrow("Only the listing agent, someone with a position over it");
+    expect((await getListing(goes.key, await now(f.broker)))!.expirationDate).toBeNull();
+    await updateListing(f.summitBroker, goes.key, goes.edit({ ListPrice: "407000" }));
+
+    // Neither changed its days on market by changing hands.
+    const marketAfter = await getMarketTime([stays.key, goes.key]);
+    for (const l of [stays, goes]) expect(marketAfter.get(l.key)).toEqual(marketBefore.get(l.key));
+    expect(await listingsNeedingAnAgent(f.broker)).toEqual([]);
+  });
+});
+
+describe("an agent is suspended (X2)", () => {
+  it("their broker, not MLS staff, carries on the listings, all at once, and history shows who acted", async () => {
+    const f = await firms();
+    const [one, two] = [await listing(f.alex), await listing(f.alex)];
+    const closed = await listing(f.alex);
+    await updateListing(staff, closed.key, closed.edit({ StandardStatus: "Canceled" }), "For the test");
+    await setMemberStatus(staff, f.alex.MemberKey, "Inactive", "Licence lapsed");
+    expect((await listingsNeedingAnAgent(f.broker))!.map((l) => [l.ListingId, l.why])).toEqual([one, two].map((l) => [l.id, "suspended"]).sort());
+
+    // The broker works them directly meanwhile, and is recorded as doing so.
+    await updateListing(f.broker, one.key, one.edit({ ListPrice: "401000" }));
+    // Then gives them all to Jordan in one go.
+    expect(await reassignAllOf(f.broker, f.alex.MemberKey, f.jordan.MemberKey, "Alex is suspended")).toBe(2);
+    for (const l of [one, two]) {
+      expect((await read(l.key)).ListAgentKey).toBe(f.jordan.MemberKey);
+      expect(await moves(l.key)).toMatchObject([{ type: "Reassigned", by: f.broker.MemberMlsId, capacity: "Responsible Broker", reason: "Alex is suspended", from: named(f.alex), to: named(f.jordan) }]);
+    }
+    // A listing that has ended keeps the agent it had.
+    expect((await read(closed.key)).ListAgentKey).toBe(f.alex.MemberKey);
+    await expect(reassignListing(f.broker, closed.key, f.jordan.MemberKey, "Tidy")).rejects.toThrow("A listing that is Canceled keeps the agent it had.");
+    await expect(reassignListing(staff, closed.key, f.jordan.MemberKey, "Tidy")).rejects.toThrow("A listing that is Canceled keeps the agent it had.");
+    expect(await listingsNeedingAnAgent(f.broker)).toEqual([]);
+  });
+});
+
+describe("reassigning", () => {
+  it("is for a responsible broker or manager whose position reaches the listing, and MLS staff; for no one else", async () => {
+    const f = await firms();
+    const made = await listing(f.alex);
+    const was = await whose(made.key);
+    // Its own agent, a colleague, an administrator, the manager of another office, another brokerage's broker.
+    for (const who of [f.alex, f.jordan, f.support, f.branchManager, f.summitBroker, null, { ...f.broker, MemberStatus: "Inactive" }]) {
+      await expect(reassignListing(who, made.key, f.jordan.MemberKey, "No")).rejects.toThrow("Not found.");
+      await expect(reassignAllOf(who, f.alex.MemberKey, f.jordan.MemberKey, "No")).rejects.toThrow("Not found.");
+      expect(await agentsToReassignTo(who, await read(made.key))).toBeNull();
+    }
+    expect(await whose(made.key)).toEqual(was);
+    expect(await moves(made.key)).toEqual([]);
+
+    await expect(reassignListing(f.broker, made.key, f.jordan.MemberKey, " ")).rejects.toThrow("Give a reason.");
+    await expect(reassignListing(f.broker, made.key, "", "Why")).rejects.toThrow("Choose an agent.");
+    await expect(reassignListing(f.broker, made.key, f.alex.MemberKey, "Why")).rejects.toThrow("is already this listing's agent.");
+    await expect(reassignListing(f.broker, made.key, f.support.MemberKey, "Why")).rejects.toThrow("is not an agent, and cannot be a listing's agent.");
+    // Not to another brokerage: that is a transfer, and not a broker's to make.
+    await expect(reassignListing(f.broker, made.key, f.summitAgent.MemberKey, "Why")).rejects.toThrow("Moving it to another is a transfer, which MLS staff make.");
+    await expect(transferListing(f.broker, made.key, f.summitAgent.MemberKey, "Why", "Me")).rejects.toThrow("Not found.");
+    await setMemberStatus(staff, f.jordan.MemberKey, "Inactive", "For the test");
+    await expect(reassignListing(f.broker, made.key, f.jordan.MemberKey, "Why")).rejects.toThrow("is suspended.");
+    await setMemberStatus(staff, f.jordan.MemberKey, "Active", "For the test");
+    expect(await whose(made.key)).toEqual(was);
+
+    // MLS staff do it as a correction, recorded as theirs.
+    await reassignListing(staff, made.key, f.jordan.MemberKey, "At the broker's request");
+    expect(await moves(made.key)).toMatchObject([{ type: "Reassigned", by: staff.MemberMlsId, staff: true, capacity: null, reason: "At the broker's request" }]);
+  });
+
+  it("follows the reach of the position: a manager of one office does not put a listing into another, and the brokerage's broker can", async () => {
+    const f = await firms();
+    const made = await listing(f.branchAgent);
+    const second = await add(f.branch);
+    expect((await agentsToReassignTo(f.branchManager, await read(made.key)))!.map((a) => a.MemberKey).sort()).toEqual([f.branchManager.MemberKey, second.MemberKey].sort());
+    await expect(reassignListing(f.branchManager, made.key, f.jordan.MemberKey, "To the main office")).rejects.toThrow(`Your position does not reach ${f.main.OfficeName}`);
+    await reassignListing(f.branchManager, made.key, second.MemberKey, "Within the branch");
+    expect(await moves(made.key)).toMatchObject([{ capacity: "Manager", by: f.branchManager.MemberMlsId }]);
+    // The broker for the whole brokerage moves it to the main office: the listing is then serviced from there, and the branch manager has nothing over it.
+    expect((await agentsToReassignTo(f.broker, await read(made.key)))!.map((a) => a.MemberKey)).toContain(f.jordan.MemberKey);
+    await reassignListing(f.broker, made.key, f.jordan.MemberKey, "To the main office");
+    expect(await whose(made.key)).toEqual([f.jordan.MemberKey, f.main.OfficeKey, await brokerageOf(f.main)]);
+    expect((await moves(made.key)).slice(0, 2).map((m) => m.field).sort()).toEqual(["ListAgentKey", "ListOfficeKey"]);
+    await expect(reassignListing(f.branchManager, made.key, second.MemberKey, "Back")).rejects.toThrow("Not found.");
+    // Authority is read when it is saved: a broker whose position has ended reassigns nothing.
+    await setMemberStatus(staff, f.broker.MemberKey, "Inactive", "For the test");
+    await expect(reassignListing(f.broker, made.key, f.alex.MemberKey, "After")).rejects.toThrow("Not found.");
+  });
+});
+
+describe("transferring", () => {
+  it("is for MLS staff alone, with a reason and who authorized it, to an active agent of another brokerage", async () => {
+    const f = await firms();
+    const made = await listing(f.alex);
+    const was = await whose(made.key);
+    for (const who of [f.alex, f.broker, f.summitBroker, f.summitAgent, null, { ...staff, MemberStatus: "Inactive" }])
+      await expect(transferListing(who, made.key, f.summitAgent.MemberKey, "Why", "Who")).rejects.toThrow("Not found.");
+    await expect(transferListing(staff, made.key, f.summitAgent.MemberKey, "", "Who")).rejects.toThrow("Give a reason.");
+    await expect(transferListing(staff, made.key, f.summitAgent.MemberKey, "Why", " ")).rejects.toMatchObject({ fieldErrors: { authorizedBy: "Say who authorized the transfer." } });
+    await expect(transferListing(staff, made.key, f.jordan.MemberKey, "Why", "Who")).rejects.toThrow("already holds this listing. Giving it to another of its agents is reassigning.");
+    await expect(transferListing(staff, made.key, f.support.MemberKey, "Why", "Who")).rejects.toThrow("is not an agent");
+    expect(await whose(made.key)).toEqual(was);
+    expect(await moves(made.key)).toEqual([]);
+
+    await transferListing(staff, made.key, f.summitAgent.MemberKey, "Sold with the client list", "Both brokers, in writing");
+    expect(await whose(made.key)).toEqual([f.summitAgent.MemberKey, f.summit.OfficeKey, await brokerageOf(f.summit)]);
+    expect((await moves(made.key)).map((m) => m.field).sort()).toEqual(["ListAgentKey", "ListOfficeKey", "OsmlsBrokerageKey"]);
+    // The old side has nothing over it, and none of what was confidential; the new side has.
+    for (const who of [f.alex, f.broker]) {
+      await expect(updateListing(who, made.key, made.edit({ ListPrice: "1" }))).rejects.toThrow();
+      expect((await getListing(made.key, await now(who)))!.expirationDate).toBeNull();
+    }
+    expect((await getListing(made.key, f.summitAgent))!.expirationDate).toBe("2999-12-31");
+    // The agreement and its date went with the listing, untouched.
+    expect((await db.select().from(listingAgreement).where(eq(listingAgreement.ListingKey, made.key)))[0].ExpirationDate).toBe("2999-12-31");
+  });
+});
+
+describe("a branch changes brokerage (example 4)", () => {
+  it("leaves its listings with the brokerage that held them, until staff transfer those that go and the old firm reassigns the rest", async () => {
+    const f = await firms();
+    const second = await add(f.branch);
+    const [goes, alsoGoes, stays] = [await listing(f.branchAgent), await listing(second), await listing(f.branchAgent)];
+    const market = await getMarketTime([goes.key, stays.key]);
+    await setMainOffice(staff, f.branch.OfficeKey, f.summit.OfficeKey, "Sold to Summit", true);
+    const harborview = await brokerageOf(f.main);
+    for (const l of [goes, alsoGoes, stays]) expect((await read(l.key)).OsmlsBrokerageKey).toBe(harborview);
+    // Harborview's broker is shown all three, serviced from an office that has left.
+    expect((await listingsNeedingAnAgent(f.broker))!.map((l) => [l.ListingId, l.why]).sort()).toEqual([goes, alsoGoes, stays].map((l) => [l.id, "office left"]).sort());
+
+    // Only staff, only this office's listings, only to agents now with the office's brokerage, and all or none.
+    await expect(transferWithOffice(f.summitBroker, f.branch.OfficeKey, [goes.key], "Why", "Who")).rejects.toThrow("Not found.");
+    await expect(transferWithOffice(staff, f.branch.OfficeKey, [], "Why", "Who")).rejects.toThrow("Choose the listings to transfer.");
+    await expect(transferWithOffice(staff, f.branch.OfficeKey, [goes.key], "Why", "")).rejects.toThrow("Say who authorized the transfer.");
+    const elsewhere = await listing(f.jordan);
+    await expect(transferWithOffice(staff, f.branch.OfficeKey, [goes.key, elsewhere.key], "Why", "Who")).rejects.toThrow(`Listing ${elsewhere.id} is not serviced from ${f.branch.OfficeName}.`);
+    await setMemberStatus(staff, second.MemberKey, "Inactive", "For the test");
+    await expect(transferWithOffice(staff, f.branch.OfficeKey, [goes.key, alsoGoes.key], "Why", "Who")).rejects.toThrow(`Listing ${alsoGoes.id}: ${second.MemberFullName} is suspended. Transfer it by itself, to an agent you choose.`);
+    expect((await read(goes.key)).OsmlsBrokerageKey).toBe(harborview);
+    await setMemberStatus(staff, second.MemberKey, "Active", "For the test");
+
+    expect(await transferWithOffice(staff, f.branch.OfficeKey, [goes.key, alsoGoes.key], "Sellers agreed to go with the branch", "Sale agreement, schedule 2")).toBe(2);
+    for (const [l, agent] of [[goes, f.branchAgent], [alsoGoes, second]] as const) {
+      expect(await whose(l.key)).toEqual([agent.MemberKey, f.branch.OfficeKey, await brokerageOf(f.summit)]);
+      expect(await moves(l.key)).toMatchObject([{ field: "OsmlsBrokerageKey", type: "Transferred", staff: true, authorizedBy: "Sale agreement, schedule 2" }]);
+      expect((await getListing(l.key, await now(agent)))!.expirationDate).toBe("2999-12-31");
+      await updateListing(agent, l.key, l.edit({ ListPrice: "402000" }));
+    }
+    // The one whose seller stayed is still Harborview's, and its broker gives it to one of her own.
+    expect((await listingsNeedingAnAgent(f.broker))!.map((l) => l.ListingId)).toEqual([stays.id]);
+    await reassignListing(f.broker, stays.key, f.jordan.MemberKey, "The seller stays with Harborview");
+    expect(await whose(stays.key)).toEqual([f.jordan.MemberKey, f.main.OfficeKey, harborview]);
+    expect(await listingsNeedingAnAgent(f.broker)).toEqual([]);
+    const after = await getMarketTime([goes.key, stays.key]);
+    for (const l of [goes, stays]) expect(after.get(l.key)).toEqual(market.get(l.key));
+  });
+});

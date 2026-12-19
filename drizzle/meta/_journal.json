@@ -204,6 +204,13 @@
       "when": 1797666154399,
       "tag": "0028_status_change_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797667017993,
+      "tag": "0029_transfer_authorization",
+      "breakpoints": true
     }
   ]
 }

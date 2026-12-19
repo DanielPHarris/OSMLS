@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { agentsToReassignTo, brokerageName } from "@/lib/changing-hands";
+import { reassignListingAction, transferListingAction } from "@/app/admin-actions";
 import { roleLabel } from "@/lib/lookups";
-import { Message } from "@/components/messages";
+import { FieldError, Message } from "@/components/messages";
 import { notFound } from "next/navigation";
 import { ReportLinks } from "@/components/report-view";
 import { ListingDetails, ListingPhotos, ShowingDetails } from "@/components/listing-details";
@@ -58,6 +60,9 @@ export default async function ListingPage({
   const leftBrokerage = !isStaff && listing.ListAgentKey === current.MemberKey && !canEdit(current, listing);
   // Not its agent, and able to work on it by a position held at its brokerage.
   const capacity = !isStaff && !isListingAgent(current, listing) ? authorityOver(current, listing) : null;
+  // Null for anyone who may not reassign it: the listing's own agent, a colleague, an administrator.
+  const reassignTo = await agentsToReassignTo(current, listing);
+  const heldBy = (await brokerageName(listing.OsmlsBrokerageKey)) ?? "its brokerage";
   const history = canViewHistory(current) ? await getHistory(listing.ListingKey) : null;
   const marketTime = (await getMarketTime([listing.ListingKey])).get(listing.ListingKey);
   const timeline = await getMarketTimeline(listing.ListingKey);
@@ -271,6 +276,75 @@ export default async function ListingPage({
         </section>
       )}
 
+      {(reassignTo || isStaff) && !isTerminal(listing.StandardStatus as StandardStatus) && (
+        <section className="card space-y-4" aria-labelledby="hands-heading" data-testid="changing-hands">
+          <h2 id="hands-heading" className="text-base font-semibold">
+            Agent and brokerage
+          </h2>
+          <p className="text-sm text-muted">
+            Held by {heldBy}. Giving it to another agent of {heldBy} is reassigning. Nothing else about the listing changes, and it is recorded in
+            the listing&rsquo;s history with your reason.
+          </p>
+          {reassignTo && (
+            <div data-testid="reassign-form">
+            <ActionForm action={reassignListingAction.bind(null, listing.ListingKey)} className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="label">
+                  Reassign to
+                  <select name="toAgent" defaultValue="" required className="field">
+                    <option value="">Choose an agent</option>
+                    {reassignTo.map((a) => (
+                      <option key={a.MemberKey} value={a.MemberKey}>
+                        {a.MemberFullName} ({a.MemberMlsId}), {a.officeName}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError name="toAgent" />
+                </label>
+                <label className="label">
+                  Reason
+                  <input name="reason" required maxLength={500} className="field" />
+                  <FieldError name="reason" />
+                </label>
+              </div>
+              <button className="btn-secondary">Reassign listing</button>
+            </ActionForm>
+            </div>
+          )}
+          {isStaff && (
+            <div data-testid="transfer-form">
+            <ActionForm action={transferListingAction.bind(null, listing.ListingKey)} className="space-y-3 border-t border-line pt-4">
+              <h3 className="text-sm font-semibold">Transfer to another brokerage</h3>
+              <Message tone="attention" role="note">
+                The listing becomes the other brokerage&rsquo;s. Its documents, its showing instructions and the date its agreement ends go with it,
+                and that brokerage&rsquo;s people will then see them as {heldBy}&rsquo;s do now. Correct or remove first anything that should not go.
+                {" "}{heldBy} and its agents lose the listing at once.
+              </Message>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label className="label">
+                  Member ID of the agent it goes to
+                  <input name="toAgentId" required maxLength={40} className="field" />
+                  <FieldError name="toAgentId" />
+                  <FieldError name="toAgent" />
+                </label>
+                <label className="label">
+                  Reason
+                  <input name="reason" required maxLength={500} className="field" />
+                  <FieldError name="reason" />
+                </label>
+                <label className="label">
+                  Who authorized it
+                  <input name="authorizedBy" required maxLength={500} className="field" placeholder="Seller's release, both brokers by email" />
+                  <FieldError name="authorizedBy" />
+                </label>
+              </div>
+              <button className="btn-secondary">Transfer listing</button>
+            </ActionForm>
+            </div>
+          )}
+        </section>
+      )}
+
       {history && (
         <section className="card overflow-x-auto" aria-labelledby="history-heading">
           <h2 id="history-heading" className="text-base font-semibold">
@@ -321,6 +395,11 @@ export default async function ListingPage({
                     {entry.OsmlsCapacity && (
                       <span className="block text-muted" data-testid="history-capacity">
                         As {entry.OsmlsCapacity}
+                      </span>
+                    )}
+                    {entry.OsmlsAuthorizedBy && (
+                      <span className="block" data-testid="history-authorized-by">
+                        <strong>Authorized by:</strong> {entry.OsmlsAuthorizedBy}
                       </span>
                     )}
                     {entry.OsmlsStaffCorrection && (

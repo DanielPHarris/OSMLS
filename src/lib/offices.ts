@@ -307,8 +307,20 @@ export async function getOfficeForAdmin(actor: Member | null, key: unknown) {
     .select({ n: sql<number>`count(*)::int` })
     .from(property)
     .where(and(eq(property.ListOfficeKey, key), inArray(property.StandardStatus, OPEN_STATUSES), sql`${property.OsmlsBrokerageKey} <> ${row.OsmlsBrokerageKey}`));
+  // Which of them, for the transfer staff are offered: each with its agent, and whether that agent is now with this office's brokerage.
+  const leftBehind = await db
+    .select({
+      ListingKey: property.ListingKey, ListingId: property.ListingId, UnparsedAddress: property.UnparsedAddress, heldBy: brokerage.BrokerageName, agentName: member.MemberFullName,
+      agentCanTakeIt: sql<boolean>`${member.MemberStatus} = 'Active' and ${member.OsmlsRole} = 'agent' and exists (select 1 from "Office" o where o."OfficeKey" = ${member.OfficeKey} and o."OsmlsBrokerageKey" = ${row.OsmlsBrokerageKey})`,
+    })
+    .from(property)
+    .innerJoin(brokerage, eq(brokerage.BrokerageKey, property.OsmlsBrokerageKey))
+    .innerJoin(member, eq(member.MemberKey, property.ListAgentKey))
+    .where(and(eq(property.ListOfficeKey, key), inArray(property.StandardStatus, OPEN_STATUSES), sql`${property.OsmlsBrokerageKey} <> ${row.OsmlsBrokerageKey}`))
+    .orderBy(asc(property.ListingId))
+    .limit(500);
   return {
-    office: row, brokerage: firm, main: main ?? null, branches, members, history, openListings: await openListingCount(db, key), heldElsewhere,
+    office: row, brokerage: firm, main: main ?? null, branches, members, history, openListings: await openListingCount(db, key), heldElsewhere, leftBehind,
     positions: await positionsBearingOn(db, key),
     candidates: await candidatesFor(db, key),
   };

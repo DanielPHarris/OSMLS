@@ -145,8 +145,10 @@ header and on each member's page.
   Where the office has open listings, the screen says how many and what follows,
   and the change is refused until staff confirm they are authorized to make it.
   The number is kept with the reason. Afterwards the office's page says how many
-  listings it services that another brokerage holds. Until a listing can be
-  transferred or given to another agent, only MLS staff can change those.
+  listings it services that another brokerage holds, and offers staff their
+  transfer (see "A listing changing hands" below). Until each is transferred or
+  reassigned, the brokerage that holds it works on it through its responsible
+  broker and managers.
 - **Changes OSMLS makes by itself.** A listing's history can record a change that
   no person made: it shows OSMLS as the author, with the rule that was applied in
   words, and where the rule came from settings, which version of them. OSMLS is
@@ -217,9 +219,51 @@ A position gives authority over listings, as far as it reaches.
   brokerage's. If there is none, or they are suspended too, nobody is told; the
   listing is on the staff list of agreements needing attention all the same.
 
-Not included: a list for a broker of the listings they answer for, brokers
-appointing their own people, moving listings between agents or brokerages, bulk
-moves, and licence or membership data.
+### A listing changing hands
+
+A listing never moves by itself: not when its agent leaves or is suspended, and not
+when its office goes to another brokerage. There are two ways it changes hands.
+
+| | Reassigning | Transferring |
+| --- | --- | --- |
+| What it is | Giving the listing to another agent of the brokerage that holds it | Taking the listing to another brokerage |
+| Who does it | A responsible broker or manager whose position reaches the listing, or MLS staff | MLS staff only |
+| Needs | A reason | A reason, and who authorized it |
+| Changes | The listing's agent, and its office to that agent's | Its brokerage, office and agent |
+
+- **Reassigning.** On the listing's page, under **Agent and brokerage**. The agent
+  chosen must be an active agent of the same brokerage. A manager of one office can
+  give a listing only to agents in offices their position reaches; the responsible
+  broker for the whole brokerage can give it to any.
+- **Listings needing an agent.** A responsible broker or manager has a **Brokerage**
+  page listing the open listings they answer for whose agent cannot act: suspended,
+  gone to another brokerage, or in an office that has gone. They can work on each
+  meanwhile, and give all of one agent's to another agent in one go, with one
+  reason. Nobody else has this page.
+- **Transferring.** On the listing's page, MLS staff enter the member ID of the
+  agent it goes to, a reason, and who authorized it. OSMLS records whose word it
+  was as staff wrote it; it does not decide whose word is enough.
+  - The listing's documents, showing instructions and the date its agreement ends
+    go with it and are then seen by the new brokerage's people. The screen says so.
+    Correct or remove first anything that should not go.
+  - The brokerage that held it, and its agents, lose it at once.
+- **After an office changes brokerage,** the office's page lists the listings left
+  with the old brokerage. Staff tick those whose sellers and brokers have agreed to
+  go, and transfer them together, each to the agent it has now. It is all or none.
+  A listing whose agent is not an active agent of the new brokerage is transferred
+  from the listing itself, to an agent staff choose.
+- **What stays the same.** The listing's status, dates, agreement, photos,
+  documents and history. Changing hands by itself does not change a listing's days
+  on market. Where the MLS's market-time settings restart the cumulative count for
+  a change of brokerage between one listing and the next, a transferred listing is
+  counted as the new brokerage's.
+- **A listing that has ended** keeps the agent and brokerage it had.
+- **On record.** Each change is in the listing's history: who was its agent, office
+  and brokerage before and after, who made the change and in what position, the
+  reason, and for a transfer who authorized it.
+
+Not included: brokers appointing their own people, brokers releasing and
+accepting transfers themselves, and licence or membership data.
 
 ## Staff permissions and market-time settings
 
