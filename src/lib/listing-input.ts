@@ -191,8 +191,6 @@ export const listingInputSchema = z
   });
 
 export type ListingInput = z.infer<typeof listingInputSchema>;
-/** Today, as the checks on dates here take it. */
-export const inputToday = today;
 export type FieldErrors = Record<string, string>;
 
 /** Validate raw form values. Returns either clean data or one message per field. */

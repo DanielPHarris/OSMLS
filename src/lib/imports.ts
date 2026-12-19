@@ -4,7 +4,7 @@ import { db, type Tx } from "../db";
 import { listingImport, listingImportRow, member, office, property, type ListingImport, type ListingImportRow, type Member } from "../db/schema";
 import { can } from "./access";
 import type { ListingInput } from "./listing-input";
-import { ListingError, createListingIn, mlsDate, propertyTurnKeys, takePropertyTurns, validatedNewListing } from "./listings";
+import { ListingError, createListingIn, localDate, mlsDate, propertyTurnKeys, takePropertyTurns, validatedNewListing } from "./listings";
 import { currentSettings, normalizeParcel, sameProperty, withOneSettingsVersion } from "./market-time";
 import { actingStaff, takeAuthorityTurn } from "./members";
 import { IMPORT_COLUMNS, IMPORT_PREVIEW_HOURS, LISTING_COLUMNS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, REQUIRED_IMPORT_COLUMNS } from "./rules/imports";
@@ -153,7 +153,7 @@ async function assess(read: Tx | typeof db, source: string, rows: readonly FileR
     if (!row.sourceListingId) row.reasons.push("SourceListingId: The listing's identifier in the source system is required.");
     else if (row.sourceListingId.length > 100) row.reasons.push("SourceListingId: Use 100 characters or fewer.");
     try {
-      row.input = validatedNewListing(Object.fromEntries(LISTING_COLUMNS.map((c) => [c, row.content[c] ?? ""])));
+      row.input = validatedNewListing(Object.fromEntries(LISTING_COLUMNS.map((c) => [c, row.content[c] ?? ""])), localDate(new Date(), settings.timeZone));
     } catch (err) {
       if (!(err instanceof ListingError)) throw err;
       const fields = Object.entries(err.fieldErrors);
@@ -390,7 +390,7 @@ export async function commitImport(actor: Member | null, key: unknown): Promise<
         const turns: string[] = [];
         for (const row of wanted) {
           try {
-            turns.push(...propertyTurnKeys(validatedNewListing(Object.fromEntries(LISTING_COLUMNS.map((c) => [c, row.Content?.[c] ?? ""])))));
+            turns.push(...propertyTurnKeys(validatedNewListing(Object.fromEntries(LISTING_COLUMNS.map((c) => [c, row.Content?.[c] ?? ""])), today)));
           } catch (err) {
             if (err instanceof ListingError) throw new NoLongerAccepted();
             throw err;

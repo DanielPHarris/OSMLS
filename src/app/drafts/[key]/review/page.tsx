@@ -6,7 +6,7 @@ import { ListingDetails, ListingPhotos, ShowingDetails } from "@/components/list
 import { PublishDraft } from "@/components/publish-draft";
 import { publishedAs, reviewDraft } from "@/lib/drafts";
 import { labelOf } from "@/lib/entry-form";
-import { formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { INITIAL_STATUSES } from "@/lib/rules/status";
 import { requireMember } from "@/lib/session";
 
@@ -63,6 +63,13 @@ export default async function ReviewPage({ params }: { params: Promise<{ key: st
             ))}
           </ul>
         </section>
+      )}
+
+      {/* Not part of what other members see, so it is said apart from that, and first. */}
+      {asListing.ExpirationDate && (
+        <Message tone="attention" role="note" testId="review-expiration">
+          <strong>Listing agreement expires {formatDate(asListing.ExpirationDate)}.</strong> Check this against the signed agreement. Only you and MLS staff are shown this date.
+        </Message>
       )}
 
       <section aria-label="As other members will see it" className="space-y-6 rounded-lg border border-line p-4 sm:p-5" data-testid="review-listing">

@@ -11,7 +11,7 @@ import { historyTransactional, listingAgreement, member, property, type Member }
 import { brokerageOfficeKeys } from "../src/lib/brokerage";
 import { draftState } from "../src/lib/drafts";
 import { AGENT_EXPORT_COLUMNS } from "../src/lib/exports";
-import { createListing, expirationFor, getHistory, getListing, searchListings, updateListing } from "../src/lib/listings";
+import { createListing, expirationFor, getHistory, getListing, localDate, mlsDate, searchListings, updateListing, validatedNewListing } from "../src/lib/listings";
 import { LISTING_COLUMNS } from "../src/lib/rules/imports";
 import { FEEDS, SERVED_RESOURCES } from "../src/lib/rules/data-exchange";
 
@@ -65,12 +65,36 @@ describe("a new listing", () => {
     expect(await dateRows(made.ListingKey)).toEqual([[null, day(90), null, "AG1001", null]]);
   });
 
+  it("counts the day by the MLS's own clock, not the server's", async () => {
+    // Six in the evening in Las Vegas on the 18th is already the 19th by a clock kept in UTC.
+    const evening = new Date("2026-12-19T02:00:00Z");
+    expect(localDate(evening, "America/Los_Angeles")).toBe("2026-12-18");
+    const fields = input({ ListingContractDate: "2026-12-01" });
+    // The check is handed the MLS's date, and that is all it goes by.
+    expect(validatedNewListing({ ...fields, ExpirationDate: "2026-12-19" }, "2026-12-18").ExpirationDate).toBe("2026-12-19");
+    expect(() => validatedNewListing({ ...fields, ExpirationDate: "2026-12-18" }, "2026-12-18")).toThrow("Some fields need attention.");
+    expect(() => validatedNewListing({ ...fields, ExpirationDate: "2026-12-19" }, "2026-12-19")).toThrow("Some fields need attention.");
+
+    // Entered at that moment: the day after the MLS's own date is accepted, and that date itself is not.
+    const today = await mlsDate(evening);
+    const tomorrow = new Date(Date.parse(`${today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const entered = { ...fields, ListingContractDate: "2026-12-01", StreetNumber: String(++serial) };
+    expect(await fieldErrors(createListing(listingAgent, { ...entered, ExpirationDate: today }, { at: evening }))).toEqual({ ExpirationDate: "Expiration date must be in the future." });
+    const made = await createListing(listingAgent, { ...entered, ExpirationDate: tomorrow }, { at: evening });
+    expect(await stored(made.ListingKey)).toBe(tomorrow);
+    // An extension is counted the same way.
+    expect(await fieldErrors(updateListing(staff, made.ListingKey, { ...entered, ExpirationDate: "2026-12-05" }, "Set back for the test", { at: evening }))).toEqual({});
+    expect(await fieldErrors(updateListing(listingAgent, made.ListingKey, { ...entered, ExpirationDate: today }, null, { at: evening }))).toEqual({ ExpirationDate: "Expiration date must be in the future." });
+    await updateListing(listingAgent, made.ListingKey, { ...entered, ExpirationDate: tomorrow }, null, { at: evening });
+    expect(await stored(made.ListingKey)).toBe(tomorrow);
+  });
+
   it("is asked for in a draft, and in a file of listings to import", () => {
     const complete = { PropertyType: "Land", ListPrice: "1", ListingContractDate: "2026-01-15", StreetNumber: "1", StreetName: "A", City: "B", StateOrProvince: "WA", PostalCode: "98999" };
-    const problems = (answers: Record<string, string>) => Object.fromEntries(draftState([], answers).problems.map((p) => [p.name, p.message]));
+    const problems = (answers: Record<string, string>, today?: string) => Object.fromEntries(draftState([], answers, today).problems.map((p) => [p.name, p.message]));
     expect(problems(complete)).toEqual({ ExpirationDate: null });
-    expect(problems({ ...complete, ExpirationDate: day(-1) })).toEqual({ ExpirationDate: "Expiration date must be in the future." });
-    expect(problems({ ...complete, ExpirationDate: day(30) })).toEqual({});
+    expect(problems({ ...complete, ExpirationDate: "2026-06-30" }, "2026-06-30")).toEqual({ ExpirationDate: "Expiration date must be in the future." });
+    expect(problems({ ...complete, ExpirationDate: "2026-06-30" }, "2026-06-29")).toEqual({});
     expect(LISTING_COLUMNS).toContain("ExpirationDate");
   });
 });
@@ -142,6 +166,25 @@ describe("changing the date", () => {
     expect(await fieldErrors(updateListing(listingAgent, made.ListingKey, edit({ ExpirationDate: day(-1) })))).toEqual({ ExpirationDate: "Expiration date must be in the future." });
     await updateListing(listingAgent, made.ListingKey, edit({ ExpirationDate: day(60) }));
     expect(await stored(made.ListingKey)).toBe(day(60));
+  });
+
+  it("checks the two dates of the agreement as they will stand, whichever was changed", async () => {
+    const made = await make();
+    const edit = (changes: Record<string, unknown>) => input({ StreetNumber: made.StreetNumber, ...changes });
+    // An agreement from 15 January to 31 March.
+    await updateListing(staff, made.ListingKey, edit({ ExpirationDate: "2026-03-31" }), "As the agreement says");
+    // Its beginning moved past its end, with the end left blank on the form, or not sent at all.
+    for (const sent of [edit({ ListingContractDate: "2026-04-15", ExpirationDate: "" }), withoutDate(edit({ ListingContractDate: "2026-04-15" }))])
+      expect(await fieldErrors(updateListing(staff, made.ListingKey, sent, "Wrong beginning"))).toEqual({
+        ListingContractDate: "The listing contract date must be before the date the agreement expires, 2026-03-31. Change that date as well.",
+      });
+    expect(await fieldErrors(updateListing(staff, made.ListingKey, edit({ ListingContractDate: "2026-03-31", ExpirationDate: "" }), "Same day"))).toHaveProperty("ListingContractDate");
+    const [unchanged] = await db.select().from(property).where(eq(property.ListingKey, made.ListingKey));
+    expect([unchanged.ListingContractDate, await stored(made.ListingKey)]).toEqual(["2026-01-15", "2026-03-31"]);
+    // Both moved together, or the beginning moved to a day still before the end, is accepted.
+    await updateListing(staff, made.ListingKey, edit({ ListingContractDate: "2026-03-30", ExpirationDate: "" }), "Began later");
+    await updateListing(staff, made.ListingKey, edit({ ListingContractDate: "2026-04-15", ExpirationDate: "2026-09-30" }), "A new agreement");
+    expect(await stored(made.ListingKey)).toBe("2026-09-30");
   });
 
   it("asks nothing of a listing entered before the date was asked for, and takes one when given", async () => {

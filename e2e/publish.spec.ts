@@ -46,6 +46,9 @@ test("an agent looks a listing over as others will see it, and publishes it with
   await page.getByRole("button", { name: "Make photo 2 the main photo" }).click();
   await review(page);
   const shown = page.getByTestId("review-listing");
+  // When the agreement ends is said first, apart from what other members will see.
+  await expect(page.getByTestId("review-expiration")).toContainText("Listing agreement expires");
+  await expect(page.getByTestId("review-listing")).not.toContainText("agreement expires");
   await expect(shown).toContainText(`42 ${street}, Port Alder, WA 98001`);
   await expect(shown).toContainText("$525,000");
   await expect(shown.getByRole("img")).toHaveCount(2);

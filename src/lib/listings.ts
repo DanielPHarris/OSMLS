@@ -20,7 +20,7 @@ import { brokerageOfficeKeys } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
 import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
-import { inputToday, money, parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
+import { money, parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
 import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStatus } from "./lookups";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
 import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from "./market-time";
@@ -194,9 +194,10 @@ export async function lockListing(tx: Tx, listingKey: string): Promise<Property>
 
 /**
  * A new listing's fields, checked as the entry form checks them: the one validation, and the rule on how a listing may start.
+ * `today` is the date in the MLS's own time zone (mlsDate): an agreement must end after it.
  * `alsoWrong` is what was found wrong with its described fields, reported together with the rest.
  */
-export function validatedNewListing(raw: Record<string, unknown>, alsoWrong: FieldErrors = {}): ListingInput {
+export function validatedNewListing(raw: Record<string, unknown>, today: string, alsoWrong: FieldErrors = {}): ListingInput {
   const parsed = parseListingInput(raw);
   const errors: FieldErrors = parsed.ok ? { ...alsoWrong } : { ...alsoWrong, ...parsed.errors };
   // Said alongside whatever else is wrong with the fields, so that everything is reported at once.
@@ -207,7 +208,7 @@ export function validatedNewListing(raw: Record<string, unknown>, alsoWrong: Fie
   // Every new listing says when its agreement ends, and that has not happened yet.
   const expires = parsed.ok ? parsed.data.ExpirationDate : undefined;
   if (raw.ExpirationDate == null || String(raw.ExpirationDate).trim() === "") errors.ExpirationDate ??= "Enter the date the listing agreement expires.";
-  else if (expires != null && expires <= inputToday()) errors.ExpirationDate ??= "Expiration date must be in the future.";
+  else if (expires != null && expires <= today) errors.ExpirationDate ??= "Expiration date must be in the future.";
   if (!parsed.ok || Object.keys(errors).length > 0) throw new ListingError("Some fields need attention.", errors);
   return parsed.data;
 }
@@ -378,9 +379,9 @@ export async function createListing(
   if (actor.OsmlsRole !== "agent" || !actor.OfficeKey)
     throw new ListingError("Only agents can enter listings.");
   const { answers, errors } = checkedAnswers(await listFieldDefinitions(), String(raw.PropertyType), raw);
-  const input = validatedNewListing(raw, errors);
   // Read before the transaction, so the transaction never waits for a second connection.
   const today = await mlsDate(now);
+  const input = validatedNewListing(raw, today, errors);
 
   return db.transaction(async (tx) => {
 
@@ -454,6 +455,13 @@ export async function updateListing(
       }
       changed.push({ field: "ExpirationDate", previous: expiresBefore, next: expires });
     }
+    // The two dates as they will stand, whichever was changed: one kept from before is checked against the other all the same.
+    if (expires != null && expires <= input.ListingContractDate)
+      throw new ListingError("Some fields need attention.", {
+        [parsed.data.ExpirationDate ? "ExpirationDate" : "ListingContractDate"]: parsed.data.ExpirationDate
+          ? "Expiration date must be after the listing contract date."
+          : `The listing contract date must be before the date the agreement expires, ${expires}. Change that date as well.`,
+      });
     if (changed.length === 0) return { listing: current, changedFields: [] };
 
     const now = when.at ?? new Date();

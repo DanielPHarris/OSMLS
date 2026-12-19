@@ -5,7 +5,7 @@ import { draftPhoto, historyTransactional, listingDraft, media, member, office, 
 import { DRAFT_BUILT_IN, notFor, questionsFor } from "./entry-form";
 import { listFieldDefinitions } from "./field-definitions";
 import { fieldsFor, type Answers, type FieldDefinition } from "./listing-fields";
-import { inputToday, parseListingInput, type ListingInput } from "./listing-input";
+import { parseListingInput, type ListingInput } from "./listing-input";
 import { ListingError, actingNow, canReorder, checkedAnswers, createListingIn, isKey, mlsDate, photoNotAdded, propertyTurnKeys, storePhoto, takePropertyTurns, validatedNewListing, type Actor } from "./listings";
 import { MAX_PHOTOS_PER_LISTING } from "./rules/local";
 import { INITIAL_STATUSES } from "./rules/status";
@@ -69,7 +69,12 @@ const STAND_IN: DraftAnswers = {
 /** What a draft comes to as a listing: each answer as the listing would have it, or null where it has none that will do. */
 export type AsListing = { [K in keyof Omit<ListingInput, "StandardStatus" | "ClosePrice" | "CloseDate">]: ListingInput[K] | null } & { OsmlsLocalFields: Answers };
 
-function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswers) {
+/**
+ * `today` is the date in the MLS's own time zone (mlsDate). Given it, an
+ * agreement that has already ended is a problem; without it, only one that is
+ * missing is.
+ */
+function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswers, today?: string) {
   const type = answers.PropertyType ?? "";
   const asked = questionsFor(definitions, type, true);
   const given = Object.fromEntries(asked.filter((q) => isOwnKey(answers, q.name)).map((q) => [q.name, answers[q.name]]));
@@ -90,7 +95,7 @@ function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswer
   if (!parsed.ok) throw new Error("A draft could not be read as a listing.");
   // What a new listing is held to beyond the rules for any listing (validatedNewListing): when its agreement ends, and that it has not.
   if (!given.ExpirationDate?.trim()) note({ ExpirationDate: "Enter the date the listing agreement expires." });
-  else if (parsed.data.ExpirationDate != null && parsed.data.ExpirationDate <= inputToday()) note({ ExpirationDate: "Expiration date must be in the future." });
+  else if (today != null && parsed.data.ExpirationDate != null && parsed.data.ExpirationDate <= today) note({ ExpirationDate: "Expiration date must be in the future." });
   const described = checkedAnswers(definitions, type, given);
   note(described.errors);
 
@@ -105,8 +110,8 @@ function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswer
 }
 
 /** What a draft says, and what it needs before it could be published, by the rules a new listing is held to. */
-export function draftState(definitions: readonly FieldDefinition[], answers: DraftAnswers): DraftState {
-  const { type, asked, given, errors } = readDraft(definitions, answers);
+export function draftState(definitions: readonly FieldDefinition[], answers: DraftAnswers, today?: string): DraftState {
+  const { type, asked, given, errors } = readDraft(definitions, answers, today);
   return {
     answers,
     problems: asked.flatMap(({ name, label, required }) =>
@@ -137,7 +142,7 @@ export async function getDraft(actor: Member, draftKey: string) {
   const [draft] = await db.select().from(listingDraft).where(and(owned(actor, draftKey), isNull(listingDraft.ListingKey)));
   if (!draft) return null;
   const photos = await db.select().from(draftPhoto).where(eq(draftPhoto.DraftKey, draftKey)).orderBy(asc(draftPhoto.Order));
-  return { draft, photos, ...draftState(await listFieldDefinitions(), draft.Answers) };
+  return { draft, photos, ...draftState(await listFieldDefinitions(), draft.Answers, await mlsDate(new Date())) };
 }
 
 /** An agent's own drafts, the last changed first. */
@@ -151,9 +156,10 @@ export async function listDrafts(actor: Member) {
     .where(inArray(draftPhoto.DraftKey, drafts.map((d) => d.DraftKey)))
     .orderBy(asc(draftPhoto.Order));
   const definitions = await listFieldDefinitions();
+  const today = await mlsDate(new Date());
   return drafts.map((draft) => {
     const its = photos.filter((p) => p.DraftKey === draft.DraftKey);
-    return { draft, firstPhotoKey: its[0]?.PhotoKey ?? null, photoCount: its.length, left: draftState(definitions, draft.Answers).problems.length };
+    return { draft, firstPhotoKey: its[0]?.PhotoKey ?? null, photoCount: its.length, left: draftState(definitions, draft.Answers, today).problems.length };
   });
 }
 
@@ -201,6 +207,8 @@ export type Change = { was: readonly string[]; now: string };
  */
 export async function saveDraft(actor: Actor, draftKey: string, changes: Readonly<Record<string, Change>>, started: boolean): Promise<DraftState & { conflicts: string[] }> {
   const definitions = await listFieldDefinitions();
+  // Read before the transaction, so the transaction never waits for a second connection.
+  const today = await mlsDate(new Date());
   for (const [name, { now }] of Object.entries(changes)) {
     if (!DRAFT_BUILT_IN.has(name) && !definitions.some((d) => d.name === name)) throw new ListingError("That is not a question this form asks. Reload the page.");
     if (now.length > MAX_ANSWER_LENGTH) throw new ListingError("An answer is too long to save.");
@@ -224,7 +232,7 @@ export async function saveDraft(actor: Actor, draftKey: string, changes: Readonl
       else answers[name] = wanted;
     }
     if (any) await changed(tx, draftKey, { Answers: answers });
-    return { ...draftState(definitions, answers), conflicts };
+    return { ...draftState(definitions, answers, today), conflicts };
   });
 }
 
@@ -289,13 +297,13 @@ export async function removeDraftPhoto(actor: Actor, draftKey: string, photoKey:
  * publishes, down to what a field or their office is called, the seal differs
  * and they look again.
  */
-async function reviewOf(tx: Tx, memberKey: string, draft: Draft) {
+async function reviewOf(tx: Tx, memberKey: string, draft: Draft, today: string) {
   const [by] = await tx.select({ agent: member, office }).from(member).innerJoin(office, eq(office.OfficeKey, member.OfficeKey)).where(eq(member.MemberKey, memberKey));
   if (!by) throw new ListingError("Only agents can enter listings.");
   const photos = await photosOf(tx, draft.DraftKey);
   const definitions = await listFieldDefinitions(tx);
-  const read = readDraft(definitions, draft.Answers);
-  const { problems, setAside, retired } = draftState(definitions, draft.Answers);
+  const read = readDraft(definitions, draft.Answers, today);
+  const { problems, setAside, retired } = draftState(definitions, draft.Answers, today);
   const shown = {
     draftKey: draft.DraftKey,
     // So that a change made and then unmade is looked at again as well.
@@ -318,11 +326,12 @@ async function reviewOf(tx: Tx, memberKey: string, draft: Draft) {
 /** A draft as the listing it would become, for its agent to look over. */
 export async function reviewDraft(actor: Member, draftKey: string) {
   if (!isKey(draftKey) || !isDrafter(actor)) return null;
+  const today = await mlsDate(new Date());
   // In one reading, so that all of it is of the same moment.
   return db.transaction(
     async (tx) => {
       const [draft] = await tx.select().from(listingDraft).where(and(owned(actor, draftKey), isNull(listingDraft.ListingKey)));
-      return draft ? (await reviewOf(tx, actor.MemberKey, draft)).shown : null;
+      return draft ? (await reviewOf(tx, actor.MemberKey, draft, today)).shown : null;
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
@@ -349,12 +358,12 @@ export async function publishDraft(actor: Actor, draftKey: string, seal: string,
       if (err instanceof DraftPublished) return { listingKey: err.listingKey };
       throw err;
     }
-    const { shown, read, photos } = await reviewOf(tx, actor.MemberKey, draft);
+    const { shown, read, photos } = await reviewOf(tx, actor.MemberKey, draft, today);
     if (shown.seal !== seal) throw new ReviewChanged();
     if (shown.problems.length > 0) throw new ListingError("Some things are left to finish before this can be published.");
     if (!(INITIAL_STATUSES as readonly string[]).includes(status)) throw new ListingError(`Choose ${INITIAL_STATUSES.join(" or ")}.`);
 
-    const input = validatedNewListing({ ...read.given, StandardStatus: status });
+    const input = validatedNewListing({ ...read.given, StandardStatus: status }, today);
     await takePropertyTurns(tx, propertyTurnKeys(input));
     const created: Property = await createListingIn(tx, { input, answers: read.described, listingAgent: actor, actor, now, today });
     if (photos.length > 0) {

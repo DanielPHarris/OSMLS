@@ -338,7 +338,7 @@ describe("imports, commits and hand entry at the same moment", () => {
 
   it("takes a property's turn before creating its listing, by the form and by an import alike", async () => {
     const input = row({ StreetName: `Turn Rd ${run}` });
-    const lock = `select pg_advisory_xact_lock(1330860364, hashtext(k)) from unnest(array[${propertyTurnKeys(validatedNewListing(input)).map((k) => `'${k.replace(/'/g, "''")}'`).join(", ")}]) as k`;
+    const lock = `select pg_advisory_xact_lock(1330860364, hashtext(k)) from unnest(array[${propertyTurnKeys(validatedNewListing(input, "2026-01-01")).map((k) => `'${k.replace(/'/g, "''")}'`).join(", ")}]) as k`;
     // While another transaction holds the property's turn, a listing entered by hand waits for it.
     const byHand = await overlapping(lock, "select 1", () => createListing(agent, input));
     expect(byHand.status).toBe("fulfilled");
@@ -356,7 +356,7 @@ describe("imports, commits and hand entry at the same moment", () => {
     // exactly as one entered by hand would: written by a transaction that held the turn.
     const columns = ((await db.execute(sql`select column_name from information_schema.columns where table_name = 'Property' and column_name not in ('ListingKey', 'ListingId', 'StreetName', 'StreetNumber', 'ParcelNumber')`)).rows as { column_name: string }[]).map((c) => `"${c.column_name}"`).join(", ");
     const [template] = await listingsIn(`Import Rd ${run}`);
-    const lock = `select pg_advisory_xact_lock(1330860364, hashtext(k)) from unnest(array[${propertyTurnKeys(validatedNewListing(input)).map((k) => `'${k.replace(/'/g, "''")}'`).join(", ")}]) as k`;
+    const lock = `select pg_advisory_xact_lock(1330860364, hashtext(k)) from unnest(array[${propertyTurnKeys(validatedNewListing(input, "2026-01-01")).map((k) => `'${k.replace(/'/g, "''")}'`).join(", ")}]) as k`;
     const arrives = `insert into "Property" (${columns}, "StreetName", "StreetNumber", "ParcelNumber") select ${columns}, '${street}', '${input.StreetNumber}', '${input.ParcelNumber}' from "Property" where "ListingKey" = '${template.ListingKey}'`;
     const result = await overlapping(lock, arrives, () => commitImport(admin, preview.ImportKey));
     expect(result).toMatchObject({ status: "fulfilled", value: { created: 0, stale: true } });
