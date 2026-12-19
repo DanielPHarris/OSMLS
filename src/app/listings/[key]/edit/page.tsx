@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { canViewExpiration } from "@/lib/access";
+import { canViewExpiration, managesListing } from "@/lib/access";
 import { notFound, redirect } from "next/navigation";
 import { ListingForm } from "@/components/listing-form";
 import { correctOriginalPrice, deletePhoto, savePhotoOrder, uploadPhoto } from "@/app/actions";
@@ -25,7 +25,8 @@ import {
   type StandardStatus,
 } from "@/lib/lookups";
 import { getMapConfig } from "@/lib/map-config";
-import { STATUS_TRANSITIONS, isTerminal } from "@/lib/rules/status";
+import { isTerminal, statusesOpenTo } from "@/lib/rules/status";
+import { latestStatusChangeSettings } from "@/lib/status-changes";
 import { requireMember } from "@/lib/session";
 
 export default async function EditListingPage({ params }: { params: Promise<{ key: string }> }) {
@@ -67,7 +68,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
         withoutExpiration={!canViewExpiration(current, listing)}
         listingKey={listing.ListingKey}
         initial={initial}
-        statusOptions={isStaff ? STANDARD_STATUSES : [status, ...STATUS_TRANSITIONS[status]]}
+        statusOptions={isStaff ? STANDARD_STATUSES : [status, ...statusesOpenTo((await latestStatusChangeSettings()).rules, status, managesListing(current, listing))]}
         propertyTypes={PROPERTY_TYPES}
         fields={await listFieldDefinitions()}
         isStaffCorrection={isStaff}

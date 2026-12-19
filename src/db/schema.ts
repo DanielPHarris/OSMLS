@@ -824,6 +824,26 @@ export const expirationSettings = pgTable(
   ],
 );
 
+/**
+ * Who may make each change of a listing's status: this MLS's policy, kept like
+ * the expiry rules. A row for each change staff make, never edited, so that
+ * what the rule was on any day can be read back. Version 1 is what OSMLS did
+ * before this was a setting (rules/status.ts, STATUS_TRANSITIONS).
+ */
+export const statusChangeSettings = pgTable(
+  "OsmlsStatusChangeSettings",
+  {
+    Version: integer().primaryKey(),
+    // For a status a listing is in, and one it might go to: "Agent" or "Office". A change not named is for MLS staff.
+    Rules: jsonb().$type<Record<string, Record<string, string>>>().notNull(),
+    // Null only for the first version, which the installation makes.
+    ChangedByMemberKey: uuid().references(() => member.MemberKey),
+    Reason: text(),
+    ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [check("OsmlsStatusChangeSettings_Rules_is_an_object", sql`jsonb_typeof(${t.Rules}) = 'object'`)],
+);
+
 export type HistoryRow = typeof historyTransactional.$inferSelect;
 export type SavedSearch = typeof savedSearch.$inferSelect;
 export type Collection = typeof collection.$inferSelect;

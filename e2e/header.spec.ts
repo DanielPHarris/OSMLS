@@ -42,7 +42,7 @@ test("the administration menu opens, goes where it says, and closes", async ({ p
   const menu = page.locator("#admin-menu");
   await expect(menu).toBeHidden();
   await button.press("Enter");
-  await expect(menu.getByRole("link")).toHaveText(["Members", "Offices", "Flags", "Imports", "Data access", "Listing expiry", "Settings", "Operations"]);
+  await expect(menu.getByRole("link")).toHaveText(["Members", "Offices", "Flags", "Imports", "Data access", "Listing expiry", "Status changes", "Settings", "Operations"]);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(button).toBeFocused();

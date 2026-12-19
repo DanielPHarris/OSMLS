@@ -13,6 +13,7 @@ import { getCurrentMember } from "@/lib/session";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
 import { saveExpirationSettings } from "@/lib/expiration";
 import { endPosition, givePosition } from "@/lib/positions";
+import { STATUS_CHANGES, changeName, saveStatusChangeSettings } from "@/lib/status-changes";
 import { EXPIRING_CHOICES } from "@/lib/expiration-rules";
 
 /*
@@ -174,6 +175,19 @@ export async function saveExpirationSettingsAction(basedOn: number, _previous: F
     revalidatePath("/", "layout");
   }
   return { ok: true, message: "Rules saved. They apply to agreements that end from now on." };
+}
+
+export async function saveStatusChangeSettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await saveStatusChangeSettings(current, Object.fromEntries(STATUS_CHANGES.map(([from, to]) => [changeName(from, to), formData.get(changeName(from, to))])), basedOn, formData.get("reason"));
+  } catch (err) {
+    return { ...failure(err), startOver: err instanceof SettingsMovedOn };
+  } finally {
+    // Also after a refusal: a save refused as out of date must show the current rules.
+    revalidatePath("/", "layout");
+  }
+  return { ok: true, message: "Rules saved. They decide who may make each change from now on." };
 }
 
 export type DataConsumerFormState = FormState & {

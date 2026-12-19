@@ -35,7 +35,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         ...(can(current, "imports") ? [{ href: "/admin/imports", label: "Imports" }] : []),
         ...(can(current, "data") ? [{ href: "/admin/data-access", label: "Data access" }] : []),
         ...(isStaff(current) ? [{ href: "/admin/expiration", label: "Listing expiry" }] : []),
-        ...(can(current, "settings") ? [{ href: "/admin/settings", label: "Settings" }, { href: "/admin/operations", label: "Operations" }] : []),
+        ...(can(current, "settings")
+          ? [{ href: "/admin/status-changes", label: "Status changes" }, { href: "/admin/settings", label: "Settings" }, { href: "/admin/operations", label: "Operations" }]
+          : []),
       ]
     : [];
   const who = current ? `${current.MemberFullName} · ${roleLabel(current.OsmlsRole)}` : "";

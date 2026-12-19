@@ -193,3 +193,55 @@ test("settings someone else has changed meanwhile are shown as they are now, not
     await saveElsewhere(was);
   }
 });
+
+test("staff make a status change the broker's to make; the agent is no longer offered it and is refused it; the rules are put back", async ({ browser }) => {
+  const admin = await (await browser.newContext()).newPage();
+  const agent = await (await browser.newContext()).newPage();
+  await signIn(admin, ADMIN);
+  await signIn(agent, "alex.rivera@osmls.example");
+  // An active listing of this agent's, with an agreement that is still running.
+  const { rows: [listing] } = await db.query(
+    `select p."ListingKey" from "Property" p join "Member" m on m."MemberKey" = p."ListAgentKey" join "OsmlsListingAgreement" a on a."ListingKey" = p."ListingKey"
+     where m."MemberEmail" = 'alex.rivera@osmls.example' and p."StandardStatus" = 'Active' and a."ExpirationDate" > current_date + 30 order by p."ListingId" limit 1`,
+  );
+  const options = async () => {
+    await agent.goto(`/listings/${listing.ListingKey}/edit`);
+    return agent.getByLabel("Status").locator("option").allInnerTexts();
+  };
+  const save = async (to: string, reason: string) => {
+    await admin.goto("/search");
+    await openAdmin(admin, "Status changes");
+    const rules = admin.getByTestId("status-rules");
+    await rules.getByLabel("Active to Withdrawn").selectOption(to);
+    await rules.getByLabel("Reason for the change").fill(reason);
+    await rules.getByRole("button", { name: "Save rules" }).click();
+    await expect(rules.getByRole("status")).toContainText("Rules saved.");
+  };
+  expect(await options()).toContain("Withdrawn");
+  await admin.goto("/admin/status-changes");
+  const version = Number(await admin.getByTestId("status-rules-version").innerText());
+  // The agent has the form open, with Withdrawn on offer, when the rule changes.
+  await agent.getByLabel("Status").selectOption("Withdrawn");
+  try {
+    await save("Office", "Proof: withdrawals go through the broker");
+    await expect(admin.getByTestId("status-rules-version")).toHaveText(String(version + 1));
+    await expect(admin.getByTestId("status-rules-history").getByRole("listitem").first()).toContainText("Active to Withdrawn: Agent → Office");
+    await expect(admin.getByTestId("status-rules-history").getByRole("listitem").first()).toContainText("Proof: withdrawals go through the broker");
+
+    // What the agent sends from the form they had open is refused by the server, and nothing is saved.
+    await agent.getByRole("button", { name: "Save changes" }).click();
+    await expect(agent.getByText("Only the responsible broker or a manager can change a listing from Active to Withdrawn.").first()).toBeVisible();
+    expect((await db.query(`select "StandardStatus" from "Property" where "ListingKey" = $1`, [listing.ListingKey])).rows[0].StandardStatus).toBe("Active");
+    // And it is no longer offered.
+    const now = await options();
+    expect(now).not.toContain("Withdrawn");
+    expect(now).toContain("Pending");
+  } finally {
+    await save("Agent", "Proof: restored");
+  }
+  expect(await options()).toContain("Withdrawn");
+
+  // The screen is for staff who manage settings: an agent is not shown it, by the menu or by its address.
+  await expect(adminLink(agent, "Status changes")).toHaveCount(0);
+  expect((await agent.request.get("/admin/status-changes")).status()).toBe(404);
+});

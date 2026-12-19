@@ -230,7 +230,7 @@ by individual staff accounts:
 | --- | --- |
 | Manage members | Add, edit, suspend, reinstate and move agents; change their email; send them password links |
 | Manage offices | Add, edit, deactivate and reactivate offices; group them into brokerages |
-| Manage settings | Change the market-time settings |
+| Manage settings | Change the market-time settings, the expiry rules, and who may make each status change |
 | Manage compliance | See and close flags, and say which earlier listing a listing continues (see compliance flags, below) |
 | Manage data access | Add and revoke the outside systems that may read the data exchange feed (see the [data exchange guide](data-exchange.md)) |
 | Import listings | Load new listings from a file on behalf of agents (see [importing new listings](data-exchange.md#importing-new-listings)) |
@@ -338,6 +338,39 @@ the **Listing expiry** screen; those who hold "Manage settings" change its rules
 Not included: agents bringing back their own expired listing, rules that begin on a
 future date or differ by office or property type, closing a pending sale on a date,
 and telling a system that reads the public feed that a listing has left it.
+
+## Who may change a listing's status
+
+Who may move a listing from one status to another is this MLS's policy, kept at
+**Administration**, then **Status changes**, by staff who hold "Manage settings".
+
+- **For each change,** from a status a listing is in to one it might go to, one of:
+
+  | Setting | Who may make the change |
+  | --- | --- |
+  | Agent | The listing agent, and anyone with a position that reaches the listing |
+  | Office | Only the responsible broker or a manager whose position reaches it |
+  | Staff | Only MLS staff, as a correction with a reason |
+
+- **As installed,** and after an upgrade, the setting says what OSMLS did before:
+  the changes a listing agent could make are for the agent, and every other change
+  is for staff. Nothing changes until staff change it.
+- **Changing it** takes a reason and makes a new version. Earlier versions are
+  kept, and the screen lists each change with who made it, when and why. A save
+  based on rules someone else has since changed is refused, and shows the current
+  ones.
+- **It takes effect at once,** for the next change anyone makes. It alters no
+  listing and nothing already done. A form opened before and sent after is held to
+  the rule in force when it is sent.
+- **An office-level change is recorded as made by that position,** "As Manager",
+  even when the manager is also the listing's own agent.
+- **What it does not decide.** MLS staff can always correct any listing. A listing
+  that is Closed, Canceled or Expired is changed only by staff, whatever the
+  setting says. What a status needs, such as a close price and date for Closed, and
+  an agreement that has not run out, is checked as before whoever is acting. The
+  status a new listing may start in is not part of the setting.
+- The setting is by standard status. An MLS's own names for statuses are not yet
+  supported.
 
 ## Compliance flags and relisting links
 

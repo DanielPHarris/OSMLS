@@ -7,6 +7,7 @@ import { FILES_LOCK, INSTALLATION_ID_SQL, mediaFolderOwner } from "./backup";
 import {
   historyTransactional,
   listingAgreement,
+  statusChangeSettings,
   marketTimeSettings,
   media,
   member,
@@ -15,7 +16,7 @@ import {
   type Member,
   type Property,
 } from "../db/schema";
-import { authorityOver, canViewDocument, canViewExpiration, canViewShowing, isListingAgent, worksOnListing, type InBrokerage, type Viewer, type WithPositions } from "./access";
+import { authorityOver, managesListing, canViewDocument, canViewExpiration, canViewShowing, isListingAgent, worksOnListing, type InBrokerage, type Viewer, type WithPositions } from "./access";
 import { brokerageKeyOf, positionsOf, withBrokerage } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
@@ -26,7 +27,7 @@ import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStat
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
 import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from "./market-time";
 import { isCalendarDate, isOwnKey } from "./validation";
-import { INITIAL_STATUSES, canTransition, changeTypeForStatus, isTerminal } from "./rules/status";
+import { INITIAL_STATUSES, changeTypeForStatus, isTerminal, whoMayChange, type StatusChangeRules } from "./rules/status";
 
 export type Actor = Pick<Member, "MemberKey" | "MemberMlsId" | "OsmlsRole" | "OfficeKey" | "MemberStatus"> & InBrokerage & WithPositions;
 
@@ -217,6 +218,13 @@ export async function actingNow(tx: Tx, actor: Actor, refusal: () => Error = () 
     .for("share");
   if (!now || now.MemberStatus !== "Active") throw refusal();
   return { ...now, OsmlsBrokerageKey: await brokerageKeyOf(tx, now.OfficeKey, true), OsmlsPositions: await positionsOf(tx, now.MemberKey, true) };
+}
+
+/** The rules on who may change a status, as they stand now, read through the write's own transaction. Kept here, not imported from status-changes.ts, which imports this file. */
+async function statusChangeRules(tx: Tx): Promise<StatusChangeRules> {
+  const [row] = await tx.select({ Rules: statusChangeSettings.Rules }).from(statusChangeSettings).orderBy(desc(statusChangeSettings.Version)).limit(1);
+  if (!row) throw new Error("There are no status-change settings. Run the database migrations.");
+  return row.Rules as StatusChangeRules;
 }
 
 export async function lockListing(tx: Tx, listingKey: string): Promise<Property> {
@@ -468,10 +476,17 @@ export async function updateListing(
     const from = current.StandardStatus as StandardStatus;
     const to = input.StandardStatus;
 
-    if (!correction.OsmlsStaffCorrection && !canTransition(from, to))
-      throw new ListingError("Some fields need attention.", {
-        StandardStatus: `A listing cannot go from ${from} to ${to}.`,
-      });
+    // Who may make this change of status is the MLS's setting, as it stands now. A staff correction is not limited by it.
+    if (!correction.OsmlsStaffCorrection && from !== to) {
+      const level = whoMayChange(await statusChangeRules(tx), from, to);
+      if (level === "Staff") throw new ListingError("Some fields need attention.", { StandardStatus: `A listing cannot go from ${from} to ${to}. Only MLS staff can make that change.` });
+      if (level === "Office") {
+        if (!managesListing(actor, current))
+          throw new ListingError("Some fields need attention.", { StandardStatus: `Only the responsible broker or a manager can change a listing from ${from} to ${to}.` });
+        // Made by that position, and recorded so, even by someone who is also the listing's agent.
+        correction.OsmlsCapacity = authorityOver(actor, current);
+      }
+    }
 
     const changed = [
       ...TRACKED_FIELDS.filter((f) => asText(current[f]) !== asText(input[f])).map((f) => ({ field: f as string, previous: asText(current[f]), next: asText(input[f]) })),
