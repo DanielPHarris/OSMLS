@@ -61,7 +61,7 @@ export default async function OfficePage({ params }: { params: Promise<{ key: st
               {leftBehind.map((l) => (
                 <li key={l.ListingKey} className="py-2">
                   <label className="flex items-start gap-2">
-                    <input type="checkbox" name="listings" value={l.ListingKey} disabled={!l.agentCanTakeIt} className="mt-1" />
+                    <input type="checkbox" name="listings" value={`${l.ListingKey}@${l.asOf.toISOString()}`} disabled={!l.agentCanTakeIt} className="mt-1" />
                     <span>
                       <Link href={`/listings/${l.ListingKey}`} className="text-brand underline">
                         {l.ListingId}

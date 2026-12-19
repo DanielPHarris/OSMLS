@@ -246,6 +246,9 @@ when its office goes to another brokerage. There are two ways it changes hands.
   agent it goes to. They are then shown which brokerage the listing would go to
   and what goes with it, and give a reason and who authorized it. OSMLS records
   whose word it was as staff wrote it; it does not decide whose word is enough.
+  - A transfer is of the listing as staff were shown it. If anything about the
+    listing has changed since, such as another transfer, a document added, or an
+    edit, nothing is transferred and staff look again.
   - A transfer is held to the brokerage staff were shown. If the agent has gone to
     another by the time it is sent, nothing is transferred and staff look again.
     The same holds for listings following an office: if the office is no longer in

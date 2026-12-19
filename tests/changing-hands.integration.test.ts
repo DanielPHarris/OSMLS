@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { listingAgreement, member, property, type Member, type Office } from "../src/db/schema";
 import { withBrokerage } from "../src/lib/brokerage";
-import { MOVED_ON, TransferMovedOn, agentsToReassignTo, listingsNeedingAnAgent, reassignAllOf, reassignListing, reviewTransfer, transferListing, transferWithOffice } from "../src/lib/changing-hands";
+import { MOVED_ON, TransferMovedOn, agentsToReassignTo, asReviewed, listingsNeedingAnAgent, reassignAllOf, reassignListing, reviewTransfer, transferListing, transferWithOffice } from "../src/lib/changing-hands";
 import { addDocument, getDocumentForViewer } from "../src/lib/documents";
 import { LEFT_BROKERAGE, createListing, getHistory, getListing, updateListing } from "../src/lib/listings";
 import { getMarketTime } from "../src/lib/market-time";
@@ -54,8 +54,10 @@ const moves = async (key: string) =>
     .map((h) => ({ field: h.FieldName, from: h.PreviousValue, to: h.NewValue, type: h.ChangeType, by: h.ChangedByMemberID, capacity: h.OsmlsCapacity, staff: h.OsmlsStaffCorrection, reason: h.OsmlsCorrectionReason, authorizedBy: h.OsmlsAuthorizedBy }));
 /** The member as they are now, as a page would load them. */
 const now = async (m: Member) => (await db.select().from(member).where(eq(member.MemberKey, m.MemberKey)))[0];
-/** A transfer to an agent as staff would have reviewed it: at the brokerage the agent is with now. */
-const to = async (m: Member) => ({ agentKey: m.MemberKey, brokerageKey: (await withBrokerage(db, await now(m))).OsmlsBrokerageKey });
+/** A transfer to an agent as staff would have reviewed it: at the brokerage the agent is with now, of the listing as it now stands. */
+const to = async (m: Member, listingKey: string) => ({ agentKey: m.MemberKey, brokerageKey: (await withBrokerage(db, await now(m))).OsmlsBrokerageKey, asOf: asReviewed(await read(listingKey)) });
+/** A listing as the office page names it when ticked: with the moment it was shown at. */
+const shown = async (key: string) => `${key}@${asReviewed(await read(key))}`;
 const named = (m: Member) => `${m.MemberFullName} (${m.MemberMlsId})`;
 const pdf = new TextEncoder().encode("%PDF-1.4\n% hands test\n%%EOF\n");
 const brokerageOf = async (o: Office) => (await withBrokerage(db, { MemberKey: staff.MemberKey, OfficeKey: o.OfficeKey }))!.OsmlsBrokerageKey!;
@@ -119,7 +121,7 @@ describe("an agent moves to another brokerage (X1)", () => {
     expect((await getListing(stays.key, f.jordan))!.expirationDate).toBe("2999-12-31");
 
     // The other goes with Alex: MLS staff transfer it, saying why and on whose word.
-    await transferListing(staff, goes.key, await to(f.alex), "The seller is going with Alex", "Seller's signed release, and both brokers by email 12 Jan");
+    await transferListing(staff, goes.key, await to(f.alex, goes.key), "The seller is going with Alex", "Seller's signed release, and both brokers by email 12 Jan");
     expect(await whose(goes.key)).toEqual([f.alex.MemberKey, f.summit.OfficeKey, await brokerageOf(f.summit)]);
     const recorded = await moves(goes.key);
     expect(recorded.map((r) => [r.field, r.from, r.to]).sort()).toEqual([
@@ -193,7 +195,7 @@ describe("reassigning", () => {
     await expect(reassignListing(f.broker, made.key, f.support.MemberKey, "Why")).rejects.toThrow("is not an agent, and cannot be a listing's agent.");
     // Not to another brokerage: that is a transfer, and not a broker's to make.
     await expect(reassignListing(f.broker, made.key, f.summitAgent.MemberKey, "Why")).rejects.toThrow("Moving it to another is a transfer, which MLS staff make.");
-    await expect(transferListing(f.broker, made.key, await to(f.summitAgent), "Why", "Me")).rejects.toThrow("Not found.");
+    await expect(transferListing(f.broker, made.key, await to(f.summitAgent, made.key), "Why", "Me")).rejects.toThrow("Not found.");
     await setMemberStatus(staff, f.jordan.MemberKey, "Inactive", "For the test");
     await expect(reassignListing(f.broker, made.key, f.jordan.MemberKey, "Why")).rejects.toThrow("is suspended.");
     await setMemberStatus(staff, f.jordan.MemberKey, "Active", "For the test");
@@ -230,15 +232,15 @@ describe("transferring", () => {
     const made = await listing(f.alex);
     const was = await whose(made.key);
     for (const who of [f.alex, f.broker, f.summitBroker, f.summitAgent, null, { ...staff, MemberStatus: "Inactive" }])
-      await expect(transferListing(who, made.key, await to(f.summitAgent), "Why", "Who")).rejects.toThrow("Not found.");
-    await expect(transferListing(staff, made.key, await to(f.summitAgent), "", "Who")).rejects.toThrow("Give a reason.");
-    await expect(transferListing(staff, made.key, await to(f.summitAgent), "Why", " ")).rejects.toMatchObject({ fieldErrors: { authorizedBy: "Say who authorized the transfer." } });
-    await expect(transferListing(staff, made.key, await to(f.jordan), "Why", "Who")).rejects.toThrow("already holds this listing. Giving it to another of its agents is reassigning.");
-    await expect(transferListing(staff, made.key, await to(f.support), "Why", "Who")).rejects.toThrow("is not an agent");
+      await expect(transferListing(who, made.key, await to(f.summitAgent, made.key), "Why", "Who")).rejects.toThrow("Not found.");
+    await expect(transferListing(staff, made.key, await to(f.summitAgent, made.key), "", "Who")).rejects.toThrow("Give a reason.");
+    await expect(transferListing(staff, made.key, await to(f.summitAgent, made.key), "Why", " ")).rejects.toMatchObject({ fieldErrors: { authorizedBy: "Say who authorized the transfer." } });
+    await expect(transferListing(staff, made.key, await to(f.jordan, made.key), "Why", "Who")).rejects.toThrow("already holds this listing. Giving it to another of its agents is reassigning.");
+    await expect(transferListing(staff, made.key, await to(f.support, made.key), "Why", "Who")).rejects.toThrow("is not an agent");
     expect(await whose(made.key)).toEqual(was);
     expect(await moves(made.key)).toEqual([]);
 
-    await transferListing(staff, made.key, await to(f.summitAgent), "Sold with the client list", "Both brokers, in writing");
+    await transferListing(staff, made.key, await to(f.summitAgent, made.key), "Sold with the client list", "Both brokers, in writing");
     expect(await whose(made.key)).toEqual([f.summitAgent.MemberKey, f.summit.OfficeKey, await brokerageOf(f.summit)]);
     expect((await moves(made.key)).map((m) => m.field).sort()).toEqual(["ListAgentKey", "ListOfficeKey", "OsmlsBrokerageKey"]);
     // The old side has nothing over it, and none of what was confidential; the new side has.
@@ -265,17 +267,17 @@ describe("a branch changes brokerage (example 4)", () => {
     expect((await listingsNeedingAnAgent(f.broker))!.map((l) => [l.ListingId, l.why]).sort()).toEqual([goes, alsoGoes, stays].map((l) => [l.id, "office left"]).sort());
 
     // Only staff, only this office's listings, only to agents now with the office's brokerage, and all or none.
-    await expect(transferWithOffice(f.summitBroker, f.branch.OfficeKey, summit, [goes.key], "Why", "Who")).rejects.toThrow("Not found.");
+    await expect(transferWithOffice(f.summitBroker, f.branch.OfficeKey, summit, [await shown(goes.key)], "Why", "Who")).rejects.toThrow("Not found.");
     await expect(transferWithOffice(staff, f.branch.OfficeKey, summit, [], "Why", "Who")).rejects.toThrow("Choose the listings to transfer.");
-    await expect(transferWithOffice(staff, f.branch.OfficeKey, summit, [goes.key], "Why", "")).rejects.toThrow("Say who authorized the transfer.");
+    await expect(transferWithOffice(staff, f.branch.OfficeKey, summit, [await shown(goes.key)], "Why", "")).rejects.toThrow("Say who authorized the transfer.");
     const elsewhere = await listing(f.jordan);
-    await expect(transferWithOffice(staff, f.branch.OfficeKey, summit, [goes.key, elsewhere.key], "Why", "Who")).rejects.toThrow(`Listing ${elsewhere.id} is not serviced from ${f.branch.OfficeName}.`);
+    await expect(transferWithOffice(staff, f.branch.OfficeKey, summit, [await shown(goes.key), await shown(elsewhere.key)], "Why", "Who")).rejects.toThrow(`Listing ${elsewhere.id} is not serviced from ${f.branch.OfficeName}.`);
     await setMemberStatus(staff, second.MemberKey, "Inactive", "For the test");
-    await expect(transferWithOffice(staff, f.branch.OfficeKey, summit, [goes.key, alsoGoes.key], "Why", "Who")).rejects.toThrow(`Listing ${alsoGoes.id}: ${second.MemberFullName} is suspended. Transfer it by itself, to an agent you choose.`);
+    await expect(transferWithOffice(staff, f.branch.OfficeKey, summit, [await shown(goes.key), await shown(alsoGoes.key)], "Why", "Who")).rejects.toThrow(`Listing ${alsoGoes.id}: ${second.MemberFullName} is suspended. Transfer it by itself, to an agent you choose.`);
     expect((await read(goes.key)).OsmlsBrokerageKey).toBe(harborview);
     await setMemberStatus(staff, second.MemberKey, "Active", "For the test");
 
-    expect(await transferWithOffice(staff, f.branch.OfficeKey, summit, [goes.key, alsoGoes.key], "Sellers agreed to go with the branch", "Sale agreement, schedule 2")).toBe(2);
+    expect(await transferWithOffice(staff, f.branch.OfficeKey, summit, [await shown(goes.key), await shown(alsoGoes.key)], "Sellers agreed to go with the branch", "Sale agreement, schedule 2")).toBe(2);
     for (const [l, agent] of [[goes, f.branchAgent], [alsoGoes, second]] as const) {
       expect(await whose(l.key)).toEqual([agent.MemberKey, f.branch.OfficeKey, await brokerageOf(f.summit)]);
       expect(await moves(l.key)).toMatchObject([{ field: "OsmlsBrokerageKey", type: "Transferred", staff: true, authorizedBy: "Sale agreement, schedule 2" }]);
@@ -346,12 +348,12 @@ describe("what was reviewed is what is done", () => {
 
     // Before they send it, the agent moves to a third brokerage. What was authorized was Summit: nothing is transferred.
     await moveMember(staff, f.summitAgent.MemberKey, third.OfficeKey, "Changed firms");
-    const sent = transferListing(staff, made.key, { agentKey: review.to.agentKey, brokerageKey: review.to.brokerageKey }, "Seller goes with the agent", "Seller, in writing");
+    const sent = transferListing(staff, made.key, review.to, "Seller goes with the agent", "Seller, in writing");
     await expect(sent).rejects.toBeInstanceOf(TransferMovedOn);
     await expect(sent).rejects.toThrow(`is now with ${third.OfficeName} (brokerage ${await brokerageOf(third)}), not the brokerage you were shown. Nothing was transferred.`);
     // Nor with no brokerage said, or a made-up one.
     for (const brokerageKey of [undefined, "", await brokerageOf(f.main), "11111111-1111-4111-8111-111111111111"])
-      await expect(transferListing(staff, made.key, { agentKey: f.summitAgent.MemberKey, brokerageKey }, "Why", "Who")).rejects.toBeInstanceOf(TransferMovedOn);
+      await expect(transferListing(staff, made.key, { agentKey: f.summitAgent.MemberKey, brokerageKey, asOf: asReviewed(await read(made.key)) }, "Why", "Who")).rejects.toBeInstanceOf(TransferMovedOn);
     expect(await whose(made.key)).toEqual(was);
     expect(await moves(made.key)).toEqual([]);
     // The agent keeps what they could not see before.
@@ -367,7 +369,7 @@ describe("what was reviewed is what is done", () => {
     const [harborview, summit] = [await brokerageOf(f.main), await brokerageOf(f.summit)];
     // Staff have the office's page open, offering a transfer to Summit, when someone else moves the office again.
     await setMainOffice(staff, f.branch.OfficeKey, third.OfficeKey, "Entered under the wrong firm", true);
-    const sent = transferWithOffice(staff, f.branch.OfficeKey, summit, [made.key], "Sellers go with the branch", "Sale agreement");
+    const sent = transferWithOffice(staff, f.branch.OfficeKey, summit, [await shown(made.key)], "Sellers go with the branch", "Sale agreement");
     await expect(sent).rejects.toBeInstanceOf(TransferMovedOn);
     await expect(sent).rejects.toThrow(`${f.branch.OfficeName} is no longer with the brokerage you were shown. Nothing was transferred.`);
     expect((await read(made.key)).OsmlsBrokerageKey).toBe(harborview);
@@ -377,8 +379,60 @@ describe("what was reviewed is what is done", () => {
     expect(await getDocumentForViewer(thirdAgent, document.MediaKey)).toBeNull();
     expect(await getDocumentForViewer(await now(f.branchAgent), document.MediaKey)).toBeNull();
     // Reviewed again as it now stands, it is made.
-    expect(await transferWithOffice(staff, f.branch.OfficeKey, await brokerageOf(third), [made.key], "Sellers go with the branch", "Sale agreement, as amended")).toBe(1);
+    expect(await transferWithOffice(staff, f.branch.OfficeKey, await brokerageOf(third), [await shown(made.key)], "Sellers go with the branch", "Sale agreement, as amended")).toBe(1);
     expect((await read(made.key)).OsmlsBrokerageKey).toBe(await brokerageOf(third));
+  });
+
+  it("a transfer is of the listing as staff were shown it: changed since by anyone, it is looked at again", async () => {
+    const f = await firms();
+    const lakeside = await addOffice();
+    const lakesideAgent = await add(lakeside);
+    const made = await listing(f.alex);
+    const send = (review: { to: { agentKey: string; brokerageKey: string; asOf: string } }) => transferListing(staff, made.key, review.to, "Seller goes to Summit", "Harborview's broker and the seller");
+    const refusal = `Listing ${made.id} has been changed since you looked at this transfer. Nothing was transferred.`;
+
+    // Staff review a transfer from Harborview to Summit. Meanwhile it is transferred from Harborview to Lakeside.
+    const first = (await reviewTransfer(staff, made.key, f.summitAgent.MemberMlsId))!;
+    await transferListing(staff, made.key, await to(lakesideAgent, made.key), "Seller goes to Lakeside", "Both brokers");
+    // The first authorization was Harborview's to give. It does not take the listing from Lakeside.
+    await expect(send(first)).rejects.toBeInstanceOf(TransferMovedOn);
+    await expect(send(first)).rejects.toThrow(refusal);
+    expect(await whose(made.key)).toEqual([lakesideAgent.MemberKey, lakeside.OfficeKey, await brokerageOf(lakeside)]);
+    expect((await moves(made.key)).filter((m) => m.field === "OsmlsBrokerageKey")).toHaveLength(1);
+
+    // A document added while the review is open: staff were shown one fewer than would now go.
+    const second = (await reviewTransfer(staff, made.key, f.summitAgent.MemberMlsId))!;
+    expect(second.from.name).toContain(lakeside.OfficeName);
+    expect(second.documents).toBe(0);
+    await addDocument(lakesideAgent, made.key, { bytes: pdf, name: "Listing agreement", permission: "Agent Only" });
+    await expect(send(second)).rejects.toThrow(refusal);
+    // So with any other change to the listing, and with no moment given at all.
+    const third = (await reviewTransfer(staff, made.key, f.summitAgent.MemberMlsId))!;
+    expect(third.documents).toBe(1);
+    await updateListing(lakesideAgent, made.key, made.edit({ ListPrice: "390000" }));
+    await expect(send(third)).rejects.toThrow(refusal);
+    await expect(send({ to: { ...third.to, asOf: "" } })).rejects.toThrow(refusal);
+    expect((await read(made.key)).OsmlsBrokerageKey).toBe(await brokerageOf(lakeside));
+    // Looked at as it stands, it is made.
+    await send((await reviewTransfer(staff, made.key, f.summitAgent.MemberMlsId))!);
+    expect((await read(made.key)).OsmlsBrokerageKey).toBe(await brokerageOf(f.summit));
+  });
+
+  it("listings following an office are held to how each stood when it was ticked", async () => {
+    const f = await firms();
+    const lakeside = await addOffice();
+    const lakesideAgent = await add(lakeside);
+    const [changed, same] = [await listing(f.branchAgent), await listing(f.branchAgent)];
+    await setMainOffice(staff, f.branch.OfficeKey, f.summit.OfficeKey, "Sold to Summit", true);
+    const summit = await brokerageOf(f.summit);
+    const ticked = [await shown(changed.key), await shown(same.key)];
+    // One of the two goes to Lakeside before the form is sent.
+    await transferListing(staff, changed.key, await to(lakesideAgent, changed.key), "Seller chose Lakeside", "Both brokers");
+    await expect(transferWithOffice(staff, f.branch.OfficeKey, summit, ticked, "Sellers go with the branch", "Sale agreement")).rejects.toThrow(`Listing ${changed.id} has been changed since you looked. Nothing was transferred.`);
+    expect((await read(same.key)).OsmlsBrokerageKey).toBe(await brokerageOf(f.main));
+    expect((await read(changed.key)).OsmlsBrokerageKey).toBe(await brokerageOf(lakeside));
+    await expect(transferWithOffice(staff, f.branch.OfficeKey, summit, [same.key], "Why", "Who")).rejects.toBeInstanceOf(TransferMovedOn);
+    expect(await transferWithOffice(staff, f.branch.OfficeKey, summit, [await shown(same.key)], "Sellers go with the branch", "Sale agreement")).toBe(1);
   });
 
   it("history names each brokerage by its own key as well as its name, so two of one name are told apart", async () => {
@@ -386,7 +440,7 @@ describe("what was reviewed is what is done", () => {
     const twin = await createOffice(staff, { name: f.main.OfficeName, officeId: `ZC${run}-twin`, phone: "", city: "", state: "", mainOfficeKey: "" });
     const twinAgent = await add(twin);
     const made = await listing(f.alex);
-    await transferListing(staff, made.key, await to(twinAgent), "Moved to the other firm of that name", "Both brokers");
+    await transferListing(staff, made.key, await to(twinAgent, made.key), "Moved to the other firm of that name", "Both brokers");
     const entry = (await moves(made.key)).find((m) => m.field === "OsmlsBrokerageKey")!;
     expect(entry.from).toBe(`${f.main.OfficeName} (brokerage ${await brokerageOf(f.main)})`);
     expect(entry.to).toBe(`${f.main.OfficeName} (brokerage ${await brokerageOf(twin)})`);

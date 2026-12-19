@@ -204,7 +204,7 @@ export async function reassignAllOfAction(fromAgentKey: string, _previous: FormS
 }
 
 /** A transfer as staff reviewed it: to that agent, at that brokerage. Refused if the agent is no longer with it. */
-export async function transferListingAction(listingKey: string, to: { agentKey: string; brokerageKey: string }, _previous: FormState, formData: FormData): Promise<FormState> {
+export async function transferListingAction(listingKey: string, to: { agentKey: string; brokerageKey: string; asOf: string }, _previous: FormState, formData: FormData): Promise<FormState> {
   const current = await getCurrentMember();
   try {
     await transferListing(current, listingKey, to, formData.get("reason"), formData.get("authorizedBy"));

@@ -311,6 +311,7 @@ export async function getOfficeForAdmin(actor: Member | null, key: unknown) {
   const leftBehind = await db
     .select({
       ListingKey: property.ListingKey, ListingId: property.ListingId, UnparsedAddress: property.UnparsedAddress, heldBy: brokerage.BrokerageName, agentName: member.MemberFullName,
+      asOf: property.ModificationTimestamp,
       agentCanTakeIt: sql<boolean>`${member.MemberStatus} = 'Active' and ${member.OsmlsRole} = 'agent' and exists (select 1 from "Office" o where o."OfficeKey" = ${member.OfficeKey} and o."OsmlsBrokerageKey" = ${row.OsmlsBrokerageKey})`,
     })
     .from(property)

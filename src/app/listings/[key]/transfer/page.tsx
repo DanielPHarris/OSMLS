@@ -76,7 +76,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
           its showing instructions, and the date its agreement ends
           {review.expirationDate ? ` (${formatDate(review.expirationDate)})` : ""}. Go back and correct or remove first anything that should not go.
         </Message>
-        <ActionForm action={transferListingAction.bind(null, listing.ListingKey, { agentKey: to.agentKey, brokerageKey: to.brokerageKey })} className="space-y-3">
+        <ActionForm action={transferListingAction.bind(null, listing.ListingKey, { agentKey: to.agentKey, brokerageKey: to.brokerageKey, asOf: to.asOf })} className="space-y-3">
           <FieldError name="toAgent" />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="label">

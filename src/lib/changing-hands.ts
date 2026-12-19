@@ -176,7 +176,7 @@ export async function reassignAllOf(actor: Actor | null, fromAgentKey: unknown, 
  * the date its agreement ends go with it, and are then the new brokerage's to
  * see: staff are told so before they confirm, and correct what should not go.
  */
-export async function transferListing(actor: Actor | null, listingKey: unknown, to: { agentKey: unknown; brokerageKey: unknown }, reason: unknown, authorizedBy: unknown): Promise<void> {
+export async function transferListing(actor: Actor | null, listingKey: unknown, to: { agentKey: unknown; brokerageKey: unknown; asOf: unknown }, reason: unknown, authorizedBy: unknown): Promise<void> {
   if (!isStaff(actor) || typeof listingKey !== "string" || !isKey(listingKey)) throw notFound();
   const acting: Actor = actor!;
   const why = checkedText(reason, "reason", "Give a reason.");
@@ -185,12 +185,21 @@ export async function transferListing(actor: Actor | null, listingKey: unknown, 
     const now = await actingNow(tx, acting, notFound);
     if (!isStaff(now)) throw notFound();
     const listing = await lockListing(tx, listingKey).catch(() => Promise.reject(notFound()));
+    // What was authorized was the transfer of the listing as staff were shown it: held by that brokerage, with those
+    // documents and that date. Anything about it changed since, by anyone, and it is looked at again first.
+    if (asReviewed(listing) !== to.asOf) throw new TransferMovedOn(`Listing ${listing.ListingId} has been changed since you looked at this transfer. Nothing was transferred. Look at the transfer again before making it.`);
     const dest = await destination(tx, to.agentKey);
     // What was authorized is a transfer to one brokerage. If the agent is no longer with the one staff were shown, it is not made.
     if (dest.firm.BrokerageKey !== to.brokerageKey) throw new TransferMovedOn(`${dest.agent.MemberFullName} is now with ${brokerageNamed(dest.firm)}, not the brokerage you were shown. Nothing was transferred. Look at the transfer again before making it.`);
     await transferIn(tx, now, listing, dest, why, onWhoseWord);
   });
 }
+
+/**
+ * A listing as it stood when it was looked at. Every change to a listing, its photos, its documents, its agreement
+ * and whose it is moves this on, so a review made before one of them does not stand for the listing after it.
+ */
+export const asReviewed = (listing: Pick<Property, "ModificationTimestamp">): string => listing.ModificationTimestamp.toISOString();
 
 /** What was reviewed is no longer what would happen: the receiving brokerage has changed. The screen is shown again as things are now. */
 export class TransferMovedOn extends ListingError {}
@@ -214,7 +223,13 @@ async function transferIn(tx: Tx, staff: Actor, listing: Property, to: Destinati
 export async function transferWithOffice(actor: Actor | null, officeKey: unknown, toBrokerageKey: unknown, listingKeys: unknown, reason: unknown, authorizedBy: unknown): Promise<number> {
   if (!isStaff(actor) || typeof officeKey !== "string" || !isKey(officeKey)) throw notFound();
   const acting: Actor = actor!;
-  const keys = Array.isArray(listingKeys) ? [...new Set(listingKeys.filter((k): k is string => typeof k === "string" && isKey(k)))].sort() : [];
+  // Each is named with the moment it was shown at ("key@time"), so that one changed since is not transferred on a review of what it was.
+  const chosen = new Map<string, string>();
+  for (const given of Array.isArray(listingKeys) ? listingKeys : []) {
+    const [key, asOf] = typeof given === "string" ? given.split("@") : [];
+    if (key && isKey(key)) chosen.set(key, asOf ?? "");
+  }
+  const keys = [...chosen.keys()].sort();
   if (keys.length === 0) refuse("Choose the listings to transfer.", "listings");
   const why = checkedText(reason, "reason", "Give a reason.");
   const onWhoseWord = checkedText(authorizedBy, "authorizedBy", "Say who authorized the transfer.");
@@ -228,6 +243,7 @@ export async function transferWithOffice(actor: Actor | null, officeKey: unknown
     const listings = await tx.select().from(property).where(inArray(property.ListingKey, keys)).orderBy(asc(property.ListingKey)).for("update");
     if (listings.length !== keys.length) throw notFound();
     for (const listing of listings) {
+      if (asReviewed(listing) !== chosen.get(listing.ListingKey)) throw new TransferMovedOn(`Listing ${listing.ListingId} has been changed since you looked. Nothing was transferred. Look at the page again before transferring anything.`);
       if (listing.ListOfficeKey !== at.OfficeKey) throw new ListingError(`Listing ${listing.ListingId} is not serviced from ${at.OfficeName}.`);
       const to = await destination(tx, listing.ListAgentKey, "listings").catch((err) => {
         throw err instanceof ListingError ? new ListingError(`Listing ${listing.ListingId}: ${err.message} Transfer it by itself, to an agent you choose.`) : err;
@@ -334,7 +350,8 @@ export const brokerageName = async (key: string): Promise<string | null> =>
 export type TransferReview = {
   listing: Pick<Property, "ListingKey" | "ListingId" | "UnparsedAddress" | "StandardStatus">;
   from: { name: string; agent: string; office: string };
-  to: { agentKey: string; agent: string; office: string; brokerageKey: string; brokerage: string };
+  /** What the transfer is then held to: that agent, at that brokerage, of the listing as it stood at `asOf`. */
+  to: { agentKey: string; agent: string; office: string; brokerageKey: string; brokerage: string; asOf: string };
   /** What goes with the listing and will be seen by the receiving brokerage. */
   documents: number;
   expirationDate: string | null;
@@ -349,10 +366,11 @@ export type TransferReview = {
  */
 export async function reviewTransfer(actor: Viewer, listingKey: unknown, memberId: unknown): Promise<TransferReview | null> {
   if (!isStaff(actor) || typeof listingKey !== "string" || !isKey(listingKey)) return null;
-  const [listing] = await db.select().from(property).where(eq(property.ListingKey, listingKey));
-  if (!listing) return null;
   const agentKey = await agentKeyByMemberId(actor, memberId);
+  // One snapshot: the listing, whose it is, and what goes with it are read as they stood at one moment.
   return db.transaction(async (tx) => {
+    const [listing] = await tx.select().from(property).where(eq(property.ListingKey, listingKey));
+    if (!listing) return null;
     const to = await destination(tx, agentKey, "toAgentId");
     if (!OPEN.includes(listing.StandardStatus)) throw new ListingError(`A listing that is ${listing.StandardStatus} stays with the brokerage that held it.`);
     if (to.firm.BrokerageKey === listing.OsmlsBrokerageKey)
@@ -365,9 +383,9 @@ export async function reviewTransfer(actor: Viewer, listingKey: unknown, memberI
     return {
       listing,
       from: { name: brokerageNamed(wasFirm), agent: named(wasAgent), office: officeNamed(wasOffice) },
-      to: { agentKey: to.agent.MemberKey, agent: named(to.agent), office: officeNamed(to.office), brokerageKey: to.firm.BrokerageKey, brokerage: brokerageNamed(to.firm) },
+      to: { agentKey: to.agent.MemberKey, agent: named(to.agent), office: officeNamed(to.office), brokerageKey: to.firm.BrokerageKey, brokerage: brokerageNamed(to.firm), asOf: asReviewed(listing) },
       documents: n,
       expirationDate: agreement?.ExpirationDate ?? null,
     };
-  });
+  }, { isolationLevel: "repeatable read" });
 }
