@@ -615,40 +615,57 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   const row = (id: string) => people.filter({ hasText: id });
   const outcome = (id: string) => row(id).getByTestId("closing-outcome");
   const total = (what: string) => page.getByTestId(`closing-${what}`);
+  const actions = page.getByTestId("closing-actions");
+  const select = (id: string) => page.getByLabel(`Select Agent ${id}`).check();
   await expect(people).toHaveCount(2);
 
-  // Nothing is chosen for staff: no answer to the first question, and each person is waiting on it.
-  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
-  await expect(outcome(`CLS${run}`)).toHaveText("Waiting for your answer to question 1.");
-  await expect(total("still-to-decide")).toHaveText("2");
+  // Nothing is chosen for staff: everyone is undecided, nobody is ticked, and there is nothing to press until someone is.
+  await expect(page.getByTestId("closing-counts")).toHaveText("2 people · 2 open listings · 2 awaiting a decision");
+  await expect(outcome(`CLS${run}`)).toHaveText("Undecided");
+  await expect(actions).toHaveCount(0);
   // Asked to review with nothing decided, it says what is missing and goes nowhere. Nothing is saved.
   await page.getByRole("button", { name: "Review closure" }).click();
-  await expect(page.getByTestId("closing-unresolved")).toContainText("2 people have nowhere to go yet");
+  await expect(page.getByTestId("closing-unresolved")).toContainText("2 people are still undecided");
   await expect(page.getByTestId("closing-review")).toHaveCount(0);
   expect(await state()).toEqual(before);
 
-  // One answer for everyone, and every row says what will happen to that person and their listings, by name.
-  const answer = () => page.getByRole("radio", { name: `Move to Closing Main ${run}` }).check();
-  await answer();
-  await expect(outcome(`CLS${run}`)).toHaveText(`Moves to Closing Main ${run}. 1 listing moves with them.`);
-  await expect(outcome(`CLL${run}`)).toHaveText(`Moves to Closing Main ${run}. 1 listing moves with them.`);
-  await expect(page.getByTestId("closing-unresolved")).toHaveCount(0);
-  await expect(total("still-to-decide")).toHaveText("0");
-  await expect(total("people-moving")).toHaveText("2");
-
-  // One is not going. Their row asks at once who takes over their listing, and the review waits for it.
-  const suspendLeaver = () => page.getByLabel(`Suspend Agent CLL${run} instead`).check();
-  await suspendLeaver();
-  await expect(outcome(`CLL${run}`)).toHaveText("Suspended. Choose who takes over their 1 listing.");
+  // Tick one and suspend them. Their row says so, the tick is gone, and their listing is now asked about.
+  const decide = async () => {
+    await select(`CLL${run}`);
+    await expect(actions).toContainText("1 selected");
+    await actions.getByRole("button", { name: "Suspend" }).click();
+    await expect(actions).toHaveCount(0);
+    await expect(outcome(`CLL${run}`)).toHaveText("Suspend. 1 listing needs a new agent, below.");
+    // Everyone still undecided, in one press, to the main office.
+    await page.getByRole("button", { name: "Select undecided" }).click();
+    await expect(actions).toContainText("1 selected");
+    await actions.getByRole("button", { name: `Move to Closing Main ${run}` }).click();
+  };
+  await decide();
+  await expect(outcome(`CLS${run}`)).toHaveText(`Move to Closing Main ${run}. 1 listing moves with them.`);
+  await expect(page.getByTestId("closing-counts")).toContainText("0 awaiting a decision");
+  await expect(page.getByRole("button", { name: "Select undecided" })).toBeDisabled();
+  await expect(total("people-moving")).toHaveText("1");
+  await expect(total("people-suspended")).toHaveText("1");
   await expect(total("still-to-decide")).toHaveText("1");
+
+  // The review waits for the suspended agent's listing to be given to someone.
   await page.getByRole("button", { name: "Review closure" }).click();
   await expect(page.getByTestId("closing-unresolved")).toContainText("1 agent's listings need someone to take them over.");
   await expect(page.getByTestId("closing-review")).toHaveCount(0);
-  const chooseTaker = () => row(`CLL${run}`).getByRole("combobox").selectOption(taker);
+  const chooseTaker = () => page.getByLabel(`Who takes over Agent CLL${run}'s listings`).selectOption(taker);
   await chooseTaker();
-  await expect(outcome(`CLL${run}`)).toHaveText(`Suspended. 1 listing goes to Agent CLT${run}.`);
-  await expect(total("people-suspended")).toHaveText("1");
+  await expect(outcome(`CLL${run}`)).toHaveText(`Suspend. 1 listing to Agent CLT${run}.`);
   await expect(total("listings-given-to-another-agent")).toHaveText("1");
+  await expect(total("still-to-decide")).toHaveText("0");
+
+  // A decision is changed the same way it was made: tick, and say again.
+  await select(`CLS${run}`);
+  await actions.getByRole("button", { name: "Suspend" }).click();
+  await expect(outcome(`CLS${run}`)).toContainText("Suspend.");
+  await select(`CLS${run}`);
+  await actions.getByRole("button", { name: `Move to Closing Main ${run}` }).click();
+  await expect(outcome(`CLS${run}`)).toHaveText(`Move to Closing Main ${run}. 1 listing moves with them.`);
 
   // The review says in words what will happen. Nothing has been saved, and going back changes nothing either.
   await page.getByRole("button", { name: "Review closure" }).click();
@@ -658,7 +675,7 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   expect(await state()).toEqual(before);
   await review.getByRole("button", { name: "Go back and change" }).click();
   await expect(people).toHaveCount(2);
-  await expect(outcome(`CLL${run}`)).toHaveText(`Suspended. 1 listing goes to Agent CLT${run}.`);
+  await expect(outcome(`CLL${run}`)).toHaveText(`Suspend. 1 listing to Agent CLT${run}.`);
 
   // Meanwhile a listing is entered in the office. What staff then confirm is of an office that has changed: nothing is saved.
   const late = await insertListing("97", stays, closing.OfficeKey);
@@ -669,10 +686,9 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   expect(await state()).toEqual(before);
 
   // The screen is drawn again as things are, with nothing carried over from before, and gone through again.
-  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
-  await answer();
-  await expect(outcome(`CLS${run}`)).toHaveText(`Moves to Closing Main ${run}. 2 listings move with them.`);
-  await suspendLeaver();
+  await expect(page.getByTestId("closing-counts")).toHaveText("2 people · 3 open listings · 2 awaiting a decision");
+  await decide();
+  await expect(outcome(`CLS${run}`)).toHaveText(`Move to Closing Main ${run}. 2 listings move with them.`);
   await chooseTaker();
   await page.getByRole("button", { name: "Review closure" }).click();
   await review.getByLabel("Reason, recorded on every change").fill("Hilltop closed");

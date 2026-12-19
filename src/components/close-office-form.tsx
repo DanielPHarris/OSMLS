@@ -9,19 +9,21 @@ import { ActionForm } from "./action-form";
 import { FieldError, Message, Refused } from "./messages";
 
 /*
- * Closing an office, asked the way staff think of it: everyone goes to one
- * place, except these few.
+ * Closing an office, by the convention staff already know from other
+ * administrative software: tick people, then say what happens to them.
  *
- *   1. Where is everyone going?          One answer, and every row shows it by name.
- *   2. Anyone not going?                 A tick beside them, or another office in their row.
- *   3. Who takes over their listings?    Asked only for those ticked, in their row.
- *   4. Review, then confirm.             What will happen, in words, and one button that does it.
+ *   1. People.     Tick some or all, or those still undecided, and move them
+ *                  to an office or suspend them. Each row then says what will
+ *                  happen to that person and to their listings.
+ *   2. Listings.   Only those that need a new agent are asked about: each
+ *                  such agent's go to one agent staff choose.
+ *   3. Review.     What will happen, in words and in numbers, and one button
+ *                  that does it.
  *
- * Nothing is chosen for staff: the first question has no starting answer.
- * Every row says what will happen to that person and to their listings, so the
- * list can be read down and believed. What is sent is each person's outcome by
- * name; the server holds it to what this screen showed and does all of it or
- * none (office-closing.ts).
+ * Nothing is chosen for staff: everyone begins undecided. It works the same
+ * whether all go to one office or are spread among several. What is sent is
+ * each person's outcome by name; the server holds it to what this screen
+ * showed and does all of it or none (office-closing.ts).
  */
 
 type Props = {
@@ -29,8 +31,6 @@ type Props = {
   action: (previous: FormState, formData: FormData) => Promise<FormState>;
 };
 
-/** What staff said of one person, where it differs from the answer for everyone. Null follows that answer. */
-type Choice = { suspend: boolean | null; office: string | null };
 const SUSPEND = "suspend";
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
@@ -45,8 +45,9 @@ export function CloseOfficeForm({ review, action }: Props) {
 
 function Questions({ review }: Pick<Props, "review">) {
   const { people, offices, listings, agents } = review;
-  const [everyone, setEveryone] = useState("");
-  const [choices, setChoices] = useState<Record<string, Choice>>({});
+  /** What was decided for each person: an office's key, "suspend", or nothing yet. */
+  const [decided, setDecided] = useState<Record<string, string>>({});
+  const [ticked, setTicked] = useState<readonly string[]>([]);
   const [takers, setTakers] = useState<Record<string, string>>({});
   const [reviewing, setReviewing] = useState(false);
   const [asked, setAsked] = useState(false);
@@ -54,11 +55,15 @@ function Questions({ review }: Pick<Props, "review">) {
   const planRefused = [...new Set(Object.entries(refused).filter(([name]) => name !== "reason").map(([, why]) => why))];
 
   const officeName = (key: string) => offices.find((o) => o.OfficeKey === key)?.OfficeName ?? "";
-  const of = (key: string): Choice => choices[key] ?? { suspend: null, office: null };
-  const suspended = (key: string) => of(key).suspend ?? everyone === SUSPEND;
-  const goesTo = (key: string) => (suspended(key) ? "" : (of(key).office ?? (everyone !== SUSPEND ? everyone : "")));
+  const suspended = (key: string) => decided[key] === SUSPEND;
+  const goesTo = (key: string) => (decided[key] && decided[key] !== SUSPEND ? decided[key] : "");
   const count = (agentKey: string) => listings.filter((l) => l.agentKey === agentKey).length;
-  const set = (key: string, change: Partial<Choice>) => setChoices((now) => ({ ...now, [key]: { ...(now[key] ?? { suspend: null, office: null }), ...change } }));
+  /** Says what happens to everyone ticked, and unticks them: what was done is then read in their rows. */
+  const apply = (outcome: string) => {
+    setDecided((now) => ({ ...now, ...Object.fromEntries(ticked.map((key) => [key, outcome])) }));
+    setTicked([]);
+  };
+  const tick = (key: string, on: boolean) => setTicked((now) => (on ? [...now.filter((k) => k !== key), key] : now.filter((k) => k !== key)));
 
   // Agents whose listings need someone else whatever is chosen: they cannot work on them now.
   const gone = [...new Map(listings.filter((l) => !l.agentCanAct).map((l) => [l.agentKey, l.agentName])).entries()];
@@ -68,19 +73,27 @@ function Questions({ review }: Pick<Props, "review">) {
   const takersFor = (agentKey: string) => agents.filter((a) => a.MemberKey !== agentKey && !(a.here && suspended(a.MemberKey)));
   const taker = (agentKey: string) => (takersFor(agentKey).some((a) => a.MemberKey === takers[agentKey]) ? takers[agentKey] : "");
   const agentName = (key: string) => agents.find((a) => a.MemberKey === key)?.name ?? "";
+  /** Everyone whose listings need a new agent, with their name: first those already gone, then those suspended here. */
+  const needing: [string, string][] = [...gone, ...people.filter((p) => !gone.some(([k]) => k === p.MemberKey)).map((p): [string, string] => [p.MemberKey, p.name])].filter(([k]) => needsTaker(k));
 
-  const undecided = people.filter((p) => !suspended(p.MemberKey) && !goesTo(p.MemberKey));
-  const withoutTaker = [...gone.map(([k]) => k), ...people.map((p) => p.MemberKey)].filter((k) => needsTaker(k) && !taker(k));
+  const undecided = people.filter((p) => !decided[p.MemberKey]);
+  const withoutTaker = needing.filter(([k]) => !taker(k));
   const unresolved = undecided.length + withoutTaker.length;
   const moving = people.filter((p) => goesTo(p.MemberKey));
   const beingSuspended = people.filter((p) => suspended(p.MemberKey));
-  const following = listings.filter((l) => l.agentCanAct && !needsTaker(l.agentKey) && l.servicedHere).length;
+  const following = listings.filter((l) => l.agentCanAct && !needsTaker(l.agentKey) && l.servicedHere && goesTo(l.agentKey)).length;
   const given = listings.filter((l) => needsTaker(l.agentKey)).length;
+  const allTicked = people.length > 0 && ticked.length === people.length;
 
   const takerChoice = (agentKey: string, name: string) => (
     <label className="label" key={agentKey}>
-      Who takes over {name}&rsquo;s {many(count(agentKey), "listing")}?
-      <select value={taker(agentKey)} onChange={(e) => setTakers((now) => ({ ...now, [agentKey]: e.target.value }))} className={`field ${asked && !taker(agentKey) ? "!border-red-600" : ""}`}>
+      {name}&rsquo;s {many(count(agentKey), "listing")} {count(agentKey) === 1 ? "goes" : "go"} to
+      <select
+        value={taker(agentKey)}
+        onChange={(e) => setTakers((now) => ({ ...now, [agentKey]: e.target.value }))}
+        className={`field ${asked && !taker(agentKey) ? "!border-red-600" : ""}`}
+        aria-label={`Who takes over ${name}'s listings`}
+      >
         <option value="">Choose an agent</option>
         {takersFor(agentKey).map((a) => (
           <option key={a.MemberKey} value={a.MemberKey}>
@@ -105,108 +118,122 @@ function Questions({ review }: Pick<Props, "review">) {
           <input type="hidden" name={`person.${p.MemberKey}`} value={suspended(p.MemberKey) ? SUSPEND : goesTo(p.MemberKey)} />
         </span>
       ))}
-      {[...gone.map(([k]) => k), ...people.map((p) => p.MemberKey)]
-        .filter((k) => needsTaker(k) && taker(k))
-        .map((k) => (
+      {needing
+        .filter(([k]) => taker(k))
+        .map(([k]) => (
           <input key={k} type="hidden" name={`listings.${k}`} value={taker(k)} />
         ))}
 
       <div hidden={reviewing} className="space-y-6">
-        <section className="card space-y-3" aria-labelledby="everyone-heading" data-testid="closing-everyone">
-          <h2 id="everyone-heading" className="text-base font-semibold">
-            1. Where is everyone going?
+        <section className="card space-y-3" aria-labelledby="people-heading" data-testid="closing-people">
+          <h2 id="people-heading" className="text-base font-semibold">
+            1. Decide what happens to people
           </h2>
-          <p className="text-sm text-muted">
-            {many(people.length, "person", "people")} active in this office. Choose for everyone, then change it below for anyone who is different.
+          <p className="text-sm" data-testid="closing-counts">
+            {many(people.length, "person", "people")} · {many(listings.length, "open listing")} · <strong>{undecided.length} awaiting a decision</strong>
           </p>
-          <div className="space-y-2 text-sm" role="radiogroup" aria-labelledby="everyone-heading">
-            {offices.map((o) => (
-              <label key={o.OfficeKey} className="flex items-center gap-2">
-                <input type="radio" name="everyone" value={o.OfficeKey} checked={everyone === o.OfficeKey} onChange={() => setEveryone(o.OfficeKey)} />
-                Move to {o.OfficeName}
-              </label>
-            ))}
+          <p className="text-sm text-muted">Tick people, then move them to an office or suspend them. To change a decision, tick them again.</p>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
             <label className="flex items-center gap-2">
-              <input type="radio" name="everyone" value={SUSPEND} checked={everyone === SUSPEND} onChange={() => setEveryone(SUSPEND)} />
-              Nowhere: suspend everyone
+              <input type="checkbox" checked={allTicked} onChange={(e) => setTicked(e.target.checked ? people.map((p) => p.MemberKey) : [])} />
+              Select all
             </label>
+            <button type="button" className="btn-secondary !px-3 !py-1" disabled={undecided.length === 0} onClick={() => setTicked(undecided.map((p) => p.MemberKey))}>
+              Select undecided
+            </button>
           </div>
+          {/* What can be done to those ticked. It is here only while someone is, so that nothing can be done to nobody. */}
+          {ticked.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded border border-brand bg-slate-50 p-3 text-sm" role="toolbar" aria-label="What happens to the people ticked" data-testid="closing-actions">
+              <strong>{ticked.length} selected</strong>
+              {offices.map((o) => (
+                <button key={o.OfficeKey} type="button" className="btn-secondary !px-3 !py-1" onClick={() => apply(o.OfficeKey)}>
+                  Move to {o.OfficeName}
+                </button>
+              ))}
+              <button type="button" className="btn-secondary !px-3 !py-1" onClick={() => apply(SUSPEND)}>
+                Suspend
+              </button>
+              <button type="button" className="text-brand underline" onClick={() => setTicked([])}>
+                Clear selection
+              </button>
+            </div>
+          )}
           {offices.length === 0 && (
             <p className="text-xs text-muted">
               {review.brokerageName} has no other active office, so nobody can be moved within it. To move someone to another firm, move them by themself first.
             </p>
           )}
           {!reviewing && <FieldError name="everyone" />}
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+                  <th className="w-8 py-2" aria-label="Select" />
+                  <th className="py-2 pr-3">Name</th>
+                  <th className="py-2 pr-3">Role</th>
+                  <th className="py-2 pr-3 text-right">Listings</th>
+                  <th className="py-2">Planned action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {people.map((p) => {
+                  const key = p.MemberKey;
+                  const n = count(key);
+                  return (
+                    <tr key={key} className={`border-b border-line align-top last:border-0 ${ticked.includes(key) ? "bg-slate-50" : ""}`} data-testid="closing-person">
+                      <td className="py-2">
+                        <input type="checkbox" checked={ticked.includes(key)} onChange={(e) => tick(key, e.target.checked)} aria-label={`Select ${p.name}`} />
+                      </td>
+                      <td className="py-2 pr-3">
+                        <strong>{p.name}</strong> <span className="text-muted">({p.memberId})</span>
+                      </td>
+                      <td className="py-2 pr-3">{roleLabel(p.role)}</td>
+                      <td className="py-2 pr-3 text-right">{n > 0 ? n : "—"}</td>
+                      <td className={`py-2 ${decided[key] ? "" : asked ? "text-amber-900" : "text-muted"}`} data-testid="closing-outcome">
+                        {suspended(key)
+                          ? n > 0
+                            ? taker(key)
+                              ? `Suspend. ${many(n, "listing")} to ${agentName(taker(key))}.`
+                              : `Suspend. ${many(n, "listing")} ${n === 1 ? "needs" : "need"} a new agent, below.`
+                            : "Suspend."
+                          : goesTo(key)
+                            ? n > 0
+                              ? `Move to ${officeName(goesTo(key))}. ${many(n, "listing")} ${n === 1 ? "moves" : "move"} with them.`
+                              : `Move to ${officeName(goesTo(key))}.`
+                            : "Undecided"}
+                        {!reviewing && <FieldError name={`person.${key}`} />}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </section>
 
-        {gone.length > 0 && (
-          <section className="card space-y-3" aria-labelledby="gone-heading" data-testid="closing-must-give">
-            <h2 id="gone-heading" className="text-base font-semibold">
-              Listings with no agent able to work on them
-            </h2>
-            <p className="text-sm text-muted">Their agent has already left or been suspended. Each agent&rsquo;s listings go to one person.</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {gone.map(([agentKey, name]) => takerChoice(agentKey, name))}
-            </div>
-          </section>
-        )}
-
-        <section className="card space-y-3" aria-labelledby="people-heading" data-testid="closing-people">
-          <h2 id="people-heading" className="text-base font-semibold">
-            2. Anyone not going with them?
+        <section className="card space-y-3" aria-labelledby="listings-heading" data-testid="closing-listings-to-give">
+          <h2 id="listings-heading" className="text-base font-semibold">
+            2. Resolve listings
           </h2>
-          <p className="text-sm text-muted">Tick anyone to suspend instead. A listing goes with its agent to their new office; a suspended agent&rsquo;s listings go to the agent you choose.</p>
-          <ul className="divide-y divide-line text-sm">
-            {people.map((p) => {
-              const key = p.MemberKey;
-              const n = count(key);
-              const out = suspended(key);
-              const to = goesTo(key);
-              return (
-                <li key={key} className="grid gap-3 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" data-testid="closing-person">
-                  <div>
-                    <p>
-                      <strong>{p.name}</strong> <span className="text-muted">({p.memberId}), {roleLabel(p.role)}{n > 0 && `, ${many(n, "open listing")}`}</span>
-                    </p>
-                    <p className={!out && !to ? "text-amber-900" : "text-muted"} data-testid="closing-outcome">
-                      {out
-                        ? n > 0
-                          ? taker(key)
-                            ? `Suspended. ${many(n, "listing")} ${n === 1 ? "goes" : "go"} to ${agentName(taker(key))}.`
-                            : `Suspended. Choose who takes over their ${many(n, "listing")}.`
-                          : "Suspended."
-                        : to
-                          ? n > 0
-                            ? `Moves to ${officeName(to)}. ${many(n, "listing")} ${n === 1 ? "moves" : "move"} with them.`
-                            : `Moves to ${officeName(to)}.`
-                          : "Waiting for your answer to question 1."}
-                    </p>
-                    {!reviewing && <FieldError name={`person.${key}`} />}
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                      <label className="flex items-center gap-2">
-                        <input type="checkbox" checked={out} onChange={(e) => set(key, { suspend: e.target.checked })} aria-label={`Suspend ${p.name} instead`} />
-                        Suspend instead
-                      </label>
-                      {/* Another office for this one person: only where there is more than one to choose from, or they have been taken out of a suspension of everyone. */}
-                      {!out && (offices.length > 1 || !to) && offices.length > 0 && (
-                        <select value={to} onChange={(e) => set(key, { office: e.target.value || null })} className="field !w-auto" aria-label={`Office ${p.name} moves to`}>
-                          {!to && <option value="">Choose their office</option>}
-                          {offices.map((o) => (
-                            <option key={o.OfficeKey} value={o.OfficeKey}>
-                              {o.OfficeName}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-                    {out && n > 0 && takerChoice(key, p.name)}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <p className="text-sm text-muted">
+            A listing whose agent is moving goes with them, with nothing else about it changed. Only listings whose agent is suspended, or has already gone, need a new agent.
+          </p>
+          {needing.length === 0 ? (
+            <p className="text-sm" data-testid="closing-none-to-give">
+              No listing needs a new agent.
+            </p>
+          ) : (
+            <>
+              <p className="text-sm">
+                <strong>
+                  {many(given, "listing needs", "listings need")} a new agent.
+                </strong>{" "}
+                Each agent&rsquo;s listings go to one person.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2">{needing.map(([agentKey, name]) => takerChoice(agentKey, name))}</div>
+            </>
+          )}
         </section>
       </div>
 
@@ -237,7 +264,7 @@ function Questions({ review }: Pick<Props, "review">) {
           <>
             {asked && unresolved > 0 && (
               <Message tone="refused" role="alert" testId="closing-unresolved">
-                {undecided.length > 0 && `${many(undecided.length, "person has", "people have")} nowhere to go yet: answer question 1, or choose for ${undecided.length === 1 ? "them" : "each"}. `}
+                {undecided.length > 0 && `${many(undecided.length, "person is", "people are")} still undecided: tick them, then move or suspend them. `}
                 {withoutTaker.length > 0 && `${many(withoutTaker.length, "agent's listings need", "agents' listings need")} someone to take them over.`}
               </Message>
             )}

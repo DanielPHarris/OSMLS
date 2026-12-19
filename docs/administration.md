@@ -279,16 +279,16 @@ when its office goes to another brokerage. There are two ways it changes hands.
 An office is closed in one sitting, from its page: **Close this office in one
 sitting**. It is for staff who hold both "Manage offices" and "Manage members".
 
-- **One screen** asks it the way it is thought of: everyone goes to one place,
-  except these few.
-  1. **Where is everyone going?** One answer: another active office of the same
-     brokerage, or nowhere. Nothing is chosen for you.
-  2. **Anyone not going with them?** Tick a person to suspend them instead, or
-     choose another office in their row. Each row says what will happen to that
-     person and to their listings.
-  3. **Who takes over their listings?** Asked in the row of each person you
-     suspend, and for any listing whose agent has already gone.
-  4. **Review, then confirm.** The review says in words what will happen. Nothing
+- **One screen,** in three steps.
+  1. **Decide what happens to people.** Everyone begins undecided. Tick people,
+     all of them, or those still undecided, then move them to another active
+     office of the same brokerage or suspend them. Each row then says what will
+     happen to that person and to their listings. To change a decision, tick the
+     person again. Nothing is chosen for you.
+  2. **Resolve listings.** A listing whose agent is moving goes with them. Only
+     listings whose agent is suspended, or has already gone, are asked about:
+     each such agent's listings go to one agent you choose.
+  3. **Review, then confirm.** The review says in words what will happen. Nothing
      is saved until you confirm it there, with the reason.
 - A running count shows people moving, people suspended, listings moving with
   their agents, listings given to another agent, and what is still to decide.
