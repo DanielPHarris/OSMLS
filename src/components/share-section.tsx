@@ -23,7 +23,8 @@ export async function ShareSection({
   const shares = await listShares(viewer, target);
   const collection = "collection" in target;
   return (
-    <section className="card space-y-3" aria-labelledby="share-heading" data-testid="shares">
+    // Spaced as a column with gaps, so that the list of links takes no room while there are none.
+    <section className="card flex flex-col gap-3" aria-labelledby="share-heading" data-testid="shares">
       <h2 id="share-heading" className="text-base font-semibold">
         Share with a client
       </h2>
@@ -53,7 +54,7 @@ export async function ShareSection({
           emailEnabled={mailEnabled()}
         />
       )}
-      <SaysWhatWent>
+      <SaysWhatWent className="empty:hidden">
         {shares.length > 0 && (
           <ul className="divide-y divide-line" data-testid="share-list">
             {shares.map((s) => (
