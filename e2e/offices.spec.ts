@@ -633,6 +633,8 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   // Asked to review with nothing decided, it says what is missing and goes nowhere. Nothing is saved.
   await page.getByRole("button", { name: "Review closure" }).click();
   await expect(page.getByTestId("closing-unresolved")).toContainText("2 people are still undecided");
+  // Said where the button was pressed, so it is seen without scrolling.
+  await expect(page.getByTestId("closing-unresolved")).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("closing-review")).toHaveCount(0);
   expect(await state()).toEqual(before);
 
@@ -659,6 +661,8 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   // The review waits for the suspended agent's listing to be given to someone.
   await page.getByRole("button", { name: "Review closure" }).click();
   await expect(page.getByTestId("closing-unresolved")).toContainText("2 listings still need a new agent");
+  // Said where the button was pressed, so it is seen without scrolling.
+  await expect(page.getByTestId("closing-unresolved")).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("closing-review")).toHaveCount(0);
   // The suspended agent's two listings are listed, with the same ticking as people. One goes to one agent, the rest to another.
   const toGive = page.getByTestId("closing-listing");
