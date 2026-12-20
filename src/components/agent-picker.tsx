@@ -123,7 +123,7 @@ export function AgentPicker({ agents, value, onChange, label, placeholder = "Typ
         onKeyDown={keyed}
       />
       {open && (
-        <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label ?? "Agents"} className="absolute left-0 z-20 mt-1 max-h-72 w-full min-w-72 overflow-y-auto rounded-md border border-line bg-white py-1 text-sm shadow-lg">
+        <ul ref={list} id={`${id}-list`} role="listbox" aria-label={label ?? "Agents"} className="absolute left-0 z-20 mt-1 max-h-72 w-full overflow-y-auto sm:min-w-72 rounded-md border border-line bg-white py-1 text-sm shadow-lg">
           {shown.map((a, i) => (
             <li
               key={a.key}

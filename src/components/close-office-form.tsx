@@ -147,7 +147,9 @@ function Questions({ review }: Pick<Props, "review">) {
             ) : (
               <>
                 <strong>{ticked.length} selected</strong>
-                <button type="button" className="ml-auto text-brand underline" onClick={() => setTicked([])}>
+                {/* Kept together and to the right, on however many lines a narrow screen needs. */}
+                <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                <button type="button" className="text-brand underline" onClick={() => setTicked([])}>
                   Clear selection
                 </button>
                 {offices.map((o) => (
@@ -158,6 +160,7 @@ function Questions({ review }: Pick<Props, "review">) {
                 <button type="button" className="btn-secondary !px-3 !py-1" onClick={() => apply(SUSPEND)}>
                   Suspend
                 </button>
+                </span>
               </>
             )}
           </div>
@@ -247,20 +250,22 @@ function Questions({ review }: Pick<Props, "review">) {
                 ) : (
                   <>
                     <strong>{shownTicked.length} selected</strong>
-                    <button type="button" className="ml-auto text-brand underline" onClick={() => setTickedListings([])}>
+                    <span className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+                    <button type="button" className="text-brand underline" onClick={() => setTickedListings([])}>
                       Clear selection
                     </button>
                     <AgentPicker
                       className="w-80 max-w-full"
                       label="Agent to give the ticked listings to"
                       placeholder="Give to… type a name, ID or office"
-                      agents={recipients.map((a) => ({ key: a.MemberKey, name: a.name, memberId: a.memberId, office: a.here ? "moving from this office" : a.officeName }))}
+                      agents={recipients.map((a) => ({ key: a.MemberKey, name: a.name, memberId: a.memberId, office: a.here ? `${a.officeName}, moving from this office` : a.officeName }))}
                       value={chosen}
                       onChange={setRecipient}
                     />
                     <button type="button" className="btn-secondary !px-3 !py-1" disabled={!chosen} onClick={assign}>
                       Give to this agent
                     </button>
+                    </span>
                   </>
                 )}
               </div>

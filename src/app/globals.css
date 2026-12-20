@@ -23,7 +23,7 @@ body {
   /*
    * Where the buttons are. The button that finishes a form is at its right-hand end, and so is a group of buttons,
    * with the one that goes ahead last and the one that goes back before it. A form's last button needs nothing
-   * written for this; a group is given "actions".
+   * written for this; a group is given "actions". The button of a row of filters stays beside what it filters by.
    */
   form > button:is(.btn, .btn-secondary) { @apply ml-auto flex w-fit; }
   .actions { @apply flex flex-wrap items-center justify-end gap-3; }

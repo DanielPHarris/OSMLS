@@ -77,7 +77,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
             ))}
           </select>
         </label>
-        <button className="btn-secondary">Find</button>
+        <button className="btn-secondary !ml-0">Find</button>
         <Link href="/admin/members" className="text-sm text-brand underline">
           Show all
         </Link>
