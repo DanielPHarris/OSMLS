@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "../db";
-import { FEED_NAMES, feedView } from "./rules/data-exchange";
+import { FEED_NAMES, PHOTO_OF_A_LISTING, feedView } from "./rules/data-exchange";
 
 /*
  * The feed's log of changes (RESO's EntityEvent, RCP-27): how a reader that
@@ -66,7 +66,7 @@ $fn$`;
 
   // A listing. When it enters or leaves a feed, or changes agent or office, those may enter or leave with it, and its
   // photos do. They are logged for the same feeds as the listing's own change: an agent, office or photo is never in a
-  // feed its listing was not in. Agent and office first, then the listing, then its photos, so a reader replaying the
+  // feed its listing was not in. Its documents are not logged at all. Agent and office first, then the listing, then its photos, so a reader replaying the
   // log always has what a record refers to.
   const listing = `create or replace function osmls_log_property() returns trigger language plpgsql as $fn$
 declare
@@ -92,7 +92,8 @@ begin
   end if;
   perform osmls_note_event('Property', (case when tg_op = 'DELETE' then old."ListingKey" else new."ListingKey" end)::text, either);
   if moved and tg_op = 'UPDATE' then
-    perform osmls_note_event('Media', m."MediaKey"::text, either) from "Media" m where m."ResourceRecordKey" = new."ListingKey" order by m."Order", m."MediaKey";
+    -- Its photos, and only its photos: a document is in the same table, and is never a feed's to know of.
+    perform osmls_note_event('Media', "Media"."MediaKey"::text, either) from "Media" where "Media"."ResourceRecordKey" = new."ListingKey" and (${PHOTO_OF_A_LISTING}) order by "Media"."Order", "Media"."MediaKey";
   end if;
   return null;
 end

@@ -74,6 +74,14 @@ const moment = (name: string): ServedField => ({ name, type: "Edm.DateTimeOffset
 const oneOf = (name: string, lookup: string): ServedField => ({ name, type: "Edm.String", lookup });
 const yesNo = (name: string): ServedField => ({ name, type: "Edm.Boolean" });
 
+/**
+ * The only kind of Media record any feed carries, as a condition on the record
+ * itself: a photo of a listing. Never a document. Whatever else decides whether
+ * one is served, this is asked first, and the log of changes asks it too
+ * (entity-events.ts): a document's key is not written there for any feed.
+ */
+export const PHOTO_OF_A_LISTING = `"MediaCategory" = 'Photo' and "ResourceName" = 'Property'`;
+
 /** Not kept for its brokerage alone. Such a listing is filed in confidence, and is in no feed. */
 const DISTRIBUTED = `"OsmlsSeenBy" <> 'Listing brokerage only'`;
 const ofDistributedListing = `exists (select 1 from "Property" where "Property"."ListingKey" = "Media"."ResourceRecordKey" and ${DISTRIBUTED})`;
@@ -127,7 +135,7 @@ export const SERVED_RESOURCES: readonly ServedResource[] = [
     table: "Media",
     key: "MediaKey",
     // Photos of listings that are themselves served. A document's record is never served.
-    only: `"MediaCategory" = 'Photo' and "ResourceName" = 'Property' and ${ofDistributedListing}`,
+    only: `${PHOTO_OF_A_LISTING} and ${ofDistributedListing}`,
     fields: [
       text("MediaKey"), oneOf("ResourceName", "ResourceName"), text("ResourceRecordKey"), oneOf("MediaCategory", "MediaCategory"), oneOf("MediaType", "MediaType"), whole("Order"),
       text("ShortDescription"), { ...text("MediaURL"), derived: true }, moment("ModificationTimestamp"),

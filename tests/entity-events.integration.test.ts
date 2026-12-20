@@ -12,7 +12,9 @@ import { db, pool } from "../src/db";
 import { dataConsumer, dataRequest, member, type Member, type Property } from "../src/db/schema";
 import { createDataConsumer, feedOf, metadataDocument } from "../src/lib/data-exchange";
 import { eventTriggerStatements, installEventLog } from "../src/lib/entity-events";
+import { addDocument, removeDocument, updateDocument } from "../src/lib/documents";
 import { addPhoto, createListing, getListing, orderPhotos, removePhoto, updateListing } from "../src/lib/listings";
+import { DOCUMENT_PERMISSIONS } from "../src/lib/lookups";
 import { createMember } from "../src/lib/members";
 import { createOffice } from "../src/lib/offices";
 import { FEED_NAMES, feedView } from "../src/lib/rules/data-exchange";
@@ -20,6 +22,7 @@ import { FEED_NAMES, feedView } from "../src/lib/rules/data-exchange";
 const run = Date.now();
 const ROOT = "http://localhost:3000/api/reso";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
+const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n");
 let admin: Member;
 let agent: Member;
 let pub: string;
@@ -271,6 +274,34 @@ describe("what a reader is never told", () => {
     expect((await get(`/Property('${filedKey}')`, full)).status).toBe(404);
   });
 
+  it("nothing of a listing's documents, whatever the listing does and whoever may open them", async () => {
+    const listing = await createListing(agent, fields(`Documents${run}`));
+    const photo = await addPhoto(agent, listing.ListingKey, png);
+    const documents = [];
+    for (const permission of DOCUMENT_PERMISSIONS) documents.push(await addDocument(agent, listing.ListingKey, { bytes: pdf, name: `Disclosure ${permission}.pdf`, permission }));
+    // The listing leaves the public feed and returns, leaves both feeds and returns, and is changed.
+    await edit(listing, { OsmlsSeenBy: "Members only" }, agent);
+    await edit(listing, { OsmlsSeenBy: "Everyone" }, agent);
+    await db.execute(sql`update "Property" set "OsmlsSeenBy" = 'Listing brokerage only' where "ListingKey" = ${listing.ListingKey}`);
+    await db.execute(sql`update "Property" set "OsmlsSeenBy" = 'Everyone' where "ListingKey" = ${listing.ListingKey}`);
+    for (const document of documents) await updateDocument(agent, document.MediaKey, { name: "Renamed.pdf", permission: document.Permission });
+    await removeDocument(agent, documents[0].MediaKey);
+    await edit(listing, { StandardStatus: "Canceled" }, agent);
+
+    // Its photo was logged each time it came and went, for both feeds.
+    expect((await rowsFor(photo.MediaKey)).length).toBeGreaterThan(4);
+    // No row names a document, in the log as it is kept or as either feed gives it.
+    for (const document of documents) {
+      expect(await rowsFor(document.MediaKey), document.Permission ?? "").toEqual([]);
+      for (const token of [pub, full]) expect(await all(`/EntityEvent?$filter=ResourceRecordKey eq '${document.MediaKey}'`, token)).toEqual([]);
+    }
+    // Nor does any row for Media, anywhere in the log, name anything but a photo of a listing.
+    const strays = await db.execute(sql`
+      select e."ResourceRecordKey" from "OsmlsEntityEvent" e join "Media" m on m."MediaKey"::text = e."ResourceRecordKey"
+      where e."ResourceName" = 'Media' and not (m."MediaCategory" = 'Photo' and m."ResourceName" = 'Property')`);
+    expect(strays.rows).toEqual([]);
+  });
+
   it("a row about a record that has gone says no more than its key, which then finds nothing", async () => {
     const listing = await createListing(agent, fields(`Gone${run}`));
     await edit(listing, { OsmlsSeenBy: "Members only" }, agent);
@@ -335,4 +366,29 @@ describe("the log's numbers", () => {
     // Past nine, where an order by the text of a number would go wrong.
     expect(paged).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
+});
+
+describe("an installation that had records before it had the log", () => {
+  it("is given a log that begins with every record each feed carries, so a reader from the beginning holds everything", async () => {
+    // As on upgrade: the records are there and the log is empty.
+    await db.execute(sql`truncate "OsmlsEntityEvent" restart identity`);
+    await installEventLog();
+    const readers = { public: new Reader(pub), full: new Reader(full) };
+    await expectTrueCopies(readers, { public: pub, full }, "from a log first filled on upgrade");
+    expect(readers.public.copy.Property.size).toBeGreaterThan(0);
+    expect(readers.full.copy.Property.size).toBeGreaterThan(readers.public.copy.Property.size);
+    // What a listing names comes before it, and its photos after.
+    const order = readers.full.seen.map((e) => e.ResourceName);
+    expect([order.lastIndexOf("Office") < order.indexOf("Member"), order.lastIndexOf("Member") < order.indexOf("Property"), order.lastIndexOf("Property") < order.indexOf("Media")]).toEqual([true, true, true]);
+    // One row for a record, and none for a document or for anything a feed does not carry.
+    const keys = readers.full.seen.map((e) => e.ResourceRecordKey);
+    expect(new Set(keys).size).toBe(keys.length);
+    const documents = (await db.execute(sql`select count(*)::int as n from "OsmlsEntityEvent" e join "Media" m on m."MediaKey"::text = e."ResourceRecordKey" where m."MediaCategory" <> 'Photo'`)).rows[0].n;
+    expect(documents).toBe(0);
+    // Filled once: installing again adds nothing.
+    const rows = async () => (await db.execute(sql`select count(*)::int as n from "OsmlsEntityEvent"`)).rows[0].n;
+    const filled = await rows();
+    await installEventLog();
+    expect(await rows()).toBe(filled);
+  }, 60_000);
 });
