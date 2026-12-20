@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
-import { FieldError } from "@/components/messages";
+import { FieldError, SaysWhatWent } from "@/components/messages";
 import { agentsToReassignTo, listingsNeedingAnAgent, type InNeed } from "@/lib/changing-hands";
 import { formatDate } from "@/lib/format";
 import { requireMember } from "@/lib/session";
@@ -37,6 +37,8 @@ export default async function BrokeragePage() {
           None. Every open listing your position covers has an agent who can work on it.
         </p>
       )}
+      {/* A group goes once its listings are given, so what happened is said above the groups that remain. */}
+      <SaysWhatWent className="space-y-6">
       {await Promise.all(
         [...byAgent.entries()].map(async ([agentKey, theirs]) => {
           // Who the first of them may go to. Each listing is checked by itself when the change is saved.
@@ -60,7 +62,7 @@ export default async function BrokeragePage() {
                   </li>
                 ))}
               </ul>
-              <ActionForm action={reassignAllOfAction.bind(null, agentKey)} className="space-y-3 border-t border-line pt-3">
+              <ActionForm goes action={reassignAllOfAction.bind(null, agentKey)} className="space-y-3 border-t border-line pt-3">
                 {/* The listings shown above, and only those: one that comes to this agent afterwards is not given with them. */}
                 {theirs.map((l) => (
                   <input key={l.ListingKey} type="hidden" name="listings" value={l.ListingKey} />
@@ -91,6 +93,7 @@ export default async function BrokeragePage() {
           );
         }),
       )}
+      </SaysWhatWent>
     </div>
   );
 }

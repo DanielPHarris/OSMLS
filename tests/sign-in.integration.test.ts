@@ -8,7 +8,7 @@
 import { eq, like } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
-import { session, signInAttempt, user } from "../src/db/schema";
+import { member, session, signInAttempt, user } from "../src/db/schema";
 import { SIGN_IN_FAILURES_ALLOWED, SIGN_IN_WINDOW_MINUTES } from "../src/lib/rules/local";
 import { signInWithPassword } from "../src/lib/sign-in";
 
@@ -32,6 +32,18 @@ describe("signing in", () => {
     expect(await sessionsOf(JORDAN)).toBe(before);
     expect(await signInWithPassword(JORDAN, password, { now: start })).toEqual({ ok: true });
     expect(await sessionsOf(JORDAN)).toBe(before + 1);
+  });
+
+  it("tells a suspended member, once their password has matched, that their access is suspended", async () => {
+    const status = (to: string) => db.update(member).set({ MemberStatus: to }).where(eq(member.MemberEmail, PRIYA));
+    await status("Inactive");
+    try {
+      // A wrong password learns nothing about the account, suspended or not.
+      expect(await signInWithPassword(PRIYA, "not-the-password", { now: start })).toEqual({ ok: false, reason: "no-match" });
+      expect(await signInWithPassword(PRIYA, password, { now: start })).toEqual({ ok: false, reason: "no-access" });
+    } finally {
+      await status("Active");
+    }
   });
 
   it("refuses more attempts on an account after too many wrong passwords, the right password included", async () => {

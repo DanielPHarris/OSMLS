@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { Done, Outcome, Refused, useSayAround } from "./messages";
 import { useKeptForm } from "./use-kept-form";
@@ -43,6 +43,11 @@ function OneForm({ action, children, className, id, again, once, goes, onAgain }
         }
       : action,
   );
+  // What was refused may be said far from the button that was pressed, on a long form. It is brought into view.
+  useEffect(() => {
+    if (state.ok || !state.message) return;
+    form.ref.current?.querySelector("[role=alert], .error")?.scrollIntoView?.({ block: "nearest" });
+  }, [state, form.ref]);
   const [placed, setPlaced] = useState<string[]>([]);
   const place = useCallback((name: string) => {
     setPlaced((now) => [...now, name]);

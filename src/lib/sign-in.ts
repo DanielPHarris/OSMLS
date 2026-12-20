@@ -1,6 +1,6 @@
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { signInAttempt } from "@/db/schema";
+import { member, signInAttempt } from "@/db/schema";
 import { auth } from "./auth";
 import { SIGN_IN_FAILURES_ALLOWED, SIGN_IN_WINDOW_MINUTES } from "./rules/local";
 
@@ -32,7 +32,7 @@ const MINUTE = 60 * 1000;
 const WINDOW = SIGN_IN_WINDOW_MINUTES * MINUTE;
 const KEPT = 24 * 60 * MINUTE;
 
-export type SignInResult = { ok: true } | { ok: false; reason: "no-match" } | { ok: false; reason: "too-many"; retryInMinutes: number };
+export type SignInResult = { ok: true } | { ok: false; reason: "no-access" } | { ok: false; reason: "no-match" } | { ok: false; reason: "too-many"; retryInMinutes: number };
 
 /**
  * Signs a member in with their email and password. After too many wrong
@@ -64,12 +64,17 @@ export async function signInWithPassword(email: string, password: string, option
   });
   if (admitted !== true) return { ok: false, reason: "too-many", retryInMinutes: admitted.retryInMinutes };
 
+  let userId: string;
   try {
-    await auth.api.signInEmail({ body: { email: address, password } });
+    userId = (await auth.api.signInEmail({ body: { email: address, password } })).user.id;
   } catch {
     return { ok: false, reason: "no-match" };
   }
   // Signed in: the count starts again.
   await db.delete(signInAttempt).where(eq(signInAttempt.Email, address));
+  // A suspended member's password still works, and they are then refused everything (src/lib/session.ts). They are
+  // told so here, having proved who they are, and not sent back to an empty form.
+  const [who] = await db.select({ status: member.MemberStatus }).from(member).where(eq(member.OsmlsUserId, userId));
+  if (who?.status !== "Active") return { ok: false, reason: "no-access" };
   return { ok: true };
 }

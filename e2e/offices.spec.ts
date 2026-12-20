@@ -131,7 +131,7 @@ test("staff add an office and move a signed-in agent into it; the agent's access
   await agent.goto(`/listings/${ownListing}`);
   await expect(agent).toHaveURL(new RegExp(ownListing));
   await expect(agent.getByText(OLD_OFFICE)).toBeVisible();
-  await expect(agent.getByTestId("left-brokerage")).toHaveText("You are no longer with the brokerage that holds this listing. Only MLS staff can change it.");
+  await expect(agent.getByTestId("left-brokerage")).toHaveText("You are no longer with the brokerage that holds this listing. Its responsible broker, a manager there, or MLS staff can change it.");
   await expect(agent.getByRole("link", { name: "Edit listing" })).toHaveCount(0);
   // Asked for directly, the edit page sends them back.
   await agent.goto(`/listings/${ownListing}/edit`);
@@ -488,6 +488,8 @@ test("a broker gives a departed agent's listings to another of her agents; staff
   await inNeed.locator('select[name="toAgent"]').selectOption({ label: `Agent CHT${run} (CHT${run}), Hands Firm ${run}` });
   await inNeed.getByLabel("Reason").fill("Left for another firm");
   await inNeed.getByRole("button", { name: "Reassign all" }).click();
+  // The group goes with its listings, and what happened stays in view.
+  await expect(b.getByText(/^\d+ listings? reassigned\.$/)).toBeVisible();
   await expect(b.getByTestId("none-in-need")).toBeVisible();
   for (const l of [stays, alsoStays]) expect(await agentOf(l)).toEqual({ id: `CHT${run}`, b: firm.OsmlsBrokerageKey });
 

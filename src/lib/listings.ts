@@ -129,7 +129,7 @@ export const agreementEnded = (date: string | null) =>
 
 export const NOT_YOURS = "Only the listing agent, someone with a position over it at its brokerage, or MLS staff can change this listing.";
 
-export const LEFT_BROKERAGE = "You are no longer with the brokerage that holds this listing. Only MLS staff can change it.";
+export const LEFT_BROKERAGE = "You are no longer with the brokerage that holds this listing. Its responsible broker, a manager there, or MLS staff can change it.";
 
 export const canViewHistory = (actor: Actor) => actor.OsmlsRole === "staff";
 
