@@ -6,9 +6,11 @@ import { withBrokerage } from "./brokerage";
 import { getListing, mlsDate, searchListings } from "./listings";
 import { getMarketTime } from "./market-time";
 import {
-  CLIENT_COPY_STATUSES,
-  isClientCopyStatus,
+  CLIENT_COPY_HOLDS,
+  clientCopyRefusal,
+  isClientCopyListing,
   toClientListing,
+  toMemberCopy,
   type ClientListing,
   type ClientListingSource,
 } from "./rules/client-copy";
@@ -60,7 +62,7 @@ export type Disclosure = {
   shown: number;
   /** False for a search that was itself cut off: its matches were not all read. */
   totalIsExact: boolean;
-  /** Left off a client copy because of their status. Counted among what was read. */
+  /** Left off a client copy: for their status, or on their seller's instruction. Counted among what was read. */
   omittedForStatus: number;
 };
 
@@ -80,8 +82,8 @@ export type AgentReport = ReportBase & {
 };
 export type Report = ClientReport | AgentReport;
 
-/** A client copy was asked for, and this listing's status is not one given to clients. */
-export type Refused = { refused: "status"; status: string };
+/** A client copy was asked for, and this listing is not given to clients. `why` is for the member who asked. */
+export type Refused = { refused: true; why: string };
 
 type Source = ClientListingSource & { marketTime: { daysOnMarket: number; cumulativeDaysOnMarket: number } };
 
@@ -96,7 +98,7 @@ const showingOf = (p: Property): ShowingDetails => ({
 });
 
 const toAgentListing = (source: Source, showing: ShowingDetails | null): AgentListing => ({
-  ...toClientListing(source),
+  ...toMemberCopy(source),
   OriginalListPrice: source.listing.OriginalListPrice,
   CountyOrParish: source.listing.CountyOrParish,
   ParcelNumber: source.listing.ParcelNumber,
@@ -144,7 +146,7 @@ async function listReport(
   title: string,
   totalIsExact: boolean,
 ): Promise<Report> {
-  const eligible = copy === "client" ? sources.filter((s) => isClientCopyStatus(s.listing.StandardStatus)) : sources;
+  const eligible = copy === "client" ? sources.filter((s) => isClientCopyListing(s.listing)) : sources;
   const shown = eligible.slice(0, MAX_LISTINGS_PER_REPORT);
   const common = await base(viewer, kind, {
     eligible: eligible.length,
@@ -174,9 +176,8 @@ export async function listingReport(viewer: Member | null, key: string, copy: Re
   const found = await getListing(key, viewer);
   if (!found) return null;
   const { listing } = found;
-  if (copy === "client" && !isClientCopyStatus(listing.StandardStatus)) {
-    return { refused: "status", status: listing.StandardStatus };
-  }
+  const refusal = copy === "client" ? clientCopyRefusal(listing) : null;
+  if (refusal) return { refused: true, why: refusal };
   const photoKeys = found.photos.slice(0, MAX_PHOTOS_PER_REPORT).map((p) => p.MediaKey);
   const marketTime = (await getMarketTime([listing.ListingKey])).get(listing.ListingKey) ?? {
     daysOnMarket: 0,
@@ -238,7 +239,7 @@ export function disclosureLines(report: Pick<Report, "kind" | "disclosure">): st
   if (omittedForStatus > 0) {
     const where = report.kind === "collection" ? "in this collection" : totalIsExact ? "matching this search" : `among the ${MAX_SEARCH_RESULTS} read`;
     lines.push(
-      `${count(omittedForStatus, "listing")} ${where} ${omittedForStatus === 1 ? "is" : "are"} not included: client copies include only ${CLIENT_COPY_STATUSES.join(", ")} listings.`,
+      `${count(omittedForStatus, "listing")} ${where} ${omittedForStatus === 1 ? "is" : "are"} not included: client copies include ${CLIENT_COPY_HOLDS}.`,
     );
   }
   return lines;

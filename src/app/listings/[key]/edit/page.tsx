@@ -41,6 +41,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
   const initial: Record<string, string> = {};
   for (const [k, v] of Object.entries(listing)) {
     if (Array.isArray(v)) initial[k] = v.join("|");
+    else if (typeof v === "boolean") initial[k] = v ? "yes" : "no";
     else if (v != null && typeof v !== "object") initial[k] = String(v);
   }
   for (const [name, answer] of Object.entries(answersOf(listing))) initial[name] = answerAsInput(answer);

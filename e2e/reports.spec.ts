@@ -206,7 +206,7 @@ test("reports are refused where they should be", async ({ browser }) => {
   // A client copy of a listing whose status is not given to clients.
   const page = await alex.newPage();
   await page.goto(`/reports/listing/${made.comingSoon}?copy=client`);
-  await expect(page.getByTestId("report-refused")).toContainText("This listing is Coming Soon.");
+  await expect(page.getByTestId("report-refused")).toContainText("A Coming Soon listing cannot be shared with a client.");
   await expect(page.getByTestId("report")).toHaveCount(0);
   await alex.close();
 
@@ -285,7 +285,7 @@ test("a member opens, switches, and prints reports", async ({ page }) => {
   await expect(page.getByTestId("report-listing")).toHaveCount(1);
   for (const where of ["top", "bottom"]) {
     await expect(page.getByTestId(`report-notes-${where}`)).toHaveText(
-      "1 listing in this collection is not included: client copies include only Active, Active Under Contract, Pending, Closed listings.",
+      "1 listing in this collection is not included: client copies include only Active, Active Under Contract, Pending and Closed listings, and none a seller has kept from public display.",
     );
   }
   await expect(page.getByTestId("report")).not.toContainText(MARKS.collection);

@@ -19,6 +19,29 @@ export const isClientCopyStatus = (status: string): boolean =>
   (CLIENT_COPY_STATUSES as readonly string[]).includes(status);
 
 /**
+ * Whether a listing may be on a client copy at all: its status is one given to
+ * clients, and its seller has not kept it from the public. This is the question
+ * every client copy, link and export asks. A status alone is never enough.
+ */
+export const isClientCopyListing = (listing: Pick<Property, "StandardStatus" | "OsmlsSeenBy">): boolean =>
+  isClientCopyStatus(listing.StandardStatus) && listing.OsmlsSeenBy === "Everyone";
+
+/** Why a listing cannot be given to a client, as its agent is told. Null where it can. */
+export const clientCopyRefusal = (listing: Pick<Property, "StandardStatus" | "OsmlsSeenBy">): string | null =>
+  !isClientCopyStatus(listing.StandardStatus)
+    ? `A ${listing.StandardStatus} listing cannot be shared with a client.`
+    : listing.OsmlsSeenBy !== "Everyone"
+      ? "The seller has kept this listing from public display, so it cannot be shared with a client."
+      : null;
+
+/** What a client copy says of the listings it leaves out. */
+export const CLIENT_COPY_HOLDS = `only ${CLIENT_COPY_STATUSES.slice(0, -1).join(", ")} and ${CLIENT_COPY_STATUSES.at(-1)} listings, and none a seller has kept from public display`;
+
+/** The address a client is given where the seller has withheld the street address: the place, and no more. */
+export const withheldAddress = (listing: Pick<Property, "City" | "StateOrProvince" | "PostalCode">): string =>
+  `Address withheld, ${listing.City}, ${listing.StateOrProvince} ${listing.PostalCode}`;
+
+/**
  * Listing fields copied as they are. Not here, among others: days on market and
  * OriginalListPrice (a default, see above), showing and lock box fields, parcel,
  * county, coordinates, local fields, timestamps, and every key.
@@ -67,8 +90,20 @@ export type ClientListingSource = {
   photoUrl?: (mediaKey: string) => string;
 };
 
-/** Builds a new object holding only what a client may be given. */
-export function toClientListing({ listing, agentName, officeName, photoKeys, photoUrl }: ClientListingSource): ClientListing {
+/**
+ * Builds a new object holding only what a client may be given. Where the seller
+ * has withheld the address, the street address is not among it.
+ */
+export function toClientListing(source: ClientListingSource): ClientListing {
+  const copy = toMemberCopy(source);
+  return source.listing.InternetAddressDisplayYN ? copy : { ...copy, UnparsedAddress: withheldAddress(source.listing) };
+}
+
+/**
+ * The same fields for a member's own copy, address included whatever the
+ * seller's choice. An agent copy is built on this, and is never given to a client.
+ */
+export function toMemberCopy({ listing, agentName, officeName, photoKeys, photoUrl }: ClientListingSource): ClientListing {
   const copied = Object.fromEntries(CLIENT_LISTING_FIELDS.map((field) => [field, listing[field]])) as Pick<
     Property,
     (typeof CLIENT_LISTING_FIELDS)[number]

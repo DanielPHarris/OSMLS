@@ -77,10 +77,12 @@ const TRACKED_FIELDS = [
   "OsmlsBuyerRepresentation",
   "BuyerAgentFullName",
   "BuyerOfficeName",
+  "OsmlsSeenBy",
+  "InternetAddressDisplayYN",
 ] as const satisfies readonly (keyof ListingInput)[];
 
 const asText = (v: unknown): string | null =>
-  Array.isArray(v) ? (v.length ? v.join(", ") : null) : v == null ? null : String(v);
+  Array.isArray(v) ? (v.length ? v.join(", ") : null) : v == null ? null : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v);
 
 /** A copy of the listing with its showing details blanked. See canViewShowing in access.ts. */
 export function withoutShowing(listing: Property): Property {
@@ -318,12 +320,19 @@ export type ListingOrigin = { note: string };
  * A listing's fields as columns of the listing. Two things asked on the form
  * are not: the buyer's agent's member ID, which is a question, and the date the
  * agreement ends, which is kept apart (OsmlsListingAgreement).
+ *
+ * Who sees the listing is the seller's instruction and always has an answer.
+ * Where the form did not say, it stays as the listing has it; a new listing is
+ * seen by everyone, address shown.
  */
-function asColumns(input: ListingInput) {
-  const columns = { ...input };
-  delete columns.BuyerAgentMemberId;
-  delete columns.ExpirationDate;
-  return columns;
+function asColumns(input: ListingInput, current?: Pick<Property, "OsmlsSeenBy" | "InternetAddressDisplayYN">) {
+  const { BuyerAgentMemberId: _id, ExpirationDate: _expires, ...columns } = input;
+  void [_id, _expires];
+  return {
+    ...columns,
+    OsmlsSeenBy: input.OsmlsSeenBy ?? current?.OsmlsSeenBy ?? "Everyone",
+    InternetAddressDisplayYN: input.InternetAddressDisplayYN ?? current?.InternetAddressDisplayYN ?? true,
+  };
 }
 
 /** The date a listing's agreement ends, or null where none was recorded. Confidential: ask canViewExpiration first. */
@@ -475,7 +484,7 @@ export async function updateListing(
     const late = parsed.ok ? datesInFuture(parsed.data, today) : {};
     if (!parsed.ok || Object.keys(errors).length > 0 || Object.keys(late).length > 0)
       throw new ListingError("Some fields need attention.", { ...errors, ...late, ...(parsed.ok ? {} : parsed.errors) });
-    const input = asColumns(parsed.data);
+    const input = asColumns(parsed.data, current);
     const buyer = await buyerSideOf(tx, current, parsed.data);
     // What is recorded, so that history compares like with like: for an agent of this MLS, their name and office as stored.
     Object.assign(input, { OsmlsBuyerRepresentation: buyer.OsmlsBuyerRepresentation, BuyerAgentFullName: buyer.BuyerAgentFullName, BuyerOfficeName: buyer.BuyerOfficeName });

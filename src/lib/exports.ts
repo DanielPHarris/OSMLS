@@ -4,7 +4,7 @@ import { exportLog, type Member } from "../db/schema";
 import { isActive } from "./access";
 import { mlsDate, searchListings } from "./listings";
 import { withOneSettingsVersion } from "./market-time";
-import { isClientCopyStatus, toClientListing } from "./rules/client-copy";
+import { CLIENT_COPY_HOLDS, isClientCopyListing, toClientListing, toMemberCopy } from "./rules/client-copy";
 import { criteriaToFilters, type SearchCriteria } from "./search-criteria";
 
 /*
@@ -38,7 +38,7 @@ export type SearchExport = {
   rows: Cell[][];
   /** Listings in the file. */
   listings: number;
-  /** Read by the search and left out of a client export because of their status. Always 0 for an agent export. */
+  /** Read by the search and left out of a client export: for their status, or on their seller's instruction. Always 0 for an agent export. */
   omittedForStatus: number;
   /**
    * The search found more listings than it reads. Those beyond were never
@@ -60,10 +60,11 @@ export async function searchExport(viewer: Member | null, criteria: SearchCriter
   if (!isActive(viewer)) return null;
   return withOneSettingsVersion(async () => {
     const { rows: found, truncated } = await searchListings(criteriaToFilters(criteria, viewer));
-    const eligible = kind === "client" ? found.filter((row) => isClientCopyStatus(row.listing.StandardStatus)) : found;
+    const eligible = kind === "client" ? found.filter((row) => isClientCopyListing(row.listing)) : found;
     const rows = eligible.map((row): Cell[] => {
       // The client-copy rule builds the shared columns for both kinds: among them, a sale price only for a sale.
-      const shared = toClientListing({ listing: row.listing, agentName: row.agentName, officeName: row.officeName, photoKeys: [] }) as unknown as Record<string, Cell>;
+      // A client's file has no street address the seller withheld. An agent's has it.
+      const shared = (kind === "client" ? toClientListing : toMemberCopy)({ listing: row.listing, agentName: row.agentName, officeName: row.officeName, photoKeys: [] }) as unknown as Record<string, Cell>;
       const further: Record<string, Cell> = {
         OriginalListPrice: row.listing.OriginalListPrice,
         CountyOrParish: row.listing.CountyOrParish,
@@ -124,7 +125,7 @@ export const exportsBy = (viewer: Member) => db.select().from(exportLog).where(e
 export function exportDisclosure(file: Pick<SearchExport, "kind" | "listings" | "omittedForStatus" | "searchCutOff">, searchLimit: number): string[] {
   const lines = [`The file holds ${file.listings} listing${file.listings === 1 ? "" : "s"}.`];
   if (file.omittedForStatus > 0) {
-    lines.push(`${file.omittedForStatus} of the listings the search read ${file.omittedForStatus === 1 ? "was" : "were"} left out because a client export holds only Active, Active Under Contract, Pending and Closed listings.`);
+    lines.push(`${file.omittedForStatus} of the listings the search read ${file.omittedForStatus === 1 ? "was" : "were"} left out because a client export holds ${CLIENT_COPY_HOLDS}.`);
   }
   if (file.searchCutOff) {
     lines.push(

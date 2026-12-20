@@ -30,6 +30,7 @@ import {
   PROPERTY_TYPES,
   ROLES,
   BUYER_REPRESENTATIONS,
+  SEEN_BY,
   STANDARD_STATUSES,
   sqlList,
 } from "../lib/lookups";
@@ -245,6 +246,11 @@ export const property = pgTable(
       .default(NOT_GIVEN)
       .references(() => brokerage.BrokerageKey),
 
+    // Who the listing is seen by, on the seller's instruction. Apart from its status: see src/lib/rules/client-copy.ts.
+    OsmlsSeenBy: text().notNull().default("Everyone"),
+    // Whether the street address, and the map pin that would give it away, may be shown to clients and the public.
+    InternetAddressDisplayYN: boolean().notNull().default(true),
+
     // The buyer's side of a sale. Null on a listing that has not closed, and on one closed before this was asked.
     OsmlsBuyerRepresentation: text(),
     // An agent of this MLS, and the office they were in when the sale was recorded: it does not follow them if they move.
@@ -269,6 +275,7 @@ export const property = pgTable(
     ),
     check("Property_PropertyType_valid", sql.raw(`"PropertyType" IN (${sqlList(PROPERTY_TYPES)})`)),
     check("Property_ListPrice_positive", sql`${t.ListPrice} > 0`),
+    check("Property_OsmlsSeenBy_valid", sql.raw(`"OsmlsSeenBy" IN (${sqlList(SEEN_BY)})`)),
     check("Property_OsmlsLocalFields_is_an_object", sql`jsonb_typeof(${t.OsmlsLocalFields}) = 'object'`),
     check("Property_rooms_unless_land", sql`${t.PropertyType} = 'Land' OR (${t.BedroomsTotal} IS NOT NULL AND ${t.BathroomsTotalInteger} IS NOT NULL)`),
     check("Property_BedroomsTotal_nonnegative", sql`${t.BedroomsTotal} >= 0`),

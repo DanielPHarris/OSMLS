@@ -104,8 +104,10 @@ function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswer
   // A draft has no status and no sale.
   const { StandardStatus: _status, ClosePrice: _price, CloseDate: _date, OsmlsBuyerRepresentation: _who, BuyerAgentMemberId: _id, BuyerAgentFullName: _name, BuyerOfficeName: _office, ...input } = parsed.data;
   void [_status, _price, _date, _who, _id, _name, _office];
+  // Who sees it always has an answer: where the draft does not say, what a new listing is given.
+  const asGiven = { ...input, OsmlsSeenBy: input.OsmlsSeenBy ?? "Everyone", InternetAddressDisplayYN: input.InternetAddressDisplayYN ?? true };
   const asListing = {
-    ...Object.fromEntries(Object.entries(input).map(([name, value]) => [name, isOwnKey(errors, name) ? null : value])),
+    ...Object.fromEntries(Object.entries(asGiven).map(([name, value]) => [name, isOwnKey(errors, name) ? null : value])),
     OsmlsLocalFields: Object.fromEntries(Object.entries(described.answers).filter(([name]) => !isOwnKey(errors, name))),
   } as AsListing;
   return { type, asked, given, errors, asListing, described: described.answers };

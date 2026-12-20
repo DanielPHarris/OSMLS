@@ -102,7 +102,9 @@ export function FindQuestion({ sections, goTo }: { sections: Section[]; goTo: Op
 
 /** The questions of a listing or a draft, on one page, in sections that fold. */
 export function EntrySections({ sections, values, onChange, errors, needed, choices, mapConfig, aboutType, photos, open }: Props) {
-  const value = (name: string) => values[name] ?? "";
+  // A question that always has an answer shows what it is until someone says otherwise.
+  const always: Record<string, string | undefined> = Object.fromEntries(sections.flatMap((s) => s.questions).map((q) => [q.name, q.always]));
+  const value = (name: string) => values[name] || always[name] || "";
   const set = (name: string, to: string) => onChange({ [name]: to });
 
   const question = (q: EntryField) => {
@@ -159,7 +161,7 @@ export function EntrySections({ sections, values, onChange, errors, needed, choi
                   key={answer}
                   type="button"
                   aria-pressed={chosen}
-                  onClick={() => set(q.name, chosen ? "" : answer)}
+                  onClick={() => set(q.name, chosen && !q.always ? "" : answer)}
                   className={`min-h-[38px] w-20 border text-sm first:rounded-l-md last:-ml-px last:rounded-r-md ${chosen ? "border-brand bg-brand font-semibold text-white" : "border-line bg-white"}`}
                 >
                   {answer === "yes" ? "Yes" : "No"}
@@ -180,7 +182,7 @@ export function EntrySections({ sections, values, onChange, errors, needed, choi
           {options ? (
             <select {...input} onChange={(e) => set(q.name, e.target.value)}>
               {/* A choice there is no answer to yet is shown as one, never as the first in the list. */}
-              {(q.input === "choice" || value(q.name) === "") && <option value="">{q.input === "choice" ? "Not answered" : "Choose one"}</option>}
+              {((q.input === "choice" && !q.always) || value(q.name) === "") && <option value="">{q.input === "choice" ? "Not answered" : "Choose one"}</option>}
               {options.map((o) => (
                 <option key={o}>{o}</option>
               ))}

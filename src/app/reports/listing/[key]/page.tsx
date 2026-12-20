@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReportView } from "@/components/report-view";
 import { listingReport, parseCopy } from "@/lib/reports";
-import { CLIENT_COPY_STATUSES } from "@/lib/rules/client-copy";
+import { CLIENT_COPY_HOLDS } from "@/lib/rules/client-copy";
 import { requireMember } from "@/lib/session";
 
 export default async function ListingReportPage({
@@ -25,7 +25,7 @@ export default async function ListingReportPage({
       <div className="card space-y-3" data-testid="report-refused">
         <h1 className="text-xl font-semibold">No client copy for this listing</h1>
         <p className="text-sm">
-          This listing is {report.status}. Client copies are made only for {CLIENT_COPY_STATUSES.join(", ")} listings.
+          {report.why} Client copies include {CLIENT_COPY_HOLDS}.
         </p>
         <Link href={listingHref} className="text-sm text-brand">
           ← Back to the listing

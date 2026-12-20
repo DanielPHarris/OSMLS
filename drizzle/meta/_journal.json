@@ -218,6 +218,13 @@
       "when": 1797668820528,
       "tag": "0030_assistants",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797805180170,
+      "tag": "0031_seller_display_choices",
+      "breakpoints": true
     }
   ]
 }

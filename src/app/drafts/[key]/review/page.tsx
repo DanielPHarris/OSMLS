@@ -73,6 +73,18 @@ export default async function ReviewPage({ params }: { params: Promise<{ key: st
         </Message>
       )}
 
+      {asListing.OsmlsSeenBy != null && asListing.OsmlsSeenBy !== "Everyone" ? (
+        <Message tone="attention" role="note" testId="review-display">
+          <strong>Seen by members of this MLS only.</strong> It will not be on client links, client copies or public sites. Check this against the seller&apos;s signed instruction.
+        </Message>
+      ) : (
+        asListing.InternetAddressDisplayYN === false && (
+          <Message tone="attention" role="note" testId="review-display">
+            <strong>The address will be withheld from public display.</strong> Client links, client copies and public sites will show this listing without its street address or map position. Check this against the seller&apos;s signed instruction.
+          </Message>
+        )
+      )}
+
       <p className="text-sm" data-testid="review-brokerage">
         This listing will be held by <strong>{found.brokerage.BrokerageName}</strong>, and serviced from {found.office.OfficeName}.
       </p>

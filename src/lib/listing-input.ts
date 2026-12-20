@@ -4,6 +4,7 @@ import {
   LOCK_BOX_TYPES,
   MULTI_VALUE_SEPARATOR,
   PROPERTY_TYPES,
+  SEEN_BY_OFFERED,
   SHOWING_CONTACT_TYPES,
   SHOWING_REQUIREMENTS,
   STANDARD_STATUSES,
@@ -145,6 +146,12 @@ export const listingInputSchema = z
     BuyerAgentMemberId: z.preprocess(blankToNull, z.preprocess((v) => (typeof v === "string" ? (/\(([^()]+)\)\s*$/.exec(v)?.[1] ?? v).trim() : v), z.string().max(60)).nullable()).optional(),
     BuyerAgentFullName: optionalText(150).optional(),
     BuyerOfficeName: optionalText(150).optional(),
+    // The seller's instructions on who sees the listing. Not said, each stays as it is: for a new listing, seen by everyone, address shown.
+    OsmlsSeenBy: z.preprocess(blankToNull, z.enum(SEEN_BY_OFFERED as [string, ...string[]], { error: "Choose who the listing is seen by." }).nullable()).optional(),
+    InternetAddressDisplayYN: z
+      .preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v), z.union([z.literal(""), z.literal("yes"), z.literal("no"), z.literal("true"), z.literal("false"), z.boolean(), z.null()], { error: "Say yes or no to showing the address publicly." }))
+      .transform((v) => (v === "yes" || v === "true" || v === true ? true : v === "no" || v === "false" || v === false ? false : null))
+      .optional(),
   })
   .superRefine((v, ctx) => {
     if (v.StandardStatus === "Closed") {
@@ -211,6 +218,8 @@ export function parseListingInput(
       data: {
         ...result.data,
         OsmlsBuyerRepresentation: who,
+        OsmlsSeenBy: result.data.OsmlsSeenBy ?? null,
+        InternetAddressDisplayYN: result.data.InternetAddressDisplayYN ?? null,
         BuyerAgentMemberId: who === "Agent of this MLS" ? (result.data.BuyerAgentMemberId ?? null) : null,
         BuyerAgentFullName: who === "Agent outside this MLS" ? (result.data.BuyerAgentFullName ?? null) : null,
         BuyerOfficeName: who === "Agent outside this MLS" ? (result.data.BuyerOfficeName ?? null) : null,

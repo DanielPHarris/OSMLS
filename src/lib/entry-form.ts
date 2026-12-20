@@ -1,5 +1,5 @@
 import { fieldsFor, type FieldDefinition } from "./listing-fields";
-import { BUYER_REPRESENTATIONS } from "./lookups";
+import { BUYER_REPRESENTATIONS, SEEN_BY_OFFERED } from "./lookups";
 import { hasRooms } from "./rules/local";
 
 /*
@@ -14,6 +14,7 @@ import { hasRooms } from "./rules/local";
 
 export const ADDRESS = "Address and location";
 export const AGREEMENT = "Listing agreement and price";
+export const DISPLAY = "Who sees this listing";
 export const PROPERTY = "Property";
 export const UNSORTED = "More about the property";
 export const PHOTOS = "Photos";
@@ -34,6 +35,8 @@ export type EntryField = {
   listingOnly?: boolean;
   rooms?: boolean;
   choices?: readonly string[];
+  /** A question that always has an answer: what it is until someone says otherwise. Never shown as "Not answered". */
+  always?: string;
   /** Offered as the person types: the agents of this MLS. */
   suggest?: "members";
 };
@@ -59,6 +62,8 @@ const BUILT_IN: readonly EntryField[] = [
   { name: "BuyerAgentMemberId", label: "Buyer's agent", section: AGREEMENT, width: 4, input: "text", hint: "For an agent of this MLS. Type their name and choose them.", listingOnly: true, suggest: "members" },
   { name: "BuyerAgentFullName", label: "Buyer's agent's name", section: AGREEMENT, width: 3, input: "text", maxLength: 150, hint: "For an agent outside this MLS.", listingOnly: true },
   { name: "BuyerOfficeName", label: "Buyer's agent's office", section: AGREEMENT, width: 3, input: "text", maxLength: 150, hint: "For an agent outside this MLS.", listingOnly: true },
+  { name: "OsmlsSeenBy", label: "Seen by", section: DISPLAY, width: 3, input: "choice", choices: SEEN_BY_OFFERED, always: "Everyone", hint: "The seller's instruction. Members only keeps the listing off client links, client copies and public sites." },
+  { name: "InternetAddressDisplayYN", label: "Show the address publicly", section: DISPLAY, width: 3, input: "yesno", always: "yes", hint: "No keeps the street address and map position off client links, client copies and public sites. Members still see them." },
   { name: "PropertyType", label: "Property type", section: PROPERTY, width: 2, input: "type", required: true },
   { name: "BedroomsTotal", label: "Bedrooms", section: PROPERTY, width: 2, input: "whole", required: true, rooms: true },
   { name: "BathroomsTotalInteger", label: "Bathrooms", section: PROPERTY, width: 2, input: "whole", required: true, rooms: true, hint: "All of them, of every size." },
@@ -99,8 +104,8 @@ export function questionsFor(definitions: readonly FieldDefinition[], propertyTy
 
 /** The sections of a form, in order, each with its questions. */
 export function sectionsOf(questions: readonly EntryField[], photos: boolean): { name: string; questions: EntryField[] }[] {
-  const others = [...new Set(questions.map((q) => q.section))].filter((s) => ![ADDRESS, AGREEMENT, PROPERTY, PHOTOS, REMARKS, SHOWING, UNSORTED].includes(s));
-  return [ADDRESS, AGREEMENT, PROPERTY, UNSORTED, ...others, PHOTOS, REMARKS, SHOWING]
+  const others = [...new Set(questions.map((q) => q.section))].filter((s) => ![ADDRESS, AGREEMENT, DISPLAY, PROPERTY, PHOTOS, REMARKS, SHOWING, UNSORTED].includes(s));
+  return [ADDRESS, AGREEMENT, DISPLAY, PROPERTY, UNSORTED, ...others, PHOTOS, REMARKS, SHOWING]
     .map((name) => ({ name, questions: questions.filter((q) => q.section === name) }))
     .filter((s) => s.questions.length > 0 || (photos && s.name === PHOTOS));
 }
