@@ -61,8 +61,13 @@ export type SearchExport = {
 export async function searchExport(viewer: Member | null, criteria: SearchCriteria, kind: ExportKind): Promise<SearchExport | null> {
   if (!isActive(viewer)) return null;
   return withOneSettingsVersion(async () => {
-    const { rows: found, truncated } = await searchListings(criteriaToFilters(criteria, viewer));
-    // For a client: first without any listing its seller has kept from the public, which the file gives no sign of; then by status.
+    const filters = criteriaToFilters(criteria, viewer);
+    // A client's file is made from a search that does not find listings kept from the public, so none takes the place of
+    // one a client may have, and what was read and whether it was all of it are as if they were not there.
+    const { rows: found, truncated, total } = await searchListings(filters, kind === "client" ? { forClients: true } : {});
+    // How many there were, for the member alone.
+    const kept = kind === "client" ? (await searchListings(filters, { limit: 1 })).total - total : 0;
+    // The same rule once more on what was read; then by status.
     const open = kind === "client" ? found.filter((row) => isOpenToClients(row.listing)) : found;
     const eligible = kind === "client" ? open.filter((row) => isClientCopyStatus(row.listing.StandardStatus)) : open;
     const rows = eligible.map((row): Cell[] => {
@@ -88,7 +93,7 @@ export async function searchExport(viewer: Member | null, criteria: SearchCriter
       rows,
       listings: rows.length,
       omittedForStatus: open.length - eligible.length,
-      keptFromClients: found.length - open.length,
+      keptFromClients: kept + found.length - open.length,
       searchCutOff: truncated,
       fileName: `osmls-${kind}-export-${rows.length}-listing${rows.length === 1 ? "" : "s"}-${date}.csv`,
     };

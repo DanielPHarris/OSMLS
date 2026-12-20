@@ -13,6 +13,7 @@ import { publishDraft, reviewDraft, saveDraft } from "../src/lib/drafts";
 import { exportDisclosure, searchExport, toCsv } from "../src/lib/exports";
 import { ListingError, addPhoto, createListing, getListing, updateListing } from "../src/lib/listings";
 import { collectionReport, disclosureLines, listingReport, searchReport, type AgentReport, type ClientReport } from "../src/lib/reports";
+import { MAX_LISTINGS_PER_REPORT, MAX_SEARCH_RESULTS } from "../src/lib/rules/local";
 import { addToCollection, createCollection } from "../src/lib/saved-work";
 import { DEFAULT_CRITERIA, type SearchCriteria } from "../src/lib/search-criteria";
 import { createShare, getSharedPage, getSharedPhoto } from "../src/lib/shares";
@@ -221,6 +222,40 @@ describe("a listing kept from the public", () => {
     expect(toCsv(client)).not.toContain(kept.ListingId);
     expect(toCsv((await searchExport(owner, only, "agent"))!)).toContain(kept.ListingId);
   });
+});
+
+describe("at the limit of what a search reads", () => {
+  it("a hidden listing ranked first takes no place: a client still gets all 100, and nothing says the search was cut off", async () => {
+    const city = `Limit${run}`;
+    // The hidden one is the cheapest, so a search by price reads it first.
+    const hidden = await make({ City: city, ListPrice: "100000", OsmlsSeenBy: "Members only" });
+    const open: Property[] = [];
+    for (let i = 0; i < MAX_SEARCH_RESULTS; i++) open.push(await make({ City: city, ListPrice: String(200000 + i * 1000) }));
+    const all = criteria({ city });
+
+    const report = (await searchReport(owner, all, "client")) as ClientReport;
+    expect(report.disclosure).toMatchObject({ eligible: MAX_SEARCH_RESULTS, totalIsExact: true, omittedForStatus: 0, keptFromClients: 1 });
+    // Every listing a client may have was read, so the copy does not say otherwise. It shows as many as a report holds.
+    expect(disclosureLines(report)).toEqual([`Showing the first ${MAX_LISTINGS_PER_REPORT} of ${MAX_SEARCH_RESULTS} listings.`]);
+    expect(JSON.stringify(report.listings)).not.toContain(hidden.ListingId);
+
+    const file = (await searchExport(owner, all, "client"))!;
+    expect([file.listings, file.omittedForStatus, file.searchCutOff, file.keptFromClients]).toEqual([MAX_SEARCH_RESULTS, 0, false, 1]);
+    expect(file.rows.map((r) => r[0]).sort()).toEqual(open.map((l) => l.ListingId).sort());
+    expect(toCsv(file)).not.toContain(hidden.ListingId);
+
+    // A member's own search and copies are as before: 101 found, 100 read, and it says so.
+    const agent = (await searchReport(owner, all, "agent")) as AgentReport;
+    expect(agent.disclosure.totalIsExact).toBe(false);
+    const agentFile = (await searchExport(owner, all, "agent"))!;
+    expect([agentFile.listings, agentFile.searchCutOff]).toEqual([MAX_SEARCH_RESULTS, true]);
+    expect(toCsv(agentFile)).toContain(hidden.ListingId);
+
+    // One more a client may have, and now the search really is cut off, and says so.
+    await make({ City: city, ListPrice: "900000" });
+    expect(((await searchReport(owner, all, "client")) as ClientReport).disclosure.totalIsExact).toBe(false);
+    expect((await searchExport(owner, all, "client"))!.searchCutOff).toBe(true);
+  }, 120_000);
 });
 
 describe("an address withheld from the public", () => {

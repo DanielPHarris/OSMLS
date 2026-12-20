@@ -1062,6 +1062,12 @@ export type SearchOptions = {
    * question blank instead of the ones that match.
    */
   unanswered?: readonly FieldDefinition[];
+  /**
+   * For a copy made for a client: listings their sellers have kept from the
+   * public are not found at all. They take no place among those read, and are
+   * in no total. A member's own search never sets this.
+   */
+  forClients?: true;
 };
 
 /** What a search looks for, with one moment and one set of settings behind it. */
@@ -1070,7 +1076,8 @@ async function searched(f: SearchFilters, options: SearchOptions) {
   const settings = await currentSettings();
   const today = sql`${localDate(asOf, settings.timeZone)}::date`;
   const blank = options.unanswered ? unansweredConditions(f, today, options.unanswered) : null;
-  const where = options.unanswered ? (blank ? blank.where : sql`false`) : fieldConditions(f, today);
+  const asked = options.unanswered ? (blank ? blank.where : sql`false`) : fieldConditions(f, today);
+  const where = options.forClients ? and(asked, eq(property.OsmlsSeenBy, "Everyone")) : asked;
   return { asOf, settings, where, missing: blank?.missing ?? sql<string | null>`null::text` };
 }
 
