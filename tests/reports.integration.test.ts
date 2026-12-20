@@ -158,7 +158,7 @@ describe("a single listing", () => {
   });
 
   it("refuses a client copy for a status not given to clients, and still allows the agent copy", async () => {
-    expect(await listingReport(owner, comingSoon[0].ListingKey, "client")).toEqual({ refused: true, why: "A Coming Soon listing cannot be shared with a client." });
+    expect(await listingReport(owner, comingSoon[0].ListingKey, "client")).toEqual({ refused: "status", status: "Coming Soon" });
     expect(agentCopy(await listingReport(owner, comingSoon[0].ListingKey, "agent")).listings).toHaveLength(1);
   });
 
@@ -197,7 +197,7 @@ describe("a collection report", () => {
     expect(ids(report)).toEqual(active.slice(0, MAX_LISTINGS_PER_REPORT).map((l) => l.ListingId));
     expect(disclosureLines(report)).toEqual([
       `Showing the first ${MAX_LISTINGS_PER_REPORT} of 52 listings.`,
-      "3 listings in this collection are not included: client copies include only Active, Active Under Contract, Pending and Closed listings, and none a seller has kept from public display.",
+      "3 listings in this collection are not included: client copies include only Active, Active Under Contract, Pending, Closed listings.",
     ]);
     const sent = JSON.stringify(report);
     for (const mark of [SHOWING_MARK, LOCKBOX_MARK, `Report collection ${run}`, key, "Markshire"]) expect(sent).not.toContain(mark);
@@ -245,7 +245,7 @@ describe("a search report", () => {
     expect(report.listings).toHaveLength(MAX_LISTINGS_PER_REPORT);
     expect(report.listings.every((l) => l.StandardStatus !== "Coming Soon")).toBe(true);
     expect(disclosureLines(report)[1]).toBe(
-      `3 listings among the ${MAX_SEARCH_RESULTS} read are not included: client copies include only Active, Active Under Contract, Pending and Closed listings, and none a seller has kept from public display.`,
+      `3 listings among the ${MAX_SEARCH_RESULTS} read are not included: client copies include only Active, Active Under Contract, Pending, Closed listings.`,
     );
   });
 
@@ -258,7 +258,7 @@ describe("a search report", () => {
     const client = clientCopy(await searchReport(owner, narrow, "client"));
     expect(client.listings).toHaveLength(7);
     expect(disclosureLines(client)).toEqual([
-      "3 listings matching this search are not included: client copies include only Active, Active Under Contract, Pending and Closed listings, and none a seller has kept from public display.",
+      "3 listings matching this search are not included: client copies include only Active, Active Under Contract, Pending, Closed listings.",
     ]);
   });
 

@@ -19,23 +19,31 @@ export const isClientCopyStatus = (status: string): boolean =>
   (CLIENT_COPY_STATUSES as readonly string[]).includes(status);
 
 /**
- * Whether a listing may be on a client copy at all: its status is one given to
- * clients, and its seller has not kept it from the public. This is the question
+ * Whether the seller lets the listing reach anyone but members. One that does
+ * not is, to a client, as if it did not exist: it is on no client copy, and it
+ * is not counted among what a client copy says it left out. Only the member who
+ * made the copy is told, apart from the copy.
+ */
+export const isOpenToClients = (listing: Pick<Property, "OsmlsSeenBy">): boolean => listing.OsmlsSeenBy === "Everyone";
+
+/**
+ * Whether a listing may be on a client copy at all: its seller has not kept it
+ * from the public, and its status is one given to clients. This is the question
  * every client copy, link and export asks. A status alone is never enough.
  */
 export const isClientCopyListing = (listing: Pick<Property, "StandardStatus" | "OsmlsSeenBy">): boolean =>
-  isClientCopyStatus(listing.StandardStatus) && listing.OsmlsSeenBy === "Everyone";
+  isOpenToClients(listing) && isClientCopyStatus(listing.StandardStatus);
 
-/** Why a listing cannot be given to a client, as its agent is told. Null where it can. */
+/** What the member who made a client copy is told of listings kept off it by their sellers. Never part of the copy. */
+export const keptFromClientsNote = (n: number, copy: "client copy" | "client export" = "client copy"): string =>
+  `${n} ${n === 1 ? "listing is" : "listings are"} not in this ${copy} because ${n === 1 ? "its seller has" : "their sellers have"} kept ${n === 1 ? "it" : "them"} from public display. This note is for you only: the ${copy} itself gives no sign of ${n === 1 ? "it" : "them"}.`;
+
+/** Said to a member of a listing its seller has kept from the public, wherever a copy for a client is refused. */
+export const KEPT_FROM_CLIENTS = "The seller has kept this listing from public display, so it cannot be shared with a client.";
+
+/** Why a listing cannot be given to a client, as a member is told. Null where it can. */
 export const clientCopyRefusal = (listing: Pick<Property, "StandardStatus" | "OsmlsSeenBy">): string | null =>
-  !isClientCopyStatus(listing.StandardStatus)
-    ? `A ${listing.StandardStatus} listing cannot be shared with a client.`
-    : listing.OsmlsSeenBy !== "Everyone"
-      ? "The seller has kept this listing from public display, so it cannot be shared with a client."
-      : null;
-
-/** What a client copy says of the listings it leaves out. */
-export const CLIENT_COPY_HOLDS = `only ${CLIENT_COPY_STATUSES.slice(0, -1).join(", ")} and ${CLIENT_COPY_STATUSES.at(-1)} listings, and none a seller has kept from public display`;
+  !isOpenToClients(listing) ? KEPT_FROM_CLIENTS : !isClientCopyStatus(listing.StandardStatus) ? `A ${listing.StandardStatus} listing cannot be shared with a client.` : null;
 
 /** The address a client is given where the seller has withheld the street address: the place, and no more. */
 export const withheldAddress = (listing: Pick<Property, "City" | "StateOrProvince" | "PostalCode">): string =>

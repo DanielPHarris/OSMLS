@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { formatDate, formatMoney } from "@/lib/format";
 import { REPORT_COPIES, disclosureLines, type AgentListing, type Report } from "@/lib/reports";
-import type { ClientListing } from "@/lib/rules/client-copy";
+import { keptFromClientsNote, type ClientListing } from "@/lib/rules/client-copy";
+import { Message } from "./messages";
 import { PrintButton } from "./print-button";
 
 /*
@@ -145,6 +146,12 @@ export function ReportView({
     );
   return (
     <div className="space-y-4">
+      {/* For the member alone. It is never printed, and nothing printed mentions these listings. */}
+      {!!report.disclosure.keptFromClients && (
+        <Message tone="attention" role="note" className="print:hidden" testId="report-kept-from-clients">
+          {keptFromClientsNote(report.disclosure.keptFromClients)}
+        </Message>
+      )}
       <div className="flex flex-wrap items-center gap-3 print:hidden" data-testid="report-toolbar">
         <Link href={back.href} className="text-sm text-brand">
           ← {back.label}

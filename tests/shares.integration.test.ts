@@ -92,7 +92,7 @@ describe("what a link shows", () => {
     expect(page.kind).toBe("collection");
     expect(page.listings.map((l) => l.ListingId)).toEqual([first.ListingId]);
     expect(page.notes).toEqual([
-      "1 listing in this collection is not included: client copies include only Active, Active Under Contract, Pending and Closed listings, and none a seller has kept from public display.",
+      "1 listing in this collection is not included: client copies include only Active, Active Under Contract, Pending, Closed listings.",
     ]);
     // The collection's name is the member's own note, and is not given to the client.
     expect(JSON.stringify(page).includes(names(collections))).toBe(false);

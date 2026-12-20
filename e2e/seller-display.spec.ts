@@ -87,7 +87,7 @@ test("the agent withholds the address, then the listing, and a client link alrea
   expect(await client.content()).not.toContain(CITY);
   // No client copy either, and it says why.
   await page.goto(`/reports/listing/${listingKey}?copy=client`);
-  await expect(page.getByTestId("report-refused")).toContainText("kept this listing from public display");
+  await expect(page.getByTestId("report-refused")).toContainText("The seller has kept this listing from public display, so it cannot be shared with a client.");
 
   // ---- And back: the seller relents on both ----
   await editDisplay(page, async (p) => {

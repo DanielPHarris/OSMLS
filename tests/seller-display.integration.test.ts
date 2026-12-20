@@ -10,7 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { collection, historyTransactional, member, share, type Member, type Property } from "../src/db/schema";
 import { publishDraft, reviewDraft, saveDraft } from "../src/lib/drafts";
-import { searchExport, toCsv } from "../src/lib/exports";
+import { exportDisclosure, searchExport, toCsv } from "../src/lib/exports";
 import { ListingError, addPhoto, createListing, getListing, updateListing } from "../src/lib/listings";
 import { collectionReport, disclosureLines, listingReport, searchReport, type AgentReport, type ClientReport } from "../src/lib/reports";
 import { addToCollection, createCollection } from "../src/lib/saved-work";
@@ -153,42 +153,60 @@ describe("a listing kept from the public", () => {
     expect(await getSharedPhoto(token, photo)).not.toBeNull();
   });
 
-  it("is left out of a collection's link and counted, with nothing said of which it was", async () => {
+  it("is left out of a collection's link with no sign of it: the count of what was left out does not move", async () => {
     const shown = await make();
     const kept = await make();
+    const comingSoon = await make({ StandardStatus: "Coming Soon" });
     const photo = (await addPhoto(owner, kept.ListingKey, png)).MediaKey;
     const made = await createCollection(owner, `Display ${run} a`);
-    await addToCollection(owner, made.CollectionKey, [shown.ListingKey, kept.ListingKey]);
+    await addToCollection(owner, made.CollectionKey, [shown.ListingKey, kept.ListingKey, comingSoon.ListingKey]);
     const token = await linkTo({ collection: made.CollectionKey });
-    expect((await getSharedPage(token))!.listings).toHaveLength(2);
+    const before = (await getSharedPage(token))!;
+    expect(before.listings).toHaveLength(2);
+    // What a client is already told of a status: one listing left out. That stays.
+    expect(before.notes).toEqual(["1 listing in this collection is not included: client copies include only Active, Active Under Contract, Pending, Closed listings."]);
 
     await edit(kept, { OsmlsSeenBy: "Members only" });
     const page = (await getSharedPage(token))!;
     expect(page.listings.map((l) => l.ListingId)).toEqual([shown.ListingId]);
-    expect(page.notes.join(" ")).toMatch(/1 listing in this collection is not included/);
+    // Exactly what it said before: nothing tells the client another listing is there.
+    expect(page.notes).toEqual(before.notes);
     expect(JSON.stringify(page)).not.toContain(kept.ListingId);
+    expect(JSON.stringify(page)).not.toMatch(/seller|public display/);
+
+    // Alone in a collection, it leaves a page that says nothing at all was left out.
+    const alone = await createCollection(owner, `Display ${run} alone`);
+    await addToCollection(owner, alone.CollectionKey, [kept.ListingKey]);
+    const lone = (await getSharedPage(await linkTo({ collection: alone.CollectionKey })))!;
+    expect([lone.listings, lone.notes]).toEqual([[], []]);
     expect(await getSharedPhoto(token, photo)).toBeNull();
   });
 
   it("has no client copy, and is left off a client report of a collection or a search", async () => {
     const shown = await make({ ListPrice: "300000" });
     const kept = await make({ ListPrice: "310000", OsmlsSeenBy: "Members only" });
-    expect(await listingReport(owner, kept.ListingKey, "client")).toMatchObject({ refused: true, why: expect.stringMatching(/kept this listing from public display/) });
+    expect(await listingReport(owner, kept.ListingKey, "client")).toEqual({ refused: "kept" });
     expect((await listingReport(owner, kept.ListingKey, "agent")) as AgentReport).toMatchObject({ copy: "agent" });
 
+    const comingSoon = await make({ StandardStatus: "Coming Soon" });
     const made = await createCollection(owner, `Display ${run} b`);
-    await addToCollection(owner, made.CollectionKey, [shown.ListingKey, kept.ListingKey]);
+    await addToCollection(owner, made.CollectionKey, [shown.ListingKey, kept.ListingKey, comingSoon.ListingKey]);
     const client = (await collectionReport(owner, made.CollectionKey, "client")) as ClientReport;
     expect(client.listings.map((l) => l.ListingId)).toEqual([shown.ListingId]);
-    expect(client.disclosure.omittedForStatus).toBe(1);
-    expect(disclosureLines(client).join(" ")).toMatch(/none a seller has kept from public display/);
+    // What the copy says counts the status alone. The member is told of the other, apart from the copy.
+    expect(client.disclosure).toMatchObject({ eligible: 1, shown: 1, omittedForStatus: 1, keptFromClients: 1 });
+    expect(disclosureLines(client)).toEqual(["1 listing in this collection is not included: client copies include only Active, Active Under Contract, Pending, Closed listings."]);
+    expect(JSON.stringify(client.listings)).not.toContain(kept.ListingId);
     const agent = (await collectionReport(owner, made.CollectionKey, "agent")) as AgentReport;
-    expect(agent.listings.map((l) => l.ListingId).sort()).toEqual([shown.ListingId, kept.ListingId].sort());
+    expect(agent.listings.map((l) => l.ListingId).sort()).toEqual([shown.ListingId, kept.ListingId, comingSoon.ListingId].sort());
 
     const only = criteria({ minPrice: 300000, maxPrice: 310000 });
     const searched = (await searchReport(owner, only, "client")) as ClientReport;
     expect(searched.listings.map((l) => l.ListingId)).toEqual([shown.ListingId]);
     expect(JSON.stringify(searched)).not.toContain(kept.ListingId);
+    // The copy says nothing was left out.
+    expect(disclosureLines(searched)).toEqual([]);
+    expect(searched.disclosure).toMatchObject({ omittedForStatus: 0, keptFromClients: 1 });
   });
 
   it("is left out of a client export and kept in an agent export", async () => {
@@ -196,8 +214,9 @@ describe("a listing kept from the public", () => {
     const kept = await make({ ListPrice: "330000", OsmlsSeenBy: "Members only" });
     const only = criteria({ minPrice: 320000, maxPrice: 330000 });
     const client = (await searchExport(owner, only, "client"))!;
-    expect(client.listings).toBe(1);
-    expect(client.omittedForStatus).toBe(1);
+    // The file and its record count nothing left out. The member is told on the screen, apart from both.
+    expect([client.listings, client.omittedForStatus, client.keptFromClients]).toEqual([1, 0, 1]);
+    expect(exportDisclosure(client, 100)).toEqual(["The file holds 1 listing.", expect.stringMatching(/^1 listing is not in this client export because its seller has kept it from public display\. This note is for you only/)]);
     expect(toCsv(client)).toContain(shown.ListingId);
     expect(toCsv(client)).not.toContain(kept.ListingId);
     expect(toCsv((await searchExport(owner, only, "agent"))!)).toContain(kept.ListingId);

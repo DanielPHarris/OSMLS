@@ -339,7 +339,7 @@ describe("exporting search results to a file", () => {
     expect(clientFile.rows[0][0]).toBe(active.ListingId);
     expect(exportDisclosure(clientFile, MAX_SEARCH_RESULTS)).toEqual([
       "The file holds 1 listing.",
-      "1 of the listings the search read was left out because a client export holds only Active, Active Under Contract, Pending and Closed listings, and none a seller has kept from public display.",
+      "1 of the listings the search read was left out because a client export holds only Active, Active Under Contract, Pending and Closed listings.",
     ]);
 
     const agentCsv = toCsv(agentFile);

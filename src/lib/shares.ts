@@ -8,7 +8,7 @@ import { formatDate } from "./format";
 import { ListingError, getListing, getPhoto, mlsDate } from "./listings";
 import { MailError, appUrl, mailEnabled, sendMail } from "./mail";
 import { disclosureLines } from "./reports";
-import { clientCopyRefusal, isClientCopyListing, toClientListing, type ClientListing, type ClientListingSource } from "./rules/client-copy";
+import { clientCopyRefusal, isClientCopyListing, isClientCopyStatus, isOpenToClients, toClientListing, type ClientListing, type ClientListingSource } from "./rules/client-copy";
 import {
   DEFAULT_SHARE_EXPIRY_DAYS,
   MAX_ACTIVE_SHARES_PER_MEMBER,
@@ -236,7 +236,7 @@ type Shown = {
   kind: "listing" | "collection";
   /** What the page shows now, each with the photos it shows. Eligibility first, then the limit. */
   sources: ClientListingSource[];
-  /** In the collection but not given to clients: for its status, or on its seller's instruction. */
+  /** In the collection but not in a status given to clients. Never one its seller has kept from the public. */
   omittedForStatus: number;
   eligible: number;
 };
@@ -265,8 +265,9 @@ async function shownBy(found: NonNullable<Awaited<ReturnType<typeof resolve>>>):
   }
   // The collection as its owner has it now. The owner is active: resolve checked.
   const collection = await getCollection(found.owner, found.share.CollectionKey);
-  const rows = collection?.rows ?? [];
-  const eligible = rows.filter((r) => isClientCopyListing(r.listing));
+  // A listing its seller has kept from the public is not there at all for whoever holds the link: not shown, and not counted.
+  const rows = (collection?.rows ?? []).filter((r) => isOpenToClients(r.listing));
+  const eligible = rows.filter((r) => isClientCopyStatus(r.listing.StandardStatus));
   return {
     kind: "collection",
     omittedForStatus: rows.length - eligible.length,
