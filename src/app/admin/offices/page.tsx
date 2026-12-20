@@ -93,7 +93,7 @@ export default async function OfficesPage({ searchParams }: { searchParams: Prom
             ))}
           </select>
         </label>
-        <button className="btn-secondary">Find</button>
+        <button className="btn-secondary !ml-0">Find</button>
         <Link href="/admin/offices" className="text-sm text-brand underline">
           Show all
         </Link>

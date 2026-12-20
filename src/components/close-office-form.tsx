@@ -6,6 +6,7 @@ import type { FormState } from "@/app/actions";
 import { roleLabel } from "@/lib/lookups";
 import type { ClosingReview } from "@/lib/office-closing";
 import { ActionForm } from "./action-form";
+import { AgentPicker } from "./agent-picker";
 import { FieldError, Message, Refused } from "./messages";
 
 /*
@@ -37,6 +38,13 @@ const SUSPEND = "suspend";
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 const BAR = "sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded border p-3 text-sm";
 
+/** The mark beside something settled. Said in words beside it, so it is not read out. */
+const Tick = () => (
+  <svg viewBox="0 0 20 20" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="m4 10.5 4 4 8-9" />
+  </svg>
+);
+
 export function CloseOfficeForm({ review, action }: Props) {
   return (
     <ActionForm action={action} className="space-y-6">
@@ -55,6 +63,8 @@ function Questions({ review }: Pick<Props, "review">) {
   const [given, setGiven] = useState<Record<string, string>>({});
   const [tickedListings, setTickedListings] = useState<readonly string[]>([]);
   const [recipient, setRecipient] = useState("");
+  /** What the last press of "Give to this agent" did, said back until the next one. */
+  const [lastGiven, setLastGiven] = useState<{ count: number; to: string } | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [asked, setAsked] = useState(false);
   const refused = useContext(Refused)?.errors ?? {};
@@ -86,6 +96,8 @@ function Questions({ review }: Pick<Props, "review">) {
   const chosen = recipients.some((a) => a.MemberKey === recipient) ? recipient : "";
   const assign = () => {
     if (!chosen) return;
+    const taking = needing.filter((l) => tickedListings.includes(l.ListingKey) && canTake(chosen, l));
+    setLastGiven({ count: taking.length, to: chosen });
     setGiven((now) => ({ ...now, ...Object.fromEntries(needing.filter((l) => tickedListings.includes(l.ListingKey) && canTake(chosen, l)).map((l) => [l.ListingKey, chosen])) }));
     setTickedListings([]);
     setRecipient("");
@@ -146,6 +158,11 @@ function Questions({ review }: Pick<Props, "review">) {
             ) : (
               <>
                 <strong>{ticked.length} selected</strong>
+                {/* Kept together and to the right, on however many lines a narrow screen needs. */}
+                <span className="ml-auto flex flex-wrap items-center justify-end gap-2">
+                <button type="button" className="text-brand underline" onClick={() => setTicked([])}>
+                  Clear selection
+                </button>
                 {offices.map((o) => (
                   <button key={o.OfficeKey} type="button" className="btn-secondary !px-3 !py-1" onClick={() => apply(o.OfficeKey)}>
                     Move to {o.OfficeName}
@@ -154,9 +171,7 @@ function Questions({ review }: Pick<Props, "review">) {
                 <button type="button" className="btn-secondary !px-3 !py-1" onClick={() => apply(SUSPEND)}>
                   Suspend
                 </button>
-                <button type="button" className="text-brand underline" onClick={() => setTicked([])}>
-                  Clear selection
-                </button>
+                </span>
               </>
             )}
           </div>
@@ -215,8 +230,13 @@ function Questions({ review }: Pick<Props, "review">) {
         </section>
 
         <section className="card space-y-3" aria-labelledby="listings-heading" data-testid="closing-listings-to-give">
-          <h2 id="listings-heading" className="text-base font-semibold">
+          <h2 id="listings-heading" className="flex flex-wrap items-center gap-x-3 text-base font-semibold">
             2. Resolve listings
+            {needing.length > 0 && unassigned.length === 0 && (
+              <span className="inline-flex items-center gap-1 text-sm text-green-800" data-testid="closing-listings-complete">
+                <Tick /> Complete
+              </span>
+            )}
           </h2>
           <p className="text-sm text-muted">
             A listing whose agent is moving goes with them, with nothing else about it changed. Only listings whose agent is suspended, or has already gone, need a new agent.
@@ -228,9 +248,17 @@ function Questions({ review }: Pick<Props, "review">) {
           ) : (
             <>
               <p className="text-sm" data-testid="closing-listing-counts">
-                {many(needing.length, "listing needs", "listings need")} a new agent · <strong>{unassigned.length} still to give</strong>
+                {unassigned.length === 0 ? (
+                  <strong>{needing.length === 1 ? "The 1 listing has" : `All ${needing.length} listings have`} a new agent chosen.</strong>
+                ) : (
+                  <>
+                    {many(needing.length, "listing needs", "listings need")} a new agent · <strong>{unassigned.length} still to give</strong>
+                  </>
+                )}
               </p>
-              <p className="text-sm text-muted">Tick listings, then choose who takes them: all to one agent, or some to one and some to another.</p>
+              <p className="text-sm text-muted">
+                {unassigned.length === 0 ? "Tick listings again to change who takes them." : "Tick listings, then choose who takes them: all to one agent, or some to one and some to another."}
+              </p>
               <div className={`${BAR} ${shownTicked.length > 0 ? "border-brand bg-slate-50" : "border-line bg-white"}`} role="toolbar" aria-label="Who takes the listings ticked" data-testid="closing-listing-actions">
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={shownTicked.length === needing.length} onChange={(e) => setTickedListings(e.target.checked ? needing.map((l) => l.ListingKey) : [])} />
@@ -246,23 +274,31 @@ function Questions({ review }: Pick<Props, "review">) {
                 ) : (
                   <>
                     <strong>{shownTicked.length} selected</strong>
-                    <select value={chosen} onChange={(e) => setRecipient(e.target.value)} className="field !mt-0 !w-auto" aria-label="Agent to give the ticked listings to">
-                      <option value="">Give to…</option>
-                      {recipients.map((a) => (
-                        <option key={a.MemberKey} value={a.MemberKey}>
-                          {a.name} ({a.memberId}), {a.here ? "moving from this office" : a.officeName}
-                        </option>
-                      ))}
-                    </select>
-                    <button type="button" className="btn-secondary !px-3 !py-1" disabled={!chosen} onClick={assign}>
-                      Give to this agent
-                    </button>
+                    <span className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
                     <button type="button" className="text-brand underline" onClick={() => setTickedListings([])}>
                       Clear selection
                     </button>
+                    <AgentPicker
+                      className="w-80 max-w-full"
+                      label="Agent to give the ticked listings to"
+                      placeholder="Give to… type a name, ID or office"
+                      agents={recipients.map((a) => ({ key: a.MemberKey, name: a.name, memberId: a.memberId, office: a.here ? `${a.officeName}, moving from this office` : a.officeName }))}
+                      value={chosen}
+                      onChange={setRecipient}
+                    />
+                    <button type="button" className="btn-secondary !px-3 !py-1" disabled={!chosen} onClick={assign}>
+                      Give to this agent
+                    </button>
+                    </span>
                   </>
                 )}
               </div>
+              {/* What the button just did, since the rows it changed may be many and far down. */}
+              {lastGiven && lastGiven.count > 0 && recipients.some((a) => a.MemberKey === lastGiven.to) && (
+                <Message tone="done" testId="closing-given">
+                  {many(lastGiven.count, "listing")} will go to {agentName(lastGiven.to)}. Nothing is saved until you confirm the closure.
+                </Message>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-sm">
                   <thead>
@@ -271,7 +307,8 @@ function Questions({ review }: Pick<Props, "review">) {
                       <th className="py-2 pr-3">Listing</th>
                       <th className="py-2 pr-3">Address</th>
                       <th className="py-2 pr-3">Agent now</th>
-                      <th className="py-2">Goes to</th>
+                      <th className="w-6 py-2" aria-hidden="true" />
+                      <th className="py-2">New agent</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -287,12 +324,18 @@ function Questions({ review }: Pick<Props, "review">) {
                           <span className="block text-xs text-muted">{l.StandardStatus}</span>
                         </td>
                         <td className="py-2 pr-3">{l.UnparsedAddress}</td>
-                        <td className="py-2 pr-3">
+                        <td className={`py-2 pr-3 ${givenTo(l) ? "text-muted" : ""}`}>
                           {l.agentName}
                           <span className="block text-xs text-muted">{here(l.agentKey) && suspended(l.agentKey) ? "Being suspended" : "Cannot work on it"}</span>
                         </td>
-                        <td className={`py-2 ${givenTo(l) ? "" : asked ? "text-amber-900" : "text-muted"}`} data-testid="closing-recipient">
-                          {givenTo(l) ? agentName(givenTo(l)) : "Not given yet"}
+                        <td className="py-2 pr-2 text-muted" aria-hidden="true">
+                          {givenTo(l) && "→"}
+                        </td>
+                        <td className={`py-2 ${givenTo(l) ? "font-medium text-green-800" : asked ? "text-amber-900" : "text-muted"}`} data-testid="closing-recipient">
+                          <span className="inline-flex items-center gap-1">
+                            {givenTo(l) && <Tick />}
+                            {givenTo(l) ? agentName(givenTo(l)) : "Not given yet"}
+                          </span>
                           {!reviewing && <FieldError name={`listing.${l.ListingKey}`} />}
                         </td>
                       </tr>
@@ -338,7 +381,7 @@ function Questions({ review }: Pick<Props, "review">) {
             )}
             <button
               type="button"
-              className="btn"
+              className="btn ml-auto mt-5 flex w-fit"
               onClick={() => {
                 setAsked(true);
                 if (unresolved === 0) setReviewing(true);
@@ -346,7 +389,7 @@ function Questions({ review }: Pick<Props, "review">) {
             >
               Review closure
             </button>
-            <p className="text-xs text-muted">Nothing is saved yet. You will see exactly what will happen, and confirm it, on the next step.</p>
+            <p className="text-right text-xs text-muted">Nothing is saved yet. You will see exactly what will happen, and confirm it, on the next step.</p>
           </>
         )}
 
@@ -396,11 +439,11 @@ function Questions({ review }: Pick<Props, "review">) {
               <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
               <FieldError name="reason" />
             </label>
-            <div className="flex flex-wrap gap-3">
-              <button className="btn">Confirm office closure</button>
+            <div className="actions mt-5">
               <button type="button" className="btn-secondary" onClick={() => setReviewing(false)}>
                 Go back and change
               </button>
+              <button className="btn">Confirm office closure</button>
             </div>
           </div>
         )}

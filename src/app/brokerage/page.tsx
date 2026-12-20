@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { AgentChoice } from "@/components/agent-picker";
 import { FieldError, SaysWhatWent } from "@/components/messages";
 import { agentsToReassignTo, listingsNeedingAnAgent, type InNeed } from "@/lib/changing-hands";
 import { formatDate } from "@/lib/format";
@@ -70,14 +71,7 @@ export default async function BrokeragePage() {
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="label">
                     Give {theirs.length === 1 ? "it" : `all ${theirs.length}`} to
-                    <select name="toAgent" defaultValue="" required className="field">
-                      <option value="">Choose an agent</option>
-                      {to.map((a) => (
-                        <option key={a.MemberKey} value={a.MemberKey}>
-                          {a.MemberFullName} ({a.MemberMlsId}), {a.officeName}
-                        </option>
-                      ))}
-                    </select>
+<AgentChoice name="toAgent" required agents={to.map((a) => ({ key: a.MemberKey, name: a.MemberFullName, memberId: a.MemberMlsId, office: a.officeName }))} />
                     <FieldError name="toAgent" />
                   </label>
                   <label className="label">

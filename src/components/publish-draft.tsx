@@ -87,7 +87,7 @@ export function PublishDraft({ draftKey, seal, parts, statuses, left }: { draftK
           {message}
         </Message>
       )}
-      <button type="button" className="btn mt-4" disabled={busy || !status || left > 0} onClick={publish}>
+      <button type="button" className="btn mt-4 ml-auto flex w-fit" disabled={busy || !status || left > 0} onClick={publish}>
         {busy ? "Publishing…" : left > 0 ? `Finish ${left} ${left === 1 ? "thing" : "things"} to publish` : status ? `Publish as ${status}` : `Choose ${statuses.join(" or ")}`}
       </button>
     </section>

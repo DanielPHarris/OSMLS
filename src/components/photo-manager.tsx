@@ -184,7 +184,7 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
         </label>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className={`btn focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand ${sending ? "opacity-60" : "cursor-pointer"}`}>
+        <label className={`btn order-last ml-auto focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand ${sending ? "opacity-60" : "cursor-pointer"}`}>
           Add photos
           <input
             type="file"
@@ -290,14 +290,14 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
       {moved && !waiting && !(draft && saving) && (
         <div className="sticky bottom-0 mt-3 flex flex-wrap items-center gap-3 rounded-md border border-line bg-white p-3 shadow-lg">
           <span className="text-sm font-medium">{unsure.length > 0 ? "This photo order may not be saved." : "The new photo order is not saved yet."}</span>
-          <button type="button" className="btn" disabled={saving || !!sending} onClick={save}>
-            {saving ? "Saving…" : "Save photo order"}
-          </button>
-          <button type="button" className="btn-secondary" disabled={saving} onClick={() => {
+          <button type="button" className="btn-secondary ml-auto" disabled={saving} onClick={() => {
               setArranged(null);
               setResult({});
             }}>
             Undo
+          </button>
+          <button type="button" className="btn" disabled={saving || !!sending} onClick={save}>
+            {saving ? "Saving…" : "Save photo order"}
           </button>
         </div>
       )}

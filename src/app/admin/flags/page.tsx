@@ -61,7 +61,7 @@ export default async function FlagsPage({ searchParams }: { searchParams: Promis
             ))}
           </select>
         </label>
-        <button className="btn-secondary">Filter</button>
+        <button className="btn-secondary !ml-0">Filter</button>
       </form>
       <section className="card overflow-x-auto">
         {flags.length === 0 ? (

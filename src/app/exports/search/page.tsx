@@ -48,14 +48,14 @@ export default async function SearchExportPage({ searchParams }: { searchParams:
           No file holds showing instructions, lock box details, or documents. The file is made when you download it, so
           it can differ from the figures here if listings change in between. Each download is recorded.
         </p>
-        <div className="flex flex-wrap gap-3">
+        <div className="actions">
+          <Link href={`/exports/search?${query}&kind=${other}`} className="btn-secondary">
+            Switch to {other} export
+          </Link>
           {/* A plain link, not a client-side one: the browser must fetch the file itself. */}
           <a href={`/exports/search/file?${query}&kind=${kind}`} className="btn" data-testid="export-download">
             Download CSV
           </a>
-          <Link href={`/exports/search?${query}&kind=${other}`} className="btn-secondary">
-            Switch to {other} export
-          </Link>
         </div>
       </section>
     </div>

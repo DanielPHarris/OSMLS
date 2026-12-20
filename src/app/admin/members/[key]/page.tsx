@@ -254,7 +254,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
                 <input name="reason" required maxLength={500} className="field" />
                 <FieldError name="reason" />
               </label>
-              <div className="flex items-end">
+              <div className="flex items-end justify-end">
                 <button className="btn-secondary">Appoint assistant</button>
               </div>
             </ActionForm>
