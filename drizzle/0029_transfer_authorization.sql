@@ -1,0 +1,1 @@
+ALTER TABLE "HistoryTransactional" ADD COLUMN "OsmlsAuthorizedBy" text;

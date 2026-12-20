@@ -130,7 +130,7 @@ describe("an order that does not fit the listing's photos", () => {
 describe("who may order photos", () => {
   it("is the listing agent, or staff with a reason that is recorded", async () => {
     const { key, keys: [a, b] } = await withPhotos(2);
-    await expect(orderPhotos(colleague, key, [b, a])).rejects.toThrow(/Only the listing agent or MLS staff/);
+    await expect(orderPhotos(colleague, key, [b, a])).rejects.toThrow(/Only the listing agent, someone with a position over it at its brokerage, or MLS staff/);
     await expect(orderPhotos(staff, key, [b, a])).rejects.toThrow(/needs a reason/);
     expect(await orderNow(key)).toEqual([a, b]);
     await orderPhotos(staff, key, [b, a], "The main photo showed the house next door.");

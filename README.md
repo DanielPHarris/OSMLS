@@ -95,8 +95,8 @@ demo you start above has simpler data.*
 
 - **Enter and maintain listings.** Required fields and formats are validated, only
   permitted status changes are allowed, and every change is recorded.
-- **Record when the listing agreement ends,** seen only by the listing agent and MLS
-  staff. The listing is marked Expired by itself when it does, and the agent is warned
+- **Record when the listing agreement ends,** seen only by the listing agent, their
+  responsible broker and managers, and MLS staff. The listing is marked Expired by itself when it does, and the agent is warned
   first. Extend the date to keep it on the market.
 - **Close a sale with the buyer's side:** an agent of the MLS, an outside agent, or none.
 - **Start with whatever you have.** A new listing is a private draft, saved as you type,
@@ -116,13 +116,30 @@ demo you start above has simpler data.*
 
 Details: [agent workflows](docs/agent-workflows.md).
 
+### As a brokerage
+
+- **Answer for your listings.** A responsible broker and managers can work on the
+  listings their position covers, in one office or the whole brokerage, and each
+  change is recorded as theirs, in that position.
+- **Keep listings moving when an agent cannot.** See the listings whose agent has left
+  or is suspended, and give them to another of your agents, with a reason.
+- **Have an assistant.** An assistant works on one agent's own listings, on that
+  agent's behalf, and on nothing else.
+
 ### As MLS staff
 
 ![Listing page with three photos, details including garage spaces, bathrooms by type and association fees, and the listing agent](docs/screenshots/listing.png)
 
 - **Manage members.** Add a member, change their details and role, and suspend or
   reinstate their access, each with a record of who did it and why.
-- **Manage offices and brokerages**, including moving an agent between them.
+- **Manage offices and brokerages**, including moving an agent between them, and who
+  holds each position in a brokerage.
+- **Transfer a listing to another brokerage** on recorded authorization, after seeing
+  which brokerage it goes to and what goes with it.
+- **Close an office in one sitting:** its people moved or suspended and its listings
+  dealt with, all of it or none of it.
+- **Decide who may make each status change,** and how assistants are appointed, for
+  your MLS.
 - **Add listing fields without programming.** An operator can describe a new field in a
   small file and load it while OSMLS runs. There is no screen for this yet.
 - **Divide administration between staff.** Seven separate permissions decide what
@@ -176,8 +193,7 @@ It is **not production-ready**.
   RESO's own certification tool has been run against a local instance, with the
   results and limits given in the [data exchange guide](docs/data-exchange.md). A
   local run is not a certification.
-- **Not built.** Client accounts and scheduled email to clients, brokerage-wide
-  access, two-step sign-in, migrating an existing MLS's historical
+- **Not built.** Client accounts and scheduled email to clients, two-step sign-in, migrating an existing MLS's historical
   records, and fair-housing checks on remarks.
 
 [CHARTER.md](CHARTER.md) records the project's purpose, its decisions and scope, and

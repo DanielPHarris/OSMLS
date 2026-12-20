@@ -12,6 +12,11 @@ import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/li
 import { getCurrentMember } from "@/lib/session";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
 import { saveExpirationSettings } from "@/lib/expiration";
+import { TransferMovedOn, reassignAllOf, reassignListing, transferListing, transferWithOffice } from "@/lib/changing-hands";
+import { appointAssistant, decideAssistant, endAssistant, memberKeyById, nameAssistant, saveAssistantSettings } from "@/lib/assistants";
+import { ClosingMovedOn, closeOffice } from "@/lib/office-closing";
+import { endPosition, givePosition } from "@/lib/positions";
+import { STATUS_CHANGES, changeName, saveStatusChangeSettings } from "@/lib/status-changes";
 import { EXPIRING_CHOICES } from "@/lib/expiration-rules";
 
 /*
@@ -175,6 +180,157 @@ export async function saveExpirationSettingsAction(basedOn: number, _previous: F
   return { ok: true, message: "Rules saved. They apply to agreements that end from now on." };
 }
 
+/**
+ * Closes an office as the screen showed it: each person as decided for them, and each listing whose agent cannot
+ * work on it to the agent chosen for it. Held to the people and listings the screen showed.
+ */
+export async function closeOfficeAction(officeKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  const shownPeople = formData.getAll("shownPeople").filter((k): k is string => typeof k === "string");
+  const people = Object.fromEntries(shownPeople.map((key) => [key, formData.get(`person.${key}`)]));
+  const listingsTo: Record<string, unknown> = {};
+  for (const [name, value] of formData.entries()) if (name.startsWith("listing.") && value) listingsTo[name.slice("listing.".length)] = value;
+  let done: Awaited<ReturnType<typeof closeOffice>>;
+  try {
+    done = await closeOffice(
+      current,
+      officeKey,
+      { brokerageKey: formData.get("shownBrokerage"), everyone: formData.get("everyone"), people, listingsTo, shownListings: formData.getAll("shownListings") },
+      formData.get("reason"),
+    );
+  } catch (err) {
+    if (err instanceof ClosingMovedOn) revalidatePath("/", "layout");
+    return { ...failure(err), startOver: err instanceof ClosingMovedOn };
+  }
+  revalidatePath("/", "layout");
+  redirect(`/admin/offices/${officeKey}?closed=${done.moved}-${done.suspended}-${done.followed}-${done.given}`);
+}
+
+/** An agent names their own assistant. */
+export async function nameAssistantAction(_previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  let outcome: "Active" | "Requested";
+  try {
+    outcome = await nameAssistant(current, formData.get("assistantKey"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: outcome === "Active" ? "They are now your assistant." : "Sent for approval. They are not your assistant until a responsible broker or manager approves." };
+}
+
+export async function decideAssistantAction(assistantKey: string, approve: boolean): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await decideAssistant(current, assistantKey, approve);
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: approve ? "Approved." : "Declined." };
+}
+
+export async function endAssistantAction(assistantKey: string): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await endAssistant(current, assistantKey);
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Ended." };
+}
+
+/** MLS staff appoint an assistant to an agent, naming the assistant by member ID. */
+export async function appointAssistantAction(agentKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await appointAssistant(current, agentKey, await memberKeyById(current, formData.get("assistantId")), formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Assistant appointed." };
+}
+
+export async function saveAssistantSettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await saveAssistantSettings(current, formData.get("appointedBy"), basedOn, formData.get("reason"));
+  } catch (err) {
+    return { ...failure(err), startOver: err instanceof SettingsMovedOn };
+  } finally {
+    revalidatePath("/", "layout");
+  }
+  return { ok: true, message: "Saved. It decides how the next assistant is appointed." };
+}
+
+export async function reassignListingAction(listingKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await reassignListing(current, listingKey, formData.get("toAgent"), formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Listing reassigned." };
+}
+
+/** Every open listing of one agent's that the person acting may reassign, to another agent, with one reason. */
+export async function reassignAllOfAction(fromAgentKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  let given: number;
+  try {
+    // Only the listings the page showed, named by it.
+    given = await reassignAllOf(current, fromAgentKey, formData.getAll("listings"), formData.get("toAgent"), formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${given} ${given === 1 ? "listing" : "listings"} reassigned.` };
+}
+
+/** A transfer as staff reviewed it: to that agent, at that brokerage. Refused if the agent is no longer with it. */
+export async function transferListingAction(listingKey: string, to: { agentKey: string; brokerageKey: string; asOf: string }, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await transferListing(current, listingKey, to, formData.get("reason"), formData.get("authorizedBy"));
+  } catch (err) {
+    // The review is drawn again, as things are now.
+    if (err instanceof TransferMovedOn) revalidatePath("/", "layout");
+    return { ...failure(err), startOver: err instanceof TransferMovedOn };
+  }
+  revalidatePath("/", "layout");
+  redirect(`/listings/${listingKey}?notice=transferred`);
+}
+
+/** The listings ticked, to the brokerage the page showed the office as being in. Refused if the office is no longer in it. */
+export async function transferWithOfficeAction(officeKey: string, toBrokerageKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  let moved: number;
+  try {
+    moved = await transferWithOffice(current, officeKey, toBrokerageKey, formData.getAll("listings"), formData.get("reason"), formData.get("authorizedBy"));
+  } catch (err) {
+    if (err instanceof TransferMovedOn) revalidatePath("/", "layout");
+    return { ...failure(err), startOver: err instanceof TransferMovedOn };
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: `${moved} ${moved === 1 ? "listing" : "listings"} transferred.` };
+}
+
+export async function saveStatusChangeSettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await saveStatusChangeSettings(current, Object.fromEntries(STATUS_CHANGES.map(([from, to]) => [changeName(from, to), formData.get(changeName(from, to))])), basedOn, formData.get("reason"));
+  } catch (err) {
+    return { ...failure(err), startOver: err instanceof SettingsMovedOn };
+  } finally {
+    // Also after a refusal: a save refused as out of date must show the current rules.
+    revalidatePath("/", "layout");
+  }
+  return { ok: true, message: "Rules saved. They decide who may make each change from now on." };
+}
+
 export type DataConsumerFormState = FormState & {
   /** The new bearer token. It is shown this once and cannot be read back later. */
   token?: string;
@@ -271,6 +427,28 @@ export async function setMainOfficeAction(key: string, _previous: FormState, for
   }
   revalidatePath("/", "layout");
   return { ok: true, message: "Brokerage saved." };
+}
+
+export async function givePositionAction(officeKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await givePosition(current, { officeKey, memberKey: formData.get("memberKey"), position: formData.get("position"), whole: formData.get("reach") === "brokerage" }, formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Position given." };
+}
+
+export async function endPositionAction(positionKey: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await endPosition(current, positionKey, formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Position ended." };
 }
 
 export async function setOfficeStatusAction(key: string, status: "Active" | "Inactive", _previous: FormState, formData: FormData): Promise<FormState> {

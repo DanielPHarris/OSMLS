@@ -136,8 +136,8 @@ describe("adding a member", () => {
   });
 
   it("gives an agent an office and MLS staff none", async () => {
-    await expect(createMember(staff, input({ officeKey: "" }))).rejects.toMatchObject({ fieldErrors: { officeKey: "An agent needs an office." } });
-    await expect(createMember(staff, input({ officeKey: NO_SUCH_KEY }))).rejects.toMatchObject({ fieldErrors: { officeKey: "An agent needs an office." } });
+    await expect(createMember(staff, input({ officeKey: "" }))).rejects.toMatchObject({ fieldErrors: { officeKey: "Choose their office. An agent, and brokerage staff, belong to one." } });
+    await expect(createMember(staff, input({ officeKey: NO_SUCH_KEY }))).rejects.toMatchObject({ fieldErrors: { officeKey: "Choose their office. An agent, and brokerage staff, belong to one." } });
     const { member: made } = await add({ role: "staff" });
     expect(made).toMatchObject({ OsmlsRole: "staff", OfficeKey: null });
   });
@@ -362,7 +362,7 @@ describe("details and role", () => {
     expect(await listingOffice()).toBe(offices[0].OfficeKey);
     // MLS staff to agent: an office is required.
     await expect(updateMember(staff, made.MemberKey, { ...details, role: "agent", officeKey: "" })).rejects.toMatchObject({
-      fieldErrors: { officeKey: "An agent needs an office." },
+      fieldErrors: { officeKey: "Choose their office. An agent, and brokerage staff, belong to one." },
     });
     expect((await fresh(made)).OsmlsRole).toBe("staff");
     await updateMember(staff, made.MemberKey, { ...details, role: "agent", officeKey: offices[1].OfficeKey });

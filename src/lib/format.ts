@@ -39,4 +39,4 @@ export function formatHistoryValue(field: string, value: string | null): string 
 
 /** "ListPrice" -> "List Price" */
 export const fieldLabel = (field: string) =>
-  field === "OsmlsRelistingLink" ? "Earlier listing" : field === "OsmlsBuyerRepresentation" ? "Buyer Represented By" : field.replace(/([a-z])([A-Z])/g, "$1 $2");
+  field === "OsmlsRelistingLink" ? "Earlier listing" : field === "OsmlsBuyerRepresentation" ? "Buyer Represented By" : field === "OsmlsPosition" ? "Position" : field === "OsmlsAssistant" ? "Assistant" : field === "OsmlsBrokerageKey" ? "Brokerage" : field === "ListAgentKey" ? "Listing Agent" : field === "ListOfficeKey" ? "Listing Office" : field.replace(/([a-z])([A-Z])/g, "$1 $2");

@@ -76,7 +76,7 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   await expect(page.getByTestId("list-price")).toHaveText("$510,000");
   // The listing agent is shown when the agreement ends, and told who else can see it.
   await expect(page.getByText("Listing agreement expires")).toBeVisible();
-  await expect(page.getByText("(seen only by the listing agent and MLS staff)")).toBeVisible();
+  await expect(page.getByText("(seen only by the listing agent, the responsible broker and managers, and MLS staff)")).toBeVisible();
   await signOut(page);
 
   // --- Another agent finds it ---

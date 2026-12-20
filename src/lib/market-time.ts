@@ -298,7 +298,7 @@ async function fetchFacts(where: SQL, asOf: Date, settings: MarketTimeSettings):
       p."StateOrProvince" as "stateOrProvince", p."StreetNumber" as "streetNumber",
       p."StreetName" as "streetName", p."UnitNumber" as "unitNumber", p."City" as "city",
       p."PostalCode" as "postalCode",
-      coalesce(o."MainOfficeKey", o."OfficeKey") as "brokerageKey",
+      p."OsmlsBrokerageKey" as "brokerageKey",
       coalesce(mf.dom, 0) as "daysOnMarket",
       mf.first_on::text as "firstOnMarketDate", mf.off_market::text as "offMarketDate", mf.ended::text as "endedDate"
     from "Property" p

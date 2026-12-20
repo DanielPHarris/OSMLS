@@ -21,6 +21,14 @@ body {
   .btn { @apply inline-flex items-center justify-center rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-60; }
   .btn-secondary { @apply inline-flex items-center justify-center rounded-md border border-line bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-paper; }
   .field { @apply mt-1 block w-full rounded-md border border-line bg-white px-3 py-2 text-sm; }
+  /*
+   * Safari on a Mac draws the open list of a restyled drop-down itself, as a system menu, and looks its font up by
+   * name. The system's own font cannot be asked for by name there, whichever way it is written (ui-sans-serif,
+   * system-ui, -apple-system), and Safari falls back to a serif. So a drop-down asks first for a font that is
+   * installed under its own name. It is the nearest to the system's, and is used for the closed box too, so that
+   * the choice shown and the choices offered match.
+   */
+  select, option, optgroup { font-family: "Helvetica Neue", Helvetica, Arial, "Segoe UI", Roboto, sans-serif; }
   /* A list to choose from that looks like the other boxes in every browser. Safari's own is thin and gray. */
   .select {
     @apply rounded-md border border-line bg-white py-1.5 pl-3 pr-8 text-sm;

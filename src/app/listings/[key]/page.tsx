@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { Message } from "@/components/messages";
+import { agentsToReassignTo, brokerageName } from "@/lib/changing-hands";
+import { reassignListingAction } from "@/app/admin-actions";
+import { roleLabel } from "@/lib/lookups";
+import { FieldError, Message } from "@/components/messages";
 import { notFound } from "next/navigation";
 import { ReportLinks } from "@/components/report-view";
 import { ListingDetails, ListingPhotos, ShowingDetails } from "@/components/listing-details";
@@ -27,11 +30,12 @@ import { ActionForm } from "@/components/action-form";
 import { ShareSection } from "@/components/share-section";
 import { isClientCopyStatus } from "@/lib/rules/client-copy";
 import { FlagsSection, RelistingLinkSection } from "@/components/flags-section";
-import { isListingSide } from "@/lib/access";
+import { assistsWith, authorityOver, isListingAgent, isListingSide } from "@/lib/access";
 import { flagsOnListing, getRelistingLink, listFlags } from "@/lib/compliance";
 
 
 const NOTICES: Record<string, string> = {
+  transferred: "Listing transferred.",
   published: "Published. Other members can see this listing now.",
   saved: "Changes saved.",
   unchanged: "Nothing was changed.",
@@ -55,6 +59,12 @@ export default async function ListingPage({
   const editable = canEdit(current, listing) && (isStaff || !isTerminal(listing.StandardStatus as StandardStatus));
   // Still named as the listing agent, but no longer with the brokerage that holds the listing.
   const leftBrokerage = !isStaff && listing.ListAgentKey === current.MemberKey && !canEdit(current, listing);
+  // Not its agent, and able to work on it by a position held at its brokerage.
+  const capacity = !isStaff && !isListingAgent(current, listing) ? authorityOver(current, listing) : null;
+  const assisting = assistsWith(current, listing);
+  // Null for anyone who may not reassign it: the listing's own agent, a colleague, an administrator.
+  const reassignTo = await agentsToReassignTo(current, listing);
+  const heldBy = (await brokerageName(listing.OsmlsBrokerageKey)) ?? "its brokerage";
   const history = canViewHistory(current) ? await getHistory(listing.ListingKey) : null;
   const marketTime = (await getMarketTime([listing.ListingKey])).get(listing.ListingKey);
   const timeline = await getMarketTimeline(listing.ListingKey);
@@ -76,6 +86,16 @@ export default async function ListingPage({
     <div className="space-y-6">
       {notice && (
         <Message tone="done">{notice}</Message>
+      )}
+      {capacity && (
+        <p className="text-sm text-muted" data-testid="acting-capacity">
+          You can work on this listing as {capacity}. What you change is recorded as yours, in that position.
+        </p>
+      )}
+      {!capacity && assisting && (
+        <p className="text-sm text-muted" data-testid="acting-capacity">
+          You can work on this listing as assistant to {agent?.MemberFullName ?? "its agent"}. What you change is recorded as yours, on their behalf.
+        </p>
       )}
       {leftBrokerage && (
         <Message tone="attention" role="note" testId="left-brokerage">{LEFT_BROKERAGE}</Message>
@@ -117,7 +137,7 @@ export default async function ListingPage({
           ["On market date", formatDate(listing.OnMarketDate)],
           ["Original list price", formatMoney(listing.OriginalListPrice)],
           // Confidential: here only for the listing agent and MLS staff.
-          ...(expirationDate ? ([["Listing agreement expires", `${formatDate(expirationDate)} (seen only by the listing agent and MLS staff)`]] as [string, string][]) : []),
+          ...(expirationDate ? ([["Listing agreement expires", `${formatDate(expirationDate)} (seen only by the listing agent, the responsible broker and managers, and MLS staff)`]] as [string, string][]) : []),
           ...(listing.StandardStatus === "Closed"
             ? ([
                 ["Close price", formatMoney(listing.ClosePrice)],
@@ -263,6 +283,58 @@ export default async function ListingPage({
         </section>
       )}
 
+      {(reassignTo || isStaff) && !isTerminal(listing.StandardStatus as StandardStatus) && (
+        <section className="card space-y-4" aria-labelledby="hands-heading" data-testid="changing-hands">
+          <h2 id="hands-heading" className="text-base font-semibold">
+            Agent and brokerage
+          </h2>
+          <p className="text-sm text-muted">
+            Held by {heldBy}. Giving it to another agent of {heldBy} is reassigning. Nothing else about the listing changes, and it is recorded in
+            the listing&rsquo;s history with your reason.
+          </p>
+          {reassignTo && (
+            <div data-testid="reassign-form">
+            <ActionForm action={reassignListingAction.bind(null, listing.ListingKey)} className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="label">
+                  Reassign to
+                  <select name="toAgent" defaultValue="" required className="field">
+                    <option value="">Choose an agent</option>
+                    {reassignTo.map((a) => (
+                      <option key={a.MemberKey} value={a.MemberKey}>
+                        {a.MemberFullName} ({a.MemberMlsId}), {a.officeName}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError name="toAgent" />
+                </label>
+                <label className="label">
+                  Reason
+                  <input name="reason" required maxLength={500} className="field" />
+                  <FieldError name="reason" />
+                </label>
+              </div>
+              <button className="btn-secondary">Reassign listing</button>
+            </ActionForm>
+            </div>
+          )}
+          {isStaff && (
+            <form action={`/listings/${listing.ListingKey}/transfer`} method="get" className="space-y-3 border-t border-line pt-4" data-testid="transfer-form">
+              <h3 className="text-sm font-semibold">Transfer to another brokerage</h3>
+              <p className="text-sm text-muted">
+                For MLS staff, on someone&rsquo;s authorization. You will be shown which brokerage it would go to, and what goes with it, before
+                anything is transferred.
+              </p>
+              <label className="label block max-w-xs">
+                Member ID of the agent it goes to
+                <input name="to" required maxLength={40} className="field" />
+              </label>
+              <button className="btn-secondary">Review transfer</button>
+            </form>
+          )}
+        </section>
+      )}
+
       {history && (
         <section className="card overflow-x-auto" aria-labelledby="history-heading">
           <h2 id="history-heading" className="text-base font-semibold">
@@ -294,7 +366,7 @@ export default async function ListingPage({
                       <>
                         {changedByName}
                         <span className="block text-xs text-muted">
-                          {entry.ChangedByMemberID} · {changedByRole === "staff" ? "MLS staff" : "Agent"}
+                          {entry.ChangedByMemberID} · {roleLabel(changedByRole ?? "")}
                         </span>
                       </>
                     )}
@@ -308,6 +380,17 @@ export default async function ListingPage({
                       <span className="block">
                         <strong>Rule:</strong> {entry.OsmlsRule}
                         {entry.OsmlsRuleVersion != null && ` (settings version ${entry.OsmlsRuleVersion})`}
+                      </span>
+                    )}
+                    {entry.OsmlsCapacity && (
+                      <span className="block text-muted" data-testid="history-capacity">
+                        As {entry.OsmlsCapacity}
+                        {entry.OsmlsOnBehalfOfMemberID && `, on behalf of ${entry.OsmlsOnBehalfOfMemberID}`}
+                      </span>
+                    )}
+                    {entry.OsmlsAuthorizedBy && (
+                      <span className="block" data-testid="history-authorized-by">
+                        <strong>Authorized by:</strong> {entry.OsmlsAuthorizedBy}
                       </span>
                     )}
                     {entry.OsmlsStaffCorrection && (

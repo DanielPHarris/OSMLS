@@ -34,7 +34,9 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
       message:
         result.reason === "too-many"
           ? `Too many sign-in attempts for this email address. Try again in ${result.retryInMinutes} ${result.retryInMinutes === 1 ? "minute" : "minutes"}.`
-          : "That email and password do not match an account.",
+          : result.reason === "no-access"
+            ? "Your access is suspended, so you cannot use the MLS. Contact MLS staff."
+            : "That email and password do not match an account.",
       values: { email },
     };
   redirect("/search");

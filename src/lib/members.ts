@@ -6,8 +6,10 @@ import { account, historyTransactional, member, office, session, signInAttempt, 
 import { can, canSeeMembers, capabilityOver } from "./access";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
-import { CAPABILITIES, MEMBER_STATUSES, ROLES, type Capability } from "./lookups";
+import { CAPABILITIES, MEMBER_STATUSES, ROLES, inAnOffice, type Capability } from "./lookups";
 import { MailError, appUrl, mailEnabled, sendMail } from "./mail";
+import { endAssistantsInvolving } from "./assistants";
+import { endPositionsNoLongerHeld, mayStillHold } from "./positions";
 import { FORGOTTEN_LINKS_PER_HOUR, MIN_PASSWORD_LENGTH, PASSWORD_LINK_HOURS } from "./rules/local";
 
 /*
@@ -101,10 +103,10 @@ function parsed<T>(schema: z.ZodType<T>, input: unknown): T {
   throw new ListingError("Check what is marked in red.", errors);
 }
 
-/** The office an agent is being put in. It must exist and be active: an active agent is never in an inactive office. */
+/** The office an agent, or brokerage staff, is being put in. It must exist and be active: nobody active is in an inactive office. */
 async function officeFor(tx: Tx, officeKey: string): Promise<string> {
   const [found] = isKey(officeKey) ? await tx.select().from(office).where(eq(office.OfficeKey, officeKey)) : [];
-  if (!found) throw new ListingError("Check what is marked in red.", { officeKey: "An agent needs an office." });
+  if (!found) throw new ListingError("Check what is marked in red.", { officeKey: "Choose their office. An agent, and brokerage staff, belong to one." });
   if (found.OfficeStatus !== "Active") {
     throw new ListingError("Check what is marked in red.", { officeKey: `${found.OfficeName} is inactive. Choose an active office.` });
   }
@@ -344,7 +346,7 @@ export async function createMember(actor: Member | null, input: unknown): Promis
       await takeAuthorityTurn(tx);
       // A new staff account starts with no capabilities; "Manage staff" grants them afterwards.
       const by = await actingStaff(tx, actor, capabilityOver({ OsmlsRole: v.role }));
-      const officeKey = v.role === "agent" ? await officeFor(tx, v.officeKey) : null;
+      const officeKey = inAnOffice(v.role) ? await officeFor(tx, v.officeKey) : null;
       // The sign-in identity and the member record are made together or not at all.
       const [identity] = await tx.insert(user).values({ id: randomUUID(), name, email: v.email }).returning();
       const [row] = await tx
@@ -425,8 +427,10 @@ export async function updateMember(actor: Member | null, key: unknown, input: un
       await takeAuthorityTurn(tx);
       const [target] = await tx.select().from(member).where(eq(member.MemberKey, key)).for("update");
       if (!target) throw notFound();
-      // Making someone staff, or making staff an agent, is managing staff whichever they are now.
-      const by = v.role !== target.OsmlsRole ? await actingStaff(tx, actor, "staff") : await actingOver(tx, actor, target);
+      // Making someone MLS staff, or MLS staff something else, is managing staff whichever they are now.
+      // Between agent and brokerage staff it is managing members.
+      const toOrFromStaff = v.role !== target.OsmlsRole && (v.role === "staff" || target.OsmlsRole === "staff");
+      const by = toOrFromStaff ? await actingStaff(tx, actor, "staff") : await actingOver(tx, actor, target);
       const changes: Change[] = [];
       const values: Partial<typeof member.$inferInsert> = {};
       for (const column of Object.keys(DETAIL_FIELDS) as (keyof typeof DETAIL_FIELDS)[]) {
@@ -440,11 +444,23 @@ export async function updateMember(actor: Member | null, key: unknown, input: un
       }
       if (v.role !== target.OsmlsRole) {
         if (target.MemberKey === by.MemberKey) throw new ListingError("You cannot change your own role.", { role: "You cannot change your own role." });
-        if (v.role === "agent") await keepOneAdministrator(tx, target, "made an agent");
-        const officeKey = v.role === "agent" ? await officeFor(tx, v.officeKey) : null;
+        if (v.role !== "staff") await keepOneAdministrator(tx, target, v.role === "agent" ? "made an agent" : "made brokerage staff");
+        // Between agent and brokerage staff, the office stays as it is. Changing it is a move, which has
+        // its own action: that one ends the positions held in a brokerage being left, and records why.
+        const staysPut = inAnOffice(v.role) && inAnOffice(target.OsmlsRole) && target.OfficeKey != null;
+        if (staysPut && v.officeKey && v.officeKey !== target.OfficeKey) {
+          const message = "Their office stays the same when their role changes. To change their office, move them, below.";
+          throw new ListingError(message, { officeKey: message });
+        }
+        const officeKey = staysPut ? target.OfficeKey : inAnOffice(v.role) ? await officeFor(tx, v.officeKey) : null;
         changes.push({ field: "OsmlsRole", previous: target.OsmlsRole, next: v.role, type: "Role Change" });
         if (officeKey !== target.OfficeKey) changes.push({ field: "OfficeKey", previous: target.OfficeKey, next: officeKey, type: "Role Change" });
         Object.assign(values, { OsmlsRole: v.role, OfficeKey: officeKey });
+        // A position this kind of member may not hold ends with the change. MLS staff hold none.
+        await endPositionsNoLongerHeld(tx, by, target.MemberKey, `No longer ${target.OsmlsRole === "agent" ? "an agent" : "brokerage staff"}.`, mayStillHold(v.role));
+        // Someone no longer an agent has no listings to be assisted with. MLS staff are part of no appointment at all.
+        if (target.OsmlsRole === "agent") await endAssistantsInvolving(tx, by, target.MemberKey, "No longer an agent.", v.role === "staff" ? undefined : "as agent");
+        else if (v.role === "staff") await endAssistantsInvolving(tx, by, target.MemberKey, "Now MLS staff.");
         // An agent holds no capabilities, so none are waiting if they are made staff again.
         if (target.OsmlsCapabilities.length > 0) {
           changes.push({ field: "OsmlsCapabilities", previous: capabilityText(target.OsmlsCapabilities), next: null, type: "Role Change" });
@@ -550,19 +566,18 @@ export async function setMemberStatus(actor: Member | null, key: unknown, status
     if (target.MemberKey === by.MemberKey) throw new ListingError("You cannot suspend or reinstate your own account.");
     if (target.MemberStatus === status) return;
     if (status === "Inactive") await keepOneAdministrator(tx, target, "suspended");
-    if (status === "Active" && target.OsmlsRole === "agent") {
+    if (status === "Active" && inAnOffice(target.OsmlsRole)) {
       // Read inside the turn, which a deactivation of the office also takes.
       const [theirs] = target.OfficeKey ? await tx.select().from(office).where(eq(office.OfficeKey, target.OfficeKey)) : [];
       if (!theirs || theirs.OfficeStatus !== "Active") {
         throw new ListingError(
-          `${theirs?.OfficeName ?? "This agent's office"} is inactive, so this agent cannot be reinstated there. Move them to an active office first, or reactivate that office.`,
+          `${theirs?.OfficeName ?? "Their office"} is inactive, so they cannot be reinstated there. Move them to an active office first, or reactivate that office.`,
         );
       }
     }
+    if (status === "Inactive") return suspendIn(tx, by, target, why);
     await tx.update(member).set({ MemberStatus: status, ModificationTimestamp: new Date() }).where(eq(member.MemberKey, key));
-    await record(tx, by, target, [
-      { field: "MemberStatus", previous: target.MemberStatus, next: status, type: status === "Inactive" ? "Suspended" : "Reinstated", reason: why },
-    ]);
+    await record(tx, by, target, [{ field: "MemberStatus", previous: target.MemberStatus, next: status, type: "Reinstated", reason: why }]);
   });
 }
 
@@ -581,7 +596,7 @@ export async function moveMember(actor: Member | null, key: unknown, officeKey: 
     const by = await actingStaff(tx, actor, "members");
     const [target] = await tx.select().from(member).where(eq(member.MemberKey, key)).for("update");
     if (!target) throw notFound();
-    if (target.OsmlsRole !== "agent") throw new ListingError("Only an agent has an office.");
+    if (!inAnOffice(target.OsmlsRole)) throw new ListingError("MLS staff have no office.");
     const [destination] = isKey(officeKey) ? await tx.select().from(office).where(eq(office.OfficeKey, officeKey)) : [];
     if (!destination) throw new ListingError("Choose an office from the list.", { officeKey: "Choose an office from the list." });
     if (destination.OfficeStatus !== "Active") {
@@ -589,9 +604,32 @@ export async function moveMember(actor: Member | null, key: unknown, officeKey: 
       throw new ListingError(message, { officeKey: message });
     }
     if (destination.OfficeKey === target.OfficeKey) return;
-    await tx.update(member).set({ OfficeKey: destination.OfficeKey, ModificationTimestamp: new Date() }).where(eq(member.MemberKey, key));
-    await record(tx, by, target, [{ field: "OfficeKey", previous: target.OfficeKey, next: destination.OfficeKey, type: "Office Move", reason: why }]);
+    await moveMemberIn(tx, by, target, destination, why);
   });
+}
+
+/**
+ * The move itself, inside a change already under way and already allowed: the
+ * member's office, what leaving a brokerage ends, and the record. Used by a
+ * move made by itself and by the closing of an office (office-closing.ts).
+ */
+export async function moveMemberIn(tx: Tx, by: Member, target: Member, destination: typeof office.$inferSelect, why: string): Promise<void> {
+  // Leaving a brokerage ends every position held in it. Between two offices of one brokerage, they are kept.
+  const [origin] = target.OfficeKey ? await tx.select().from(office).where(eq(office.OfficeKey, target.OfficeKey)) : [];
+  if (origin && origin.OsmlsBrokerageKey !== destination.OsmlsBrokerageKey) {
+    await endPositionsNoLongerHeld(tx, by, target.MemberKey, `Left the brokerage. ${why}`);
+    await endAssistantsInvolving(tx, by, target.MemberKey, `Left the brokerage. ${why}`);
+  }
+  await tx.update(member).set({ OfficeKey: destination.OfficeKey, ModificationTimestamp: new Date() }).where(eq(member.MemberKey, target.MemberKey));
+  await record(tx, by, target, [{ field: "OfficeKey", previous: target.OfficeKey, next: destination.OfficeKey, type: "Office Move", reason: why }]);
+}
+
+/** A suspension itself, inside a change already under way and already allowed: what it ends, the status, and the record. */
+export async function suspendIn(tx: Tx, by: Member, target: Member, why: string): Promise<void> {
+  // A suspension ends every appointment they are part of, as agent or as assistant. They are made again after a reinstatement.
+  await endAssistantsInvolving(tx, by, target.MemberKey, `Suspended. ${why}`);
+  await tx.update(member).set({ MemberStatus: "Inactive", ModificationTimestamp: new Date() }).where(eq(member.MemberKey, target.MemberKey));
+  await record(tx, by, target, [{ field: "MemberStatus", previous: target.MemberStatus, next: "Inactive", type: "Suspended", reason: why }]);
 }
 
 const capabilityText = (held: readonly string[]) => CAPABILITIES.filter((c) => held.includes(c)).join(", ") || null;

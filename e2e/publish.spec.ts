@@ -49,6 +49,8 @@ test("an agent looks a listing over as others will see it, and publishes it with
   // When the agreement ends is said first, apart from what other members will see.
   await expect(page.getByTestId("review-expiration")).toContainText("Listing agreement expires");
   await expect(page.getByTestId("review-listing")).not.toContainText("agreement expires");
+  // And which brokerage will hold it, by name, with the office it is serviced from.
+  await expect(page.getByTestId("review-brokerage")).toContainText(/This listing will be held by .+, and serviced from .+\./);
   await expect(shown).toContainText(`42 ${street}, Port Alder, WA 98001`);
   await expect(shown).toContainText("$525,000");
   await expect(shown.getByRole("img")).toHaveCount(2);

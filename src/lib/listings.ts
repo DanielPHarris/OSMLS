@@ -7,6 +7,7 @@ import { FILES_LOCK, INSTALLATION_ID_SQL, mediaFolderOwner } from "./backup";
 import {
   historyTransactional,
   listingAgreement,
+  statusChangeSettings,
   marketTimeSettings,
   media,
   member,
@@ -15,8 +16,8 @@ import {
   type Member,
   type Property,
 } from "../db/schema";
-import { canViewDocument, canViewExpiration, canViewShowing, isListingAgent, type InBrokerage, type Viewer } from "./access";
-import { brokerageOfficeKeys } from "./brokerage";
+import { assistsWith, authorityOver, managesListing, canViewDocument, canViewExpiration, canViewShowing, isListingAgent, worksOnListing, type InBrokerage, type Viewer, type WithAssisting, type WithPositions } from "./access";
+import { assistsOf, brokerageKeyOf, positionsOf, withBrokerage } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
 import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
@@ -26,9 +27,9 @@ import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStat
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
 import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from "./market-time";
 import { isCalendarDate, isOwnKey } from "./validation";
-import { INITIAL_STATUSES, canTransition, changeTypeForStatus, isTerminal } from "./rules/status";
+import { INITIAL_STATUSES, changeTypeForStatus, isTerminal, whoMayChange, type StatusChangeRules } from "./rules/status";
 
-export type Actor = Pick<Member, "MemberKey" | "MemberMlsId" | "OsmlsRole" | "OfficeKey" | "MemberStatus"> & InBrokerage;
+export type Actor = Pick<Member, "MemberKey" | "MemberMlsId" | "OsmlsRole" | "OfficeKey" | "MemberStatus"> & InBrokerage & WithPositions & WithAssisting;
 
 /** A request that was understood but is not allowed or not valid. Safe to show to the user. */
 export class ListingError extends Error {
@@ -115,23 +116,30 @@ export const mlsDate = async (at: Date): Promise<string> => localDate(at, (await
  */
 export type ChangeTime = { at?: Date };
 
-export function canEdit(actor: Actor, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey">): boolean {
-  return actor.OsmlsRole === "staff" || isListingAgent(actor, listing);
+export function canEdit(actor: Actor, listing: Pick<Property, "ListAgentKey" | "ListOfficeKey" | "OsmlsBrokerageKey">): boolean {
+  return actor.OsmlsRole === "staff" || worksOnListing(actor, listing);
 }
 
-/** What a listing agent is told of a listing whose agreement has run out, in the time before OSMLS marks it Expired. */
-export const agreementEnded = (date: string) =>
-  `This listing's agreement ended on ${date}, so the listing is expiring and can no longer be changed. If the agreement was extended, ask MLS staff.`;
+/**
+ * What someone working on a listing is told when its agreement has run out, in the time before OSMLS marks it
+ * Expired. The date is given only to those who are shown it: `date` is null for anyone else.
+ */
+export const agreementEnded = (date: string | null) =>
+  `This listing's agreement ${date ? `ended on ${date}` : "has ended"}, so the listing is expiring and can no longer be changed. If the agreement was extended, ask MLS staff.`;
 
-export const LEFT_BROKERAGE = "You are no longer with the brokerage that holds this listing. Only MLS staff can change it.";
+export const NOT_YOURS = "Only the listing agent, someone with a position over it at its brokerage, or MLS staff can change this listing.";
+
+export const LEFT_BROKERAGE = "You are no longer with the brokerage that holds this listing. Its responsible broker, a manager there, or MLS staff can change it.";
 
 export const canViewHistory = (actor: Actor) => actor.OsmlsRole === "staff";
 
 /**
- * Checks that the actor may change this listing, and returns the correction
- * details to record. Listing agents change their own open listings, while they
- * are still with the brokerage that holds them. MLS staff may correct any
- * listing but must say why.
+ * Checks that the actor may change this listing, and returns what to record
+ * of how they came to. Listing agents change their own open listings, while
+ * they are still with the brokerage that holds them. So does anyone with a
+ * position that reaches the listing (access.ts, authorityOver), and the
+ * position they acted by is recorded with the change. MLS staff may correct
+ * any listing but must say why.
  */
 export function authorizeChange(actor: Actor, listing: Property, correctionReason?: string | null) {
   if (actor.OsmlsRole === "staff") {
@@ -140,17 +148,27 @@ export function authorizeChange(actor: Actor, listing: Property, correctionReaso
       throw new ListingError("A staff correction needs a reason.", {
         correctionReason: "Explain why this correction is being made.",
       });
-    return { OsmlsStaffCorrection: true, OsmlsCorrectionReason: reason };
+    return { OsmlsStaffCorrection: true, OsmlsCorrectionReason: reason, ...AS_THEMSELF };
   }
-  if (listing.ListAgentKey !== actor.MemberKey)
-    throw new ListingError("Only the listing agent or MLS staff can change this listing.");
-  if (!isListingAgent(actor, listing)) throw new ListingError(LEFT_BROKERAGE);
+  // Its own agent acts as its agent, whatever else they hold. Anyone else acts by a position of their own that reaches
+  // it, or failing that as the assistant of its agent, and the record says which, and for whom.
+  const position = isListingAgent(actor, listing) ? null : authorityOver(actor, listing);
+  const assisting = isListingAgent(actor, listing) || position ? null : assistsWith(actor, listing);
+  if (!isListingAgent(actor, listing) && position == null && assisting == null)
+    throw new ListingError(listing.ListAgentKey === actor.MemberKey ? LEFT_BROKERAGE : NOT_YOURS);
+  const capacity: Acting = assisting
+    ? { OsmlsCapacity: "Assistant", OsmlsOnBehalfOfMemberKey: assisting.AgentKey, OsmlsOnBehalfOfMemberID: assisting.AgentMlsId }
+    : { ...AS_THEMSELF, OsmlsCapacity: position };
   if (isTerminal(listing.StandardStatus as StandardStatus))
     throw new ListingError(
       `A listing that is ${listing.StandardStatus} can only be changed by MLS staff.`,
     );
-  return { OsmlsStaffCorrection: false, OsmlsCorrectionReason: null };
+  return { OsmlsStaffCorrection: false, OsmlsCorrectionReason: null, ...capacity };
 }
+
+/** In what capacity a change was made, and for whom where it was as an assistant. Written into history with the change. */
+type Acting = { OsmlsCapacity: string | null; OsmlsOnBehalfOfMemberKey: string | null; OsmlsOnBehalfOfMemberID: string | null };
+const AS_THEMSELF: Acting = { OsmlsCapacity: null, OsmlsOnBehalfOfMemberKey: null, OsmlsOnBehalfOfMemberID: null };
 
 /**
  * Taken by every upload inside its transaction, before it writes its file. See
@@ -197,7 +215,7 @@ export async function authorizeChangeNow(tx: Tx, actor: Actor, listing: Property
   const [agreement] = await tx.select({ ExpirationDate: listingAgreement.ExpirationDate }).from(listingAgreement).where(eq(listingAgreement.ListingKey, listing.ListingKey));
   if (!agreement) return correction;
   const [{ timeZone }] = await tx.select({ timeZone: marketTimeSettings.TimeZone }).from(marketTimeSettings).orderBy(desc(marketTimeSettings.Version)).limit(1);
-  if (expiresByRule(await latestExpirationSettings(tx), listing.StandardStatus, agreement.ExpirationDate, localDate(at, timeZone), timeZone)) throw new ListingError(agreementEnded(agreement.ExpirationDate));
+  if (expiresByRule(await latestExpirationSettings(tx), listing.StandardStatus, agreement.ExpirationDate, localDate(at, timeZone), timeZone)) throw new ListingError(agreementEnded(canViewExpiration(actor, listing) ? agreement.ExpirationDate : null));
   return correction;
 }
 
@@ -208,7 +226,14 @@ export async function actingNow(tx: Tx, actor: Actor, refusal: () => Error = () 
     .where(eq(member.MemberKey, actor.MemberKey))
     .for("share");
   if (!now || now.MemberStatus !== "Active") throw refusal();
-  return { ...now, OsmlsBrokerageOfficeKeys: await brokerageOfficeKeys(tx, now.OfficeKey, true) };
+  return { ...now, OsmlsBrokerageKey: await brokerageKeyOf(tx, now.OfficeKey, true), OsmlsPositions: await positionsOf(tx, now.MemberKey, true), OsmlsAssists: await assistsOf(tx, now.MemberKey, true) };
+}
+
+/** The rules on who may change a status, as they stand now, read through the write's own transaction. Kept here, not imported from status-changes.ts, which imports this file. */
+async function statusChangeRules(tx: Tx): Promise<StatusChangeRules> {
+  const [row] = await tx.select({ Rules: statusChangeSettings.Rules }).from(statusChangeSettings).orderBy(desc(statusChangeSettings.Version)).limit(1);
+  if (!row) throw new Error("There are no status-change settings. Run the database migrations.");
+  return row.Rules as StatusChangeRules;
 }
 
 export async function lockListing(tx: Tx, listingKey: string): Promise<Property> {
@@ -361,6 +386,8 @@ export async function createListingIn(
     /** The calendar date of `now` in the MLS time zone. */
     today: string;
     origin?: ListingOrigin;
+    /** The brokerage that will hold it, where that was settled beforehand, as a review settles it. Otherwise the office's. */
+    heldBy?: string;
   },
 ): Promise<Property> {
   const { answers = {}, listingAgent, actor, now, today, origin } = made;
@@ -377,6 +404,7 @@ export async function createListingIn(
       OnMarketDate: input.StandardStatus === "Active" ? today : null,
       ListAgentKey: listingAgent.MemberKey,
       ListOfficeKey: listingAgent.OfficeKey,
+      ...(made.heldBy ? { OsmlsBrokerageKey: made.heldBy } : {}),
       OriginalEntryTimestamp: now,
       ModificationTimestamp: now,
       StatusChangeTimestamp: now,
@@ -457,10 +485,17 @@ export async function updateListing(
     const from = current.StandardStatus as StandardStatus;
     const to = input.StandardStatus;
 
-    if (!correction.OsmlsStaffCorrection && !canTransition(from, to))
-      throw new ListingError("Some fields need attention.", {
-        StandardStatus: `A listing cannot go from ${from} to ${to}.`,
-      });
+    // Who may make this change of status is the MLS's setting, as it stands now. A staff correction is not limited by it.
+    if (!correction.OsmlsStaffCorrection && from !== to) {
+      const level = whoMayChange(await statusChangeRules(tx), from, to);
+      if (level === "Staff") throw new ListingError("Some fields need attention.", { StandardStatus: `A listing cannot go from ${from} to ${to}. Only MLS staff can make that change.` });
+      if (level === "Office") {
+        if (!managesListing(actor, current))
+          throw new ListingError("Some fields need attention.", { StandardStatus: `Only the responsible broker or a manager can change a listing from ${from} to ${to}.` });
+        // Made by that position, and recorded so, even by someone who is also the listing's agent.
+        Object.assign(correction, AS_THEMSELF, { OsmlsCapacity: authorityOver(actor, current) });
+      }
+    }
 
     const changed = [
       ...TRACKED_FIELDS.filter((f) => asText(current[f]) !== asText(input[f])).map((f) => ({ field: f as string, previous: asText(current[f]), next: asText(input[f]) })),
@@ -472,12 +507,16 @@ export async function updateListing(
     // The date the agreement ends. Left blank it stays as it is: it can be changed, never removed.
     const [agreement] = await tx.select().from(listingAgreement).where(eq(listingAgreement.ListingKey, listingKey)).for("update");
     const expiresBefore = agreement?.ExpirationDate ?? null;
+    // The date is not theirs to change who are not shown it: an administrator works on the listing without it.
+    const seesDate = correction.OsmlsStaffCorrection || canViewExpiration(actor, current);
+    if (!seesDate && parsed.data.ExpirationDate)
+      throw new ListingError("Some fields need attention.", { ExpirationDate: "Only the listing agent, the responsible broker or a manager, or MLS staff can change the expiration date." });
     const expires = parsed.data.ExpirationDate ?? expiresBefore;
     const rules = await latestExpirationSettings(tx);
     // An agreement that has run out takes effect at the end of its last day, whether or not OSMLS has yet marked the
     // listing Expired. From then its agent cannot change it as an open listing; MLS staff still can, as a correction.
     if (!correction.OsmlsStaffCorrection && expiresBefore != null && expiresByRule(rules, from, expiresBefore, today, settings.timeZone))
-      throw new ListingError(agreementEnded(expiresBefore));
+      throw new ListingError(agreementEnded(seesDate ? expiresBefore : null));
     if (expires !== expiresBefore && expires != null) {
       if (!correction.OsmlsStaffCorrection) {
         // The agent extends an agreement. Ending it sooner, or any other exception, is for MLS staff, with a reason.
@@ -489,13 +528,17 @@ export async function updateListing(
     }
     // A listing does not go to a status it would at once expire from. Whoever is acting extends the agreement first.
     if (from !== to && expires != null && timeIsUp(rules, to, expires, today))
-      throw new ListingError("Some fields need attention.", { ExpirationDate: `The listing agreement ended on ${expires}. Extend it before the listing goes to ${to}.` });
+      throw new ListingError("Some fields need attention.", seesDate
+        ? { ExpirationDate: `The listing agreement ended on ${expires}. Extend it before the listing goes to ${to}.` }
+        : { StandardStatus: `The listing agreement has ended, so the listing cannot go to ${to}. Its agent, the responsible broker or a manager can extend it.` });
     // The two dates as they will stand, whichever was changed: one kept from before is checked against the other all the same.
     if (expires != null && expires <= input.ListingContractDate)
       throw new ListingError("Some fields need attention.", {
         [parsed.data.ExpirationDate ? "ExpirationDate" : "ListingContractDate"]: parsed.data.ExpirationDate
           ? "Expiration date must be after the listing contract date."
-          : `The listing contract date must be before the date the agreement expires, ${expires}. Change that date as well.`,
+          : seesDate
+            ? `The listing contract date must be before the date the agreement expires, ${expires}. Change that date as well.`
+            : "The listing contract date must be before the date the agreement expires.",
       });
     if (changed.length === 0) return { listing: current, changedFields: [] };
 
@@ -1140,8 +1183,9 @@ export async function countUnanswered(
  * the viewer is not allowed to see are left out here, so no screen can pass them
  * on by mistake.
  */
-export async function getListing(listingKey: string, viewer: Viewer) {
+export async function getListing(listingKey: string, seenBy: Viewer) {
   if (!/^[0-9a-f-]{36}$/i.test(listingKey)) return null;
+  const viewer = await withBrokerage(db, seenBy);
   const [row] = await db
     .select({ listing: property, agent: member, office })
     .from(property)

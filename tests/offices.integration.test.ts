@@ -139,10 +139,13 @@ describe("brokerages", () => {
     // Made a main office again.
     await setMainOffice(staff, loose.OfficeKey, "", "probe");
     expect((await freshOffice(loose)).MainOfficeKey).toBeNull();
-    expect((await recordOf(loose)).slice(1)).toEqual([
+    // Each change is on record twice over: the main office it is under, and the brokerage it belongs to.
+    const changes = (await recordOf(loose)).slice(1);
+    expect(changes.filter((line) => line.includes("MainOfficeKey"))).toEqual([
       `Brokerage Change MainOfficeKey:  → ${main.OfficeKey} (probe)`,
       `Brokerage Change MainOfficeKey: ${main.OfficeKey} →  (probe)`,
     ]);
+    expect(changes.filter((line) => line.includes("OsmlsBrokerageKey"))).toHaveLength(2);
     expect(await recordOf(branch)).toEqual(["New Office OfficeStatus:  → Active", `New Office MainOfficeKey:  → ${main.OfficeKey}`]);
   });
 
@@ -204,11 +207,11 @@ describe("deactivating an office", () => {
       await expect(setOfficeStatus(staff, target.OfficeKey, "Inactive", reason)).rejects.toMatchObject({ fieldErrors: { reason: "A reason is required." } });
     }
     await expect(setOfficeStatus(staff, target.OfficeKey, "Inactive", "closing")).rejects.toThrow(
-      `This office has 2 active agents (${one.MemberFullName}, ${two.MemberFullName}). Move or suspend them first.`,
+      `This office has 2 active members (${one.MemberFullName}, ${two.MemberFullName}). Move or suspend them first.`,
     );
     // One moved, one suspended: nothing is in the way.
     await moveMember(staff, one.MemberKey, elsewhere.OfficeKey, "moving");
-    await expect(setOfficeStatus(staff, target.OfficeKey, "Inactive", "closing")).rejects.toThrow("This office has 1 active agent");
+    await expect(setOfficeStatus(staff, target.OfficeKey, "Inactive", "closing")).rejects.toThrow("This office has 1 active member");
     await setMemberStatus(staff, two.MemberKey, "Inactive", "leaving");
     await setOfficeStatus(staff, target.OfficeKey, "Inactive", " Closing the branch ");
     expect((await freshOffice(target)).OfficeStatus).toBe("Inactive");
@@ -264,7 +267,7 @@ describe("moving an agent", () => {
     const mover = await addAgent(from);
     await expect(moveMember(staff, mover.MemberKey, to.OfficeKey, " ")).rejects.toMatchObject({ fieldErrors: { reason: "A reason is required." } });
     await expect(moveMember(staff, mover.MemberKey, NO_SUCH_KEY, "moving")).rejects.toThrow("Choose an office from the list.");
-    await expect(moveMember(staff, staff.MemberKey, to.OfficeKey, "moving")).rejects.toThrow("Only an agent has an office.");
+    await expect(moveMember(staff, staff.MemberKey, to.OfficeKey, "moving")).rejects.toThrow("MLS staff have no office.");
     await expect(moveMember(staff, NO_SUCH_KEY, to.OfficeKey, "moving")).rejects.toThrow("Not found.");
     await moveMember(staff, mover.MemberKey, to.OfficeKey, "Changed brokerage");
     expect((await freshMember(mover)).OfficeKey).toBe(to.OfficeKey);
@@ -290,7 +293,7 @@ describe("an active agent needs an active office", () => {
     await setOfficeStatus(staff, closing.OfficeKey, "Inactive", "closed");
     for (const m of [first, second]) {
       await expect(setMemberStatus(staff, m.MemberKey, "Active", "back")).rejects.toThrow(
-        `${closing.OfficeName} is inactive, so this agent cannot be reinstated there. Move them to an active office first, or reactivate that office.`,
+        `${closing.OfficeName} is inactive, so they cannot be reinstated there. Move them to an active office first, or reactivate that office.`,
       );
       expect((await freshMember(m)).MemberStatus).toBe("Inactive");
     }

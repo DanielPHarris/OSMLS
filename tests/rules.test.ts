@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseListingInput, datesInFuture } from "../src/lib/listing-input";
 import { parseBounds, sniffImageType } from "../src/lib/listings";
-import { canTransition, changeTypeForStatus, isTerminal } from "../src/lib/rules/status";
+import { STANDARD_STATUSES } from "../src/lib/lookups";
+import { DEFAULT_STATUS_CHANGE_RULES as shipped, STATUS_TRANSITIONS, changeTypeForStatus, isTerminal, statusesOpenTo, whoMayChange } from "../src/lib/rules/status";
 
 const valid = {
   StandardStatus: "Active",
@@ -25,12 +26,27 @@ const valid = {
 };
 
 describe("status rules", () => {
-  it("allows the permitted changes and refuses the rest", () => {
-    expect(canTransition("Active", "Pending")).toBe(true);
-    expect(canTransition("Pending", "Closed")).toBe(true);
-    expect(canTransition("Active", "Closed")).toBe(false);
-    expect(canTransition("Closed", "Active")).toBe(false);
-    expect(canTransition("Active", "Active")).toBe(true);
+  it("as shipped, gives the agent exactly the changes an agent could make before it was a setting, and staff the rest", () => {
+    expect(whoMayChange(shipped, "Active", "Pending")).toBe("Agent");
+    expect(whoMayChange(shipped, "Pending", "Closed")).toBe("Agent");
+    expect(whoMayChange(shipped, "Active", "Closed")).toBe("Staff");
+    expect(whoMayChange(shipped, "Closed", "Active")).toBe("Staff");
+    for (const from of STANDARD_STATUSES)
+      for (const to of STANDARD_STATUSES.filter((s) => s !== from)) expect([from, to, whoMayChange(shipped, from, to)]).toEqual([from, to, STATUS_TRANSITIONS[from].includes(to) ? "Agent" : "Staff"]);
+  });
+
+  it("leaves to staff whatever a setting does not name, names wrongly, or names out of a status where a listing has ended", () => {
+    expect(whoMayChange({}, "Active", "Pending")).toBe("Staff");
+    expect(whoMayChange({ Active: { Pending: "Anyone" as never } }, "Active", "Pending")).toBe("Staff");
+    expect(whoMayChange({ Closed: { Active: "Agent" }, Expired: { Active: "Office" } }, "Closed", "Active")).toBe("Staff");
+    expect(whoMayChange({ Closed: { Active: "Agent" }, Expired: { Active: "Office" } }, "Expired", "Active")).toBe("Staff");
+  });
+
+  it("offers each person the statuses they may choose: an office-level change only to a responsible broker or manager", () => {
+    const rules = { Active: { Pending: "Agent", Withdrawn: "Office" } } as const;
+    expect(statusesOpenTo(rules, "Active", false)).toEqual(["Pending"]);
+    expect(statusesOpenTo(rules, "Active", true)).toEqual(["Pending", "Withdrawn"]);
+    expect(statusesOpenTo(rules, "Closed", true)).toEqual([]);
   });
 
   it("treats closed, canceled, and expired as terminal", () => {

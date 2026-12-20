@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { assistantsOfMember } from "@/lib/assistants";
+import { appointAssistantAction, endAssistantAction } from "@/app/admin-actions";
+import { inAnOffice, roleLabel } from "@/lib/lookups";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { FieldError, SaysWhatWent } from "@/components/messages";
@@ -22,6 +25,8 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
   if (!found) notFound();
   const { member: m, officeName } = found;
   const history = (await getMemberHistory(current, key)) ?? [];
+  // Null for staff who do not manage members.
+  const appointments = await assistantsOfMember(current, key);
   const offices = await listOffices();
   const officeNames = new Map(offices.map((o) => [o.OfficeKey, o.OfficeName]));
   const active = m.MemberStatus === "Active";
@@ -29,7 +34,9 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
   const isStaffAccount = m.OsmlsRole === "staff";
   // An agent is changed by whoever manages members, a staff account by whoever manages staff.
   const mayChange = can(current, capabilityOver(m));
-  const mayChangeRole = can(current, "staff");
+  // To or from MLS staff is managing staff. Between agent and brokerage staff is managing members.
+  const mayChangeRole = can(current, "staff") || (can(current, "members") && !isStaffAccount);
+  const kinds = (["agent", "brokerage", "staff"] as const).filter((k) => k !== "staff" || can(current, "staff"));
   const shown = (field: string, value: string | null) =>
     value == null ? "—" : field === "OfficeKey" ? (officeNames.get(value) ?? value) : field === "MemberStatus" && value === "Inactive" ? "Suspended" : value;
   return (
@@ -40,7 +47,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
         </Link>
         <h1 className="mt-1 text-2xl font-semibold">{m.MemberFullName}</h1>
         <p className="text-sm text-muted" data-testid="member-summary">
-          {m.MemberMlsId} · {m.MemberEmail} · {m.OsmlsRole === "staff" ? "MLS staff" : `Agent, ${officeName ?? "no office"}`}
+          {m.MemberMlsId} · {m.MemberEmail} · {m.OsmlsRole === "staff" ? "MLS staff" : `${roleLabel(m.OsmlsRole)}, ${officeName ?? "no office"}`}
         </p>
       </div>
 
@@ -101,13 +108,16 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
                 <label className="label">
                   Role
                   <select name="role" defaultValue={m.OsmlsRole} className="field">
-                    <option value="agent">Agent</option>
-                    <option value="staff">MLS staff</option>
+                    {kinds.map((k) => (
+                      <option key={k} value={k}>
+                        {roleLabel(k)}
+                      </option>
+                    ))}
                   </select>
                   <FieldError name="role" />
                 </label>
                 <label className="label">
-                  Office, when making this member an agent
+                  Office, only when making MLS staff an agent or brokerage staff
                   <select name="officeKey" defaultValue="" className="field">
                     <option value="">None</option>
                     {offices.filter((o) => o.OfficeStatus === "Active").map((o) => (
@@ -135,7 +145,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
       </section>
       )}
 
-      {m.OsmlsRole === "agent" && mayChange && (
+      {inAnOffice(m.OsmlsRole) && mayChange && (
         <section className="card space-y-3" aria-labelledby="office-heading" data-testid="member-office">
           <h2 id="office-heading" className="text-base font-semibold">
             Office:{" "}
@@ -205,6 +215,50 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
             </label>
             <button className="btn">Save capabilities</button>
           </ActionForm>
+        </section>
+      )}
+
+      {appointments && !isStaffAccount && (
+        <section className="card space-y-3" aria-labelledby="assistants-heading" data-testid="member-assistants">
+          <h2 id="assistants-heading" className="text-base font-semibold">
+            Assistants
+          </h2>
+          <p className="text-sm text-muted">
+            An assistant can do, to this agent&rsquo;s own listings, what the agent can do as their agent. An appointment ends by itself when
+            either person is suspended or leaves the brokerage.
+          </p>
+          {appointments.length === 0 && <p className="text-sm text-muted">None.</p>}
+          <ul className="divide-y divide-line text-sm">
+            {appointments.map((a) => (
+              <li key={a.AssistantKey} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                <span>
+                  {a.agentKey === m.MemberKey ? `Assisted by ${a.assistant}` : `Assistant to ${a.agent}`}
+                  {a.Status === "Requested" && <span className="block text-xs text-muted">Named by the agent, and waiting for approval</span>}
+                </span>
+                <ActionForm action={endAssistantAction.bind(null, a.AssistantKey)}>
+                  <button className="btn-secondary !px-3 !py-1">{a.Status === "Active" ? "End" : "Decline"}</button>
+                </ActionForm>
+              </li>
+            ))}
+          </ul>
+          {m.OsmlsRole === "agent" && active && (
+            <ActionForm action={appointAssistantAction.bind(null, m.MemberKey)} className="grid gap-3 border-t border-line pt-3 sm:grid-cols-3">
+              <label className="label">
+                Member ID of the assistant
+                <input name="assistantId" required maxLength={40} className="field" />
+                <FieldError name="assistantId" />
+                <FieldError name="assistantKey" />
+              </label>
+              <label className="label">
+                Reason
+                <input name="reason" required maxLength={500} className="field" />
+                <FieldError name="reason" />
+              </label>
+              <div className="flex items-end">
+                <button className="btn-secondary">Appoint assistant</button>
+              </div>
+            </ActionForm>
+          )}
         </section>
       )}
 

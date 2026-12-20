@@ -43,8 +43,10 @@ Rules behind it:
   closed listing, it is changed only by a staff correction.
 - **When the listing agreement ends.** Every new listing says so, by a date after
   the agreement began and still to come. It is confidential:
-  - Only the listing agent and MLS staff are shown it. Colleagues in the same
-    office are not, nor is an agent who has since left the brokerage.
+  - Only the listing agent, the responsible broker and managers whose position
+    reaches the listing, and MLS staff are shown it. Colleagues in the same
+    office are not, nor is an administrator, nor the agent's assistant, nor an
+    agent who has since left the brokerage.
   - It is kept apart from the rest of the listing, so it is not in search, reports,
     client copies, exports or either data feed, and cannot be searched or sorted by.
   - The listing agent can move it later, to extend the agreement. Moving it
@@ -238,9 +240,9 @@ restrictive.
 
 | Permission | Who can view and download |
 | --- | --- |
-| Listing agent only (the default) | The listing agent and MLS staff |
-| Listing office only | The listing agent, agents in the listing office, and MLS staff |
-| All MLS members | Any active member |
+| Listing agent, their assistant, and brokerage positions (the default) | The listing agent and their assistant; the responsible broker, managers and administrators whose position reaches the listing; and MLS staff |
+| Listing office, the agent's assistant, and brokerage positions | The same, and agents in the listing office |
+| All MLS members | Any active member: agents, brokerage staff and MLS staff |
 
 - The listing agent can add, rename, replace, and delete documents and change their
   permission, until the listing is Closed, Canceled, or Expired. MLS staff can at

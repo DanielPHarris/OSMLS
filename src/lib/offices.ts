@@ -1,12 +1,14 @@
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "../db";
-import { historyTransactional, member, office, property, type Member, type Office } from "../db/schema";
+import { brokerage, historyTransactional, member, office, property, type Member, type Office } from "../db/schema";
 import { can } from "./access";
 import { ListingError } from "./listings";
 import { OFFICE_STATUSES, STANDARD_STATUSES } from "./lookups";
 import { isTerminal } from "./rules/status";
 import { actingStaff, checkedReason, recordChanges, takeAuthorityTurn, type Change } from "./members";
+import { endAssistantsOfOffice } from "./assistants";
+import { candidatesFor, endPositionsOfOfficeLeaving, positionsBearingOn } from "./positions";
 
 /*
  * Office administration. Only MLS staff who manage offices may (can in
@@ -144,19 +146,32 @@ export async function openListingCount(reader: Pick<typeof db, "select">, office
   return row.n;
 }
 
-/** What staff are told, and must confirm, before an office with open listings changes brokerage. */
-export const brokerageChangeWarning = (officeName: string, open: number) =>
-  `${officeName} holds ${open} open ${open === 1 ? "listing" : "listings"}. Changing its brokerage also changes which brokerage OSMLS treats as holding ${open === 1 ? "it" : "them"}. ` +
-  `That can change who may change ${open === 1 ? "that listing" : "those listings"} and who may read ${open === 1 ? "its" : "their"} private details. No listing is transferred by this, and nothing records one.`;
+/**
+ * What staff are told, and must confirm, before an office with open listings
+ * changes brokerage. A listing is held by a brokerage, not by an office, so the
+ * listings do not go with it.
+ */
+export const brokerageChangeWarning = (officeName: string, open: number) => {
+  const [them, those, their] = open === 1 ? ["it", "that listing", "its"] : ["them", "those listings", "their"];
+  return (
+    `${officeName} services ${open} open ${open === 1 ? "listing" : "listings"}. Changing the office's brokerage does not move ${them}: ` +
+    `${open === 1 ? "it stays" : "they stay"} held by the brokerage that holds ${them} now, which keeps its authority over ${them}. ` +
+    `This office and its people will no longer be able to change ${those} or see ${their} confidential details, ` +
+    `and the brokerage the office joins has no authority over ${them} until each is transferred.`
+  );
+};
 
 /**
  * Puts an office under a main office, or makes it a main office again (""),
  * with a reason. An office that has branches of its own cannot become a branch,
  * so a brokerage stays one level deep and no chain or cycle can form.
  *
- * A listing is held by the brokerage its office belongs to (access.ts), so this
- * changes who holds the office's listings. Where it has open listings the
- * change is refused until `confirmed`, and says how many there are.
+ * The office then belongs to its main office's brokerage; made a main office
+ * again, it begins a brokerage of its own. Its listings do not move: each
+ * stays held by the brokerage that held it (Property.OsmlsBrokerageKey), so the
+ * office and its people lose their authority over them, and the brokerage the
+ * office joins gains none. Where the office has open listings the change is
+ * refused until `confirmed`, and says how many there are.
  */
 export async function setMainOffice(actor: Member | null, key: unknown, mainOfficeKey: unknown, reason: unknown, confirmed = false): Promise<void> {
   if (!can(actor, "offices") || !isKey(key)) throw notFound();
@@ -180,9 +195,18 @@ export async function setMainOffice(actor: Member | null, key: unknown, mainOffi
     if (open > 0 && !confirmed) {
       refuse(`${brokerageChangeWarning(target.OfficeName, open)} Tick the box to confirm that you are authorized to make this change.`, "confirmed");
     }
-    await tx.update(office).set({ MainOfficeKey: next, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
+    // Under a main office, that office's brokerage. A main office again, a brokerage of its own, new and named for it.
+    const joins = main ? main.OsmlsBrokerageKey : (await tx.insert(brokerage).values({ BrokerageName: target.OfficeName }).returning())[0].BrokerageKey;
+    // Positions held for this office, and by its people elsewhere in the brokerage it is leaving, end with the move.
+    if (joins !== target.OsmlsBrokerageKey) {
+      await endPositionsOfOfficeLeaving(tx, by, target.OfficeKey, target.OsmlsBrokerageKey, `${target.OfficeName} left the brokerage. ${why}`);
+      await endAssistantsOfOffice(tx, by, target.OfficeKey, `${target.OfficeName} left the brokerage. ${why}`);
+    }
+    await tx.update(office).set({ MainOfficeKey: next, OsmlsBrokerageKey: joins, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
+    const because = open > 0 ? `${why} (${open} open ${open === 1 ? "listing" : "listings"} at the time, left with the brokerage that held ${open === 1 ? "it" : "them"})` : why;
     await record(tx, by, target, [
-      { field: "MainOfficeKey", previous: target.MainOfficeKey, next, type: "Brokerage Change", reason: open > 0 ? `${why} (${open} open ${open === 1 ? "listing" : "listings"} at the time)` : why },
+      { field: "MainOfficeKey", previous: target.MainOfficeKey, next, type: "Brokerage Change", reason: because },
+      { field: "OsmlsBrokerageKey", previous: target.OsmlsBrokerageKey, next: joins, type: "Brokerage Change", reason: because },
     ]);
   });
 }
@@ -201,15 +225,36 @@ export async function setOfficeStatus(actor: Member | null, key: unknown, status
     const [target] = await tx.select().from(office).where(eq(office.OfficeKey, key)).for("update");
     if (!target) throw notFound();
     if (target.OfficeStatus === status) return;
-    if (status === "Inactive") {
+    if (status === "Inactive") return deactivateIn(tx, by, target, why);
+    if (target.MainOfficeKey) {
+      const [main] = await tx.select().from(office).where(eq(office.OfficeKey, target.MainOfficeKey));
+      if (main.OfficeStatus !== "Active") {
+        throw new ListingError(`Its main office, ${main.OfficeName}, is inactive. Reactivate that first, or make this a main office.`);
+      }
+    }
+    await tx.update(office).set({ OfficeStatus: status, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
+    await record(tx, by, target, [{ field: "OfficeStatus", previous: target.OfficeStatus, next: status, type: "Reactivated", reason: why }]);
+  });
+}
+
+/**
+ * A deactivation itself, inside a change already under way and already
+ * allowed. Refused while the office has anyone active in it, or an active
+ * branch: used by a deactivation made by itself, and as the last act of
+ * closing an office (office-closing.ts), by when everyone has been moved.
+ */
+export async function deactivateIn(tx: Tx, by: Member, target: Office, why: string): Promise<void> {
+  const key = target.OfficeKey;
+  {
+    {
       const agents = await tx
         .select({ name: member.MemberFullName })
         .from(member)
-        .where(and(eq(member.OfficeKey, key), eq(member.MemberStatus, "Active"), eq(member.OsmlsRole, "agent")))
+        .where(and(eq(member.OfficeKey, key), eq(member.MemberStatus, "Active"), inArray(member.OsmlsRole, ["agent", "brokerage"])))
         .orderBy(asc(member.MemberLastName));
       if (agents.length > 0) {
         throw new ListingError(
-          `This office has ${agents.length} active ${agents.length === 1 ? "agent" : "agents"} (${agents.map((a) => a.name).join(", ")}). Move or suspend them first.`,
+          `This office has ${agents.length} active ${agents.length === 1 ? "member" : "members"} (${agents.map((a) => a.name).join(", ")}). Move or suspend them first.`,
         );
       }
       const branches = await tx
@@ -222,17 +267,10 @@ export async function setOfficeStatus(actor: Member | null, key: unknown, status
           `This main office has ${branches.length} active ${branches.length === 1 ? "branch" : "branches"} (${branches.map((b) => b.name).join(", ")}). Deactivate or regroup them first.`,
         );
       }
-    } else if (target.MainOfficeKey) {
-      const [main] = await tx.select().from(office).where(eq(office.OfficeKey, target.MainOfficeKey));
-      if (main.OfficeStatus !== "Active") {
-        throw new ListingError(`Its main office, ${main.OfficeName}, is inactive. Reactivate that first, or make this a main office.`);
-      }
     }
-    await tx.update(office).set({ OfficeStatus: status, ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
-    await record(tx, by, target, [
-      { field: "OfficeStatus", previous: target.OfficeStatus, next: status, type: status === "Inactive" ? "Deactivated" : "Reactivated", reason: why },
-    ]);
-  });
+    await tx.update(office).set({ OfficeStatus: "Inactive", ModificationTimestamp: new Date() }).where(eq(office.OfficeKey, key));
+    await record(tx, by, target, [{ field: "OfficeStatus", previous: target.OfficeStatus, next: "Inactive", type: "Deactivated", reason: why }]);
+  }
 }
 
 export type OfficeFilters = { q?: string; status?: string; brokerage?: string };
@@ -281,5 +319,28 @@ export async function getOfficeForAdmin(actor: Member | null, key: unknown) {
     .innerJoin(member, eq(member.MemberKey, historyTransactional.ChangedByMemberKey))
     .where(and(eq(historyTransactional.ResourceName, "Office"), eq(historyTransactional.ResourceRecordKey, key)))
     .orderBy(desc(historyTransactional.OsmlsSequence));
-  return { office: row, main: main ?? null, branches, members, history, openListings: await openListingCount(db, key) };
+  const [firm] = await db.select().from(brokerage).where(eq(brokerage.BrokerageKey, row.OsmlsBrokerageKey));
+  // Open listings this office services that are held by another brokerage: left behind when the office changed brokerage.
+  const [{ n: heldElsewhere }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(property)
+    .where(and(eq(property.ListOfficeKey, key), inArray(property.StandardStatus, OPEN_STATUSES), sql`${property.OsmlsBrokerageKey} <> ${row.OsmlsBrokerageKey}`));
+  // Which of them, for the transfer staff are offered: each with its agent, and whether that agent is now with this office's brokerage.
+  const leftBehind = await db
+    .select({
+      ListingKey: property.ListingKey, ListingId: property.ListingId, UnparsedAddress: property.UnparsedAddress, heldBy: brokerage.BrokerageName, agentName: member.MemberFullName,
+      asOf: property.ModificationTimestamp,
+      agentCanTakeIt: sql<boolean>`${member.MemberStatus} = 'Active' and ${member.OsmlsRole} = 'agent' and exists (select 1 from "Office" o where o."OfficeKey" = ${member.OfficeKey} and o."OsmlsBrokerageKey" = ${row.OsmlsBrokerageKey})`,
+    })
+    .from(property)
+    .innerJoin(brokerage, eq(brokerage.BrokerageKey, property.OsmlsBrokerageKey))
+    .innerJoin(member, eq(member.MemberKey, property.ListAgentKey))
+    .where(and(eq(property.ListOfficeKey, key), inArray(property.StandardStatus, OPEN_STATUSES), sql`${property.OsmlsBrokerageKey} <> ${row.OsmlsBrokerageKey}`))
+    .orderBy(asc(property.ListingId))
+    .limit(500);
+  return {
+    office: row, brokerage: firm, main: main ?? null, branches, members, history, openListings: await openListingCount(db, key), heldElsewhere, leftBehind,
+    positions: await positionsBearingOn(db, key),
+    candidates: await candidatesFor(db, key),
+  };
 }

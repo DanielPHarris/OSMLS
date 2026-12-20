@@ -134,8 +134,8 @@ export default async function ExpirationPage() {
           Open, with no listing agent able to act ({attention.counts.noAgent})
         </h2>
         <p className="text-sm text-muted">
-          The listing agent has left the brokerage that holds the listing, or is suspended. Only MLS staff can change these, and nobody is warned
-          before they expire.
+          The listing agent has left the brokerage that holds the listing, or is suspended. The brokerage&rsquo;s responsible broker, a manager there, or MLS staff
+          can change these. Its responsible broker is warned before they expire, if there is one who can act.
         </p>
         <Listings rows={attention.noAgent} total={attention.counts.noAgent} testId="no-agent" />
       </section>

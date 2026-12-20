@@ -99,3 +99,27 @@ test("nothing can be changed while it is being saved, so what is shown as saved 
   await page.reload();
   await expect(often).toHaveValue("weekly");
 });
+
+test("what was wrong with a field stops being said once the field is changed", async ({ page }) => {
+  await signIn(page, "morgan.ellis");
+  await page.goto("/admin/offices");
+  const add = page.getByTestId("add-office");
+  const taken = await page.getByTestId("offices").getByRole("row").nth(1).getByRole("cell").nth(1).innerText();
+  await add.getByLabel("Office name").fill(`Corrected ${run}`);
+  await add.getByLabel("Office ID").fill(taken);
+  await add.getByRole("button", { name: "Add office" }).click();
+  const said = add.locator("label", { hasText: "Office ID" });
+  await expect(said).toContainText("Another office already has");
+  // Another field changed: the message stays, since this field is as wrong as it was.
+  await add.getByLabel("Office name").fill(`Corrected again ${run}`);
+  await expect(said).toContainText("Another office already has");
+  await expect(add.getByRole("alert")).toHaveText("Check what is marked in red.");
+  // The field itself changed: it is no longer known to be wrong, so nothing says that it is.
+  await add.getByLabel("Office ID").fill(`${taken}-other`);
+  await expect(said).not.toContainText("Another office already has");
+  await expect(add.getByRole("alert")).toHaveCount(0);
+  // Sent again still wrong, it is said again.
+  await add.getByLabel("Office ID").fill(taken);
+  await add.getByRole("button", { name: "Add office" }).click();
+  await expect(said).toContainText("Another office already has");
+});

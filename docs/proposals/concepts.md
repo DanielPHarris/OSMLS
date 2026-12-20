@@ -71,29 +71,35 @@ More fields, and rules that differ by property type, are covered in
 
 ## Brokerages and authority
 
-- **Who holds a listing, who services it, and where they work, kept apart.** Who holds
-  the listing agreement differs by place, and it is not always settled by which office
-  the agent is in. OSMLS should record these as separate facts and leave what follows
-  from them to the MLS. It should not write any state's law into the code.
-- **Broker access.** A broker or office manager able to work on the listings of their
-  office or brokerage. Colleagues can read more today, but only the listing agent and
-  MLS staff can edit.
-- **Reassigning a listing** to another agent of the same brokerage, and a controlled
-  step, with its reason or paperwork recorded, for moving one between brokerages.
-- **What happens when an agent moves.** Their listings stay with the old office and still
-  name them. Since phase 10, an agent who leaves for another brokerage can no longer
-  change those listings, and one who moves between a brokerage's own offices can. Still
-  to work out: who takes the listings over, since today only MLS staff can act on them;
-  and an office that itself changes brokerage, where the listings follow the office with
-  no transfer recorded.
-- **Acting for someone else.** An assistant, or MLS staff, working on an agent's behalf
-  under their own sign-in, with the record showing both people.
+Much of this section was built in phase 11 of the roadmap (2026-12-19): a brokerage is a
+record and each listing names the one that holds it; a responsible broker, managers and
+administrators work on the listings their position reaches; a listing is reassigned
+within its brokerage or transferred to another on recorded authorization, and never
+moves by itself, whether its agent leaves or its office changes brokerage; an agent can
+have an assistant, with the record showing both people; and who may make each status
+change is the MLS's setting. The [administration guide](../administration.md) describes
+them. What is left:
+
+- **Brokers appointing their own people.** MLS staff put people into positions today.
+  A responsible broker naming their own managers and administrators is not built.
+- **Brokers releasing and accepting a transfer themselves.** MLS staff make a transfer
+  between brokerages, recording who authorized it. Whose word is enough differs by MLS,
+  so OSMLS records it and does not decide it.
+- **Telling MLS staff when a brokerage has no responsible broker able to act.** A
+  suspension is never held up, so a brokerage can be left with nobody answering for its
+  listings until staff notice. Expiry notices then go to no one.
+- **Bringing back an expired listing.** Closed, canceled and expired listings are changed
+  only by MLS staff, whatever the status-change setting says.
+- **An MLS's own names for statuses.** The setting is by standard status.
+- **A broker's view of a listing's change history,** which is for MLS staff today.
+- **An assistant entering a new listing** for their agent. An assistant works on
+  listings the agent already has.
 - **Teams.**
 - **Approval before publication,** where a brokerage or MLS wants it.
 
-Open question: does the MLS set these permissions for everyone, or does it set limits
-within which each brokerage decides? Start with a few fixed roles. Nothing so far
-justifies a general permission editor.
+Open question, partly answered: the MLS sets these permissions for everyone, through
+three fixed positions and two settings. Whether each brokerage should decide within
+limits the MLS sets is still open. Nothing so far justifies a general permission editor.
 
 ## Search
 

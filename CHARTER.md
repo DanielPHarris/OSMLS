@@ -941,6 +941,60 @@ The maintainer has since added one phase:
     closing, and any other automatic status change; telling outside systems that a listing
     has left the public feed; which status changes an agent may make, as a setting.
 
+11. Authority. A brokerage's own people run its listings: a responsible broker and
+    managers answer for them, a listing changes hands on record, an agent can have an
+    assistant, and an office can be closed in one sitting.
+
+    Approved by the maintainer on 2026-12-18. Seven steps on one branch, reviewed after
+    each, with one pull request for the phase.
+
+    | Step | Delivers | Status |
+    | --- | --- | --- |
+    | 1 | A brokerage is a record, and each listing records the brokerage that holds it, the office that services it and its agent. Regrouping offices no longer moves a listing | Built 2026-12-18 and reviewed |
+    | 2 | Positions in a brokerage (responsible broker, manager, administrator), held for an office or the whole brokerage, and brokerage staff as a kind of member | Built 2026-12-18 and reviewed |
+    | 3 | A position gives authority over the listings it reaches, recorded with each change. The responsible broker and managers are shown when an agreement ends. Where the agent cannot be told of an expiry, the responsible broker is told in their place | Built 2026-12-18 and reviewed |
+    | 4 | Who may make each change of a listing's status is a setting: the agent, the office, or MLS staff | Built 2026-12-18 and reviewed |
+    | 5 | A listing is reassigned within its brokerage by whoever answers for it, or transferred to another brokerage by MLS staff on recorded authorization | Built 2026-12-19 and reviewed |
+    | 6 | Assistants, appointed as the MLS's setting says, with one agent's own listings and nothing more | Built 2026-12-19 and reviewed |
+    | 7 | An office is closed in one sitting: its people moved or suspended and its listings dealt with, all of it or none of it | Built 2026-12-19 and reviewed |
+
+    Rules across the phase:
+    - **A listing never moves by itself.** Not when its agent leaves or is suspended, not
+      when its office changes brokerage, and not when a position ends. Each change of
+      hands is made by a person, with a reason, and is in the listing's history.
+    - **A position is something a person holds, not a kind of account.** A responsible
+      broker is replaced with no listing, member or permission touched but the position.
+    - **OSMLS never works out who a responsible broker is.** Until staff appoint one there
+      is none, and an installation that upgrades behaves as before until someone is.
+    - **Authority is read when it is used.** It ends at once with the position, a
+      suspension, or either the person or the listing's office leaving the brokerage. A
+      form opened before and sent after saves nothing.
+    - **What was reviewed is what is done.** A transfer, a bulk reassignment and the
+      closing of an office are each held to what the person was shown. If it has changed,
+      nothing is saved and they look again.
+    - **An assistant has one agent's own listings.** Nothing from a position that agent
+      holds, nothing the agent may not do, and nothing passed along.
+    - **The date an agreement ends** is shown to the listing agent, the responsible broker
+      and managers, and MLS staff. Not to an administrator or an assistant.
+    - **Every access decision is made on the server,** and each new power is tested for
+      someone it is given to and for someone it is not.
+
+    Two more rules became settings because MLSs differ on them: who may make each status
+    change, and how an assistant is appointed. As installed, each gives nobody anything
+    they did not have.
+
+    The maintainer walked through an agent changing firms, an agent suspended, and an
+    office closing, by hand, on 2026-12-19. What that found was corrected: the closing
+    screen was rebuilt around ticking people and listings and acting on those ticked,
+    each listing needing a new agent can be given to a different one, and four messages
+    that were wrong, late or missing were put right.
+
+    Not included: brokers appointing people to positions, or releasing and accepting
+    transfers themselves; teams; an MLS's own names for statuses; an agent or broker
+    bringing back an expired listing; an assistant entering new listings; telling MLS
+    staff when a brokerage is left with no responsible broker able to act; licence and
+    membership data.
+
 Nothing else is planned here until the maintainer sets a new scope. Other ideas are
 kept in [docs/proposals](docs/proposals/README.md) and are not commitments.
 

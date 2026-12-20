@@ -26,6 +26,7 @@ import {
   MEDIA_CATEGORIES,
   MEMBER_STATUSES,
   OFFICE_STATUSES,
+  POSITIONS,
   PROPERTY_TYPES,
   ROLES,
   BUYER_REPRESENTATIONS,
@@ -42,6 +43,22 @@ import {
 
 const timestamptz = () => timestamp({ withTimezone: true, mode: "date" });
 
+/** Stands for a brokerage not named in an insert. The database replaces it before the row is stored (migration 0025). */
+const NOT_GIVEN = sql`'00000000-0000-0000-0000-000000000000'::uuid`;
+
+/**
+ * A brokerage: the firm that holds listing agreements, and that offices belong
+ * to. It is a record of its own, and not worked out from how offices are
+ * grouped, so that regrouping offices can never move a listing from one firm
+ * to another. A listing names the brokerage that holds it (Property).
+ */
+export const brokerage = pgTable("OsmlsBrokerage", {
+  BrokerageKey: uuid().primaryKey().defaultRandom(),
+  BrokerageName: text().notNull(),
+  OriginalEntryTimestamp: timestamptz().notNull().defaultNow(),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
+
 export const office = pgTable(
   "Office",
   {
@@ -53,6 +70,13 @@ export const office = pgTable(
     // the rules tying an office's status to its agents and branches, are kept by
     // src/lib/offices.ts, which makes every such change one at a time.
     MainOfficeKey: uuid().references((): AnyPgColumn => office.OfficeKey),
+    // The brokerage this office belongs to. A branch belongs to its main office's (offices.ts keeps that so).
+    // Left out of an insert, the database fills it in: the main office's brokerage, or a new one named for the
+    // office (migration 0025). NOT_GIVEN is how "left out" reaches the database.
+    OsmlsBrokerageKey: uuid()
+      .notNull()
+      .default(NOT_GIVEN)
+      .references(() => brokerage.BrokerageKey),
     OfficeStatus: text().notNull().default("Active"),
     OfficePhone: text(),
     OfficeCity: text(),
@@ -213,6 +237,13 @@ export const property = pgTable(
     ListOfficeKey: uuid()
       .notNull()
       .references(() => office.OfficeKey),
+    // The brokerage that holds the listing agreement. Three separate facts: this, the office that services the
+    // listing (ListOfficeKey), and the agent assigned to it (ListAgentKey). It is set when the listing is made, to
+    // its office's brokerage, and after that changes only by a transfer. Regrouping offices never changes it.
+    OsmlsBrokerageKey: uuid()
+      .notNull()
+      .default(NOT_GIVEN)
+      .references(() => brokerage.BrokerageKey),
 
     // The buyer's side of a sale. Null on a listing that has not closed, and on one closed before this was asked.
     OsmlsBuyerRepresentation: text(),
@@ -384,6 +415,14 @@ export const historyTransactional = pgTable(
     // True when MLS staff, rather than the listing agent, made the change.
     OsmlsStaffCorrection: boolean().notNull().default(false),
     OsmlsCorrectionReason: text(),
+    // The position a member made the change by, where it was not as the listing's own agent or as MLS staff:
+    // "Responsible Broker", "Manager" or "Administrator". Kept as it was then, whatever they hold since.
+    OsmlsCapacity: text(),
+    // Where the change was made by an assistant: the agent whose listing it is, for whom they acted. OsmlsCapacity is then "Assistant".
+    OsmlsOnBehalfOfMemberKey: uuid().references(() => member.MemberKey),
+    OsmlsOnBehalfOfMemberID: text(),
+    // For a listing transferred to another brokerage: on whose word, as MLS staff wrote it. OSMLS does not decide whose is enough.
+    OsmlsAuthorizedBy: text(),
     // True when OSMLS made the change by itself, by a rule, with no person acting. It is never given a member's name:
     // a made-up account could be suspended or edited, and would make an automatic change look like someone's decision.
     OsmlsChangedBySystem: boolean().notNull().default(false),
@@ -399,6 +438,12 @@ export const historyTransactional = pgTable(
         THEN ${t.ChangedByMemberKey} IS NULL AND ${t.ChangedByMemberID} IS NULL AND ${t.OsmlsRule} IS NOT NULL AND length(trim(${t.OsmlsRule})) > 0 AND NOT ${t.OsmlsStaffCorrection}
         ELSE ${t.ChangedByMemberKey} IS NOT NULL AND ${t.ChangedByMemberID} IS NOT NULL AND ${t.OsmlsRule} IS NULL AND ${t.OsmlsRuleVersion} IS NULL
       END`,
+    ),
+    check("HistoryTransactional_OsmlsCapacity_valid", sql`${t.OsmlsCapacity} IS NULL OR (${t.OsmlsCapacity} IN (${sql.raw([...POSITIONS, "Assistant"].map((p) => `'${p}'`).join(", "))}) AND NOT ${t.OsmlsStaffCorrection} AND NOT ${t.OsmlsChangedBySystem})`),
+    // An assistant's change always says for whom, and nobody else's does.
+    check(
+      "HistoryTransactional_assistant_acts_for_someone",
+      sql`(${t.OsmlsCapacity} IS NOT DISTINCT FROM 'Assistant') = (${t.OsmlsOnBehalfOfMemberKey} IS NOT NULL) AND (${t.OsmlsOnBehalfOfMemberKey} IS NULL) = (${t.OsmlsOnBehalfOfMemberID} IS NULL)`,
     ),
     check(
       "HistoryTransactional_correction_has_reason",
@@ -705,6 +750,44 @@ export const dataRequest = pgTable(
 
 export type Media = typeof media.$inferSelect;
 /**
+ * Who holds, or has held, a position in a brokerage (lookups.ts, POSITIONS).
+ * A row is never removed and its member never changed: a position is ended by
+ * giving the row an end, and given to someone else by a new row. So a brokerage
+ * replaces its responsible broker without a listing, a member or a permission
+ * being touched, and what the last one did stays recorded as theirs.
+ *
+ * OfficeKey null is the whole brokerage. Positions are given and ended only
+ * through positions.ts, which also writes each to the member's history.
+ */
+export const position = pgTable(
+  "OsmlsPosition",
+  {
+    PositionKey: uuid().primaryKey().defaultRandom(),
+    MemberKey: uuid()
+      .notNull()
+      .references(() => member.MemberKey),
+    Position: text().notNull(),
+    BrokerageKey: uuid()
+      .notNull()
+      .references(() => brokerage.BrokerageKey),
+    OfficeKey: uuid().references(() => office.OfficeKey),
+    StartTimestamp: timestamptz().notNull().defaultNow(),
+    EndTimestamp: timestamptz(),
+  },
+  (t) => [
+    check("OsmlsPosition_Position_valid", sql.raw(`"Position" IN (${sqlList(POSITIONS)})`)),
+    check("OsmlsPosition_ends_after_it_starts", sql`${t.EndTimestamp} IS NULL OR ${t.EndTimestamp} >= ${t.StartTimestamp}`),
+    // One responsible broker at a time for each office, and one for each brokerage as a whole.
+    uniqueIndex("OsmlsPosition_one_responsible_broker_an_office").on(t.OfficeKey).where(sql`"Position" = 'Responsible Broker' AND "EndTimestamp" IS NULL AND "OfficeKey" IS NOT NULL`),
+    uniqueIndex("OsmlsPosition_one_responsible_broker_a_brokerage").on(t.BrokerageKey).where(sql`"Position" = 'Responsible Broker' AND "EndTimestamp" IS NULL AND "OfficeKey" IS NULL`),
+    // Nobody holds the same position twice over for the same office, or for the same brokerage as a whole.
+    uniqueIndex("OsmlsPosition_once_each_an_office").on(t.MemberKey, t.Position, t.OfficeKey).where(sql`"EndTimestamp" IS NULL AND "OfficeKey" IS NOT NULL`),
+    uniqueIndex("OsmlsPosition_once_each_a_brokerage").on(t.MemberKey, t.Position, t.BrokerageKey).where(sql`"EndTimestamp" IS NULL AND "OfficeKey" IS NULL`),
+    index("OsmlsPosition_member_idx").on(t.MemberKey),
+  ],
+);
+
+/**
  * The date a listing's agreement ends. Kept apart from the listing on purpose:
  * it is confidential, for the listing agent and MLS staff only, and a great many
  * places read whole listings. Nothing that reads a listing can hand it on by
@@ -749,6 +832,70 @@ export const expirationSettings = pgTable(
     check("OsmlsExpirationSettings_ExpiresAfterDays_is_an_object", sql`jsonb_typeof(${t.ExpiresAfterDays}) = 'object'`),
     check("OsmlsExpirationSettings_NoticeDays_range", sql`${t.NoticeDays} BETWEEN 0 AND 60`),
   ],
+);
+
+/**
+ * An assistant: a member appointed to one agent, who may then do to that
+ * agent's own listings what the agent may do as their agent, and nothing more
+ * (access.ts, assistsWith). One row for each appointment, kept when it ends.
+ * Appointments are made and ended only through assistants.ts, which writes
+ * each to both members' histories.
+ */
+export const assistant = pgTable(
+  "OsmlsAssistant",
+  {
+    AssistantKey: uuid().primaryKey().defaultRandom(),
+    // The agent assisted, and the member assisting them.
+    AgentKey: uuid().notNull().references(() => member.MemberKey),
+    AssistantMemberKey: uuid().notNull().references(() => member.MemberKey),
+    // The brokerage both were with when it was made. It counts for nothing once either is not.
+    BrokerageKey: uuid().notNull().references(() => brokerage.BrokerageKey),
+    // Requested: named by the agent, awaiting approval, and counting for nothing. Active. Ended: was active. Declined: never was.
+    Status: text().notNull(),
+    RequestedTimestamp: timestamptz().notNull().defaultNow(),
+    StartTimestamp: timestamptz(),
+    EndTimestamp: timestamptz(),
+  },
+  (t) => [
+    check("OsmlsAssistant_Status_valid", sql`${t.Status} IN ('Requested', 'Active', 'Ended', 'Declined')`),
+    check("OsmlsAssistant_not_oneself", sql`${t.AgentKey} <> ${t.AssistantMemberKey}`),
+    check("OsmlsAssistant_dates_match_status", sql`(${t.Status} IN ('Ended', 'Declined')) = (${t.EndTimestamp} IS NOT NULL) AND (${t.Status} IN ('Active', 'Ended')) = (${t.StartTimestamp} IS NOT NULL)`),
+    uniqueIndex("OsmlsAssistant_one_open_each").on(t.AgentKey, t.AssistantMemberKey).where(sql`${t.Status} IN ('Requested', 'Active')`),
+    index("OsmlsAssistant_assistant_idx").on(t.AssistantMemberKey),
+  ],
+);
+
+/** How an assistant is appointed at this MLS: by the agent alone, by the agent with a broker's approval, or by MLS staff. Kept like the other rules: a version for each change. */
+export const assistantSettings = pgTable(
+  "OsmlsAssistantSettings",
+  {
+    Version: integer().primaryKey(),
+    AppointedBy: text().notNull(),
+    ChangedByMemberKey: uuid().references(() => member.MemberKey),
+    Reason: text(),
+    ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [check("OsmlsAssistantSettings_AppointedBy_valid", sql`${t.AppointedBy} IN ('Agent', 'Broker', 'Staff')`)],
+);
+
+/**
+ * Who may make each change of a listing's status: this MLS's policy, kept like
+ * the expiry rules. A row for each change staff make, never edited, so that
+ * what the rule was on any day can be read back. Version 1 is what OSMLS did
+ * before this was a setting (rules/status.ts, STATUS_TRANSITIONS).
+ */
+export const statusChangeSettings = pgTable(
+  "OsmlsStatusChangeSettings",
+  {
+    Version: integer().primaryKey(),
+    // For a status a listing is in, and one it might go to: "Agent" or "Office". A change not named is for MLS staff.
+    Rules: jsonb().$type<Record<string, Record<string, string>>>().notNull(),
+    // Null only for the first version, which the installation makes.
+    ChangedByMemberKey: uuid().references(() => member.MemberKey),
+    Reason: text(),
+    ModificationTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [check("OsmlsStatusChangeSettings_Rules_is_an_object", sql`jsonb_typeof(${t.Rules}) = 'object'`)],
 );
 
 export type HistoryRow = typeof historyTransactional.$inferSelect;

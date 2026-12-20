@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { roleLabel } from "@/lib/lookups";
 import Link from "next/link";
 import { signOut } from "./actions";
 import { AdminMenu } from "@/components/admin-menu";
@@ -24,6 +25,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         { href: "/saved-searches", label: "Saved searches" },
         { href: "/collections", label: "Collections" },
         ...(current.OsmlsRole === "agent" ? [{ href: "/search?mine=1&s=1", label: "My listings" }, { href: "/drafts", label: "My drafts" }, newListing] : []),
+        // Brokerage staff have no listings of their own: what they work on is on their Assistants page. An agent reaches
+        // theirs, and a broker the listings they answer for, from My listings, so that this line stays one line.
+        ...(current.OsmlsRole === "brokerage" ? [{ href: "/assistants", label: "Assistants" }] : []),
       ]
     : [];
   const admin: MenuLink[] = current
@@ -34,10 +38,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         ...(can(current, "imports") ? [{ href: "/admin/imports", label: "Imports" }] : []),
         ...(can(current, "data") ? [{ href: "/admin/data-access", label: "Data access" }] : []),
         ...(isStaff(current) ? [{ href: "/admin/expiration", label: "Listing expiry" }] : []),
-        ...(can(current, "settings") ? [{ href: "/admin/settings", label: "Settings" }, { href: "/admin/operations", label: "Operations" }] : []),
+        ...(can(current, "settings")
+          ? [{ href: "/admin/status-changes", label: "Status changes" }, { href: "/admin/assistants", label: "Assistants" }, { href: "/admin/settings", label: "Settings" }, { href: "/admin/operations", label: "Operations" }]
+          : []),
       ]
     : [];
-  const who = current ? `${current.MemberFullName} · ${current.OsmlsRole === "staff" ? "MLS staff" : "Agent"}` : "";
+  const who = current ? `${current.MemberFullName} · ${roleLabel(current.OsmlsRole)}` : "";
   const signOutButton = (
     <form action={signOut}>
       <button className="btn-secondary !px-3 !py-1">Sign out</button>

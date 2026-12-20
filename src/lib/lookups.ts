@@ -45,8 +45,11 @@ export const MEDIA_CATEGORIES = ["Photo", "Document"] as const;
 export const DOCUMENT_PERMISSIONS = ["Agent Only", "Office Only", "Private"] as const;
 export type DocumentPermission = (typeof DOCUMENT_PERMISSIONS)[number];
 export const DOCUMENT_PERMISSION_LABELS: Record<DocumentPermission, string> = {
-  "Agent Only": "Listing agent only",
-  "Office Only": "Listing office only",
+  // Each says who is shown the document. "Brokerage positions" are the responsible broker, managers and
+  // administrators whose position reaches the listing (access.ts, authorityOver). The assistant is the listing
+  // agent's (assistsWith). MLS staff see every document.
+  "Agent Only": "Listing agent, their assistant, and brokerage positions",
+  "Office Only": "Listing office, the agent's assistant, and brokerage positions",
   Private: "All MLS members",
 };
 /** A new document is as restricted as it can be until someone chooses otherwise. */
@@ -84,10 +87,38 @@ export const LOCK_BOX_TYPES = [
   "Supra",
 ] as const;
 
-// OSMLS roles. "Listing agent" is not a separate role: it is the agent named in
-// ListAgentKey on a given listing.
-export const ROLES = ["agent", "staff"] as const;
+// What kind of member someone is. "Listing agent" is not a kind: it is the agent
+// named in ListAgentKey on a given listing. Nor is "broker": that is a position
+// someone holds (POSITIONS), and the kind does not change when the position does.
+//
+//   agent      Licensed to list and sell. In an office.
+//   brokerage  Works for a brokerage and is not an agent: an administrator or an
+//              assistant. In an office. Can never be a listing's agent, and can
+//              do nothing with listings until given a position or made someone's
+//              assistant.
+//   staff      Works for the MLS. In no office.
+export const ROLES = ["agent", "brokerage", "staff"] as const;
 export type Role = (typeof ROLES)[number];
+export const ROLE_LABELS: Record<Role, string> = { agent: "Agent", brokerage: "Brokerage staff", staff: "MLS staff" };
+export const roleLabel = (role: string): string => ROLE_LABELS[role as Role] ?? role;
+/** Whether a member of this kind belongs to an office. */
+export const inAnOffice = (role: string): boolean => role === "agent" || role === "brokerage";
+
+/**
+ * Positions in a brokerage. A position is something a person holds, and is put
+ * into and taken out of; who they are, and their record, does not change with
+ * it. Each is held for one office or for the whole brokerage. Fixed: an MLS
+ * does not make up its own.
+ *
+ *   Responsible Broker  Answers for the office, or for the whole brokerage. One
+ *                       at a time for each. An agent.
+ *   Manager             May do what the responsible broker may, without
+ *                       answering for the office. An agent.
+ *   Administrator       May work on the office's listings as its agents can. An
+ *                       agent, or brokerage staff.
+ */
+export const POSITIONS = ["Responsible Broker", "Manager", "Administrator"] as const;
+export type Position = (typeof POSITIONS)[number];
 
 /**
  * What an MLS staff account may administer. Each is held by an individual
@@ -136,3 +167,10 @@ export type RelistingLinkMode = (typeof RELISTING_LINK_MODES)[number];
 
 /** Separates the chosen values of a multiple-choice field when it travels as one string. */
 export const MULTI_VALUE_SEPARATOR = "|";
+
+/** Which kinds of member may hold each position. The responsible broker and a manager are agents. */
+export const MAY_HOLD: Record<Position, readonly string[]> = {
+  "Responsible Broker": ["agent"],
+  Manager: ["agent"],
+  Administrator: ["agent", "brokerage"],
+};

@@ -57,7 +57,7 @@ test("staff add a member, who sets a password and signs in; suspending them ends
   await add.getByLabel("Email").fill(NEW_EMAIL);
   await add.getByLabel("Member ID").fill(MEMBER_ID);
   await add.getByLabel("Role").selectOption("agent");
-  await add.getByLabel("Office (agents only)").selectOption({ label: "Harborview Realty (Demo)" });
+  await add.getByLabel("Office (agents and brokerage staff)").selectOption({ label: "Harborview Realty (Demo)" });
   await add.getByRole("button", { name: "Add member" }).click();
   await expect(add.getByRole("status")).toHaveText(`Newly Added${run} was added.`);
   await expect(add).toContainText(`A link to set a password was emailed to ${NEW_EMAIL}.`);

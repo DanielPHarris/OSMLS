@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, type Tx } from "../db";
-import { draftPhoto, historyTransactional, listingDraft, media, member, office, type Member, type Property } from "../db/schema";
+import { brokerage, draftPhoto, historyTransactional, listingDraft, media, member, office, type Member, type Property } from "../db/schema";
 import { DRAFT_BUILT_IN, notFor, questionsFor } from "./entry-form";
 import { listFieldDefinitions } from "./field-definitions";
 import { fieldsFor, type Answers, type FieldDefinition } from "./listing-fields";
@@ -296,11 +296,16 @@ export async function removeDraftPhoto(actor: Actor, draftKey: string, photoKey:
  * Everything the review screen is given to show, and nothing it is not, with a
  * seal that stands for all of it. The screen has no other source, so whatever it
  * comes to show is sealed too. If any of it has changed by the time the agent
- * publishes, down to what a field or their office is called, the seal differs
- * and they look again.
+ * publishes, down to what a field or their office is called, or which
+ * brokerage that office belongs to, the seal differs and they look again.
  */
 async function reviewOf(tx: Tx, memberKey: string, draft: Draft, today: string) {
-  const [by] = await tx.select({ agent: member, office }).from(member).innerJoin(office, eq(office.OfficeKey, member.OfficeKey)).where(eq(member.MemberKey, memberKey));
+  const [by] = await tx
+    .select({ agent: member, office, brokerage })
+    .from(member)
+    .innerJoin(office, eq(office.OfficeKey, member.OfficeKey))
+    .innerJoin(brokerage, eq(brokerage.BrokerageKey, office.OsmlsBrokerageKey))
+    .where(eq(member.MemberKey, memberKey));
   if (!by) throw new ListingError("Only agents can enter listings.");
   const photos = await photosOf(tx, draft.DraftKey);
   const definitions = await listFieldDefinitions(tx);
@@ -316,6 +321,9 @@ async function reviewOf(tx: Tx, memberKey: string, draft: Draft, today: string) 
     definitions: fieldsFor(definitions, read.type).map((d) => ({ name: d.name, label: d.label, kind: d.kind, propertyTypes: [read.type], retired: false })),
     agent: { MemberFullName: by.agent.MemberFullName, MemberMlsId: by.agent.MemberMlsId, MemberEmail: by.agent.MemberEmail, MemberDirectPhone: by.agent.MemberDirectPhone },
     office: { OfficeKey: by.office.OfficeKey, OfficeName: by.office.OfficeName, OfficeMlsId: by.office.OfficeMlsId },
+    // The brokerage that will hold the listing: the office's, as it is now. The office can go to another brokerage
+    // and still be the same office, so it is sealed for itself, and the agent looks again if it has changed.
+    brokerage: { BrokerageKey: by.brokerage.BrokerageKey, BrokerageName: by.brokerage.BrokerageName },
     photoKeys: photos.map((p) => p.PhotoKey),
     problems,
     setAside,
@@ -367,7 +375,7 @@ export async function publishDraft(actor: Actor, draftKey: string, seal: string,
 
     const input = validatedNewListing({ ...read.given, StandardStatus: status }, today);
     await takePropertyTurns(tx, propertyTurnKeys(input));
-    const created: Property = await createListingIn(tx, { input, answers: read.described, listingAgent: actor, actor, now, today });
+    const created: Property = await createListingIn(tx, { input, answers: read.described, listingAgent: actor, actor, now, today, heldBy: shown.brokerage.BrokerageKey });
     if (photos.length > 0) {
       await tx.insert(media).values(photos.map((p, i) => ({ ResourceRecordKey: created.ListingKey, MediaType: p.MediaType, Order: i + 1, OsmlsStoragePath: p.OsmlsStoragePath, ModificationTimestamp: now })));
       await tx.insert(historyTransactional).values({

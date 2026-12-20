@@ -10,11 +10,17 @@ MLS staff can add a member, change
 a member's details and role, and suspend or reinstate a member's access, at
 **Administration**, then **Members**. Offices and brokerages, and staff permissions, are described below.
 
-- **Who may.** Staff who hold "Manage members", for agents; staff accounts take
+- **Three kinds of member.** An **agent** enters and services listings. **Brokerage
+  staff** work for a brokerage and are not agents: they belong to an office, sign in,
+  see what any member sees, and cannot enter or change a listing. **MLS staff** run
+  the MLS and belong to no office.
+- **Who may.** Staff who hold "Manage members", for agents and brokerage staff, and
+  for changing a member between those two; staff accounts, and making anyone MLS
+  staff or MLS staff anything else, take
   "Manage staff" (see staff permissions below). For anyone else these pages and
   actions answer "not found".
-- **Adding a member.** Name, email, member ID, role, phone, and for an agent an
-  office. The member record and the sign-in identity are made together or not at
+- **Adding a member.** Name, email, member ID, role, phone, and for an agent or
+  brokerage staff an office. The member record and the sign-in identity are made together or not at
   all. There is still no public sign-up.
 - **Passwords.** Staff never choose or see one. A new member is emailed a link to
   set their own: it works once, for 24 hours, and only a hash of it is stored.
@@ -91,11 +97,18 @@ office, and move an agent from one office to another, at **Offices** in the page
 header and on each member's page.
 
 - **Who may.** Staff who hold "Manage offices".
-- **A brokerage is a main office and its branches**, one level deep. A branch's
-  main office must itself be a main office, an office with branches cannot become
-  a branch, and an office cannot be its own main office.
-- **Grouping changes no one's access.** Office-only documents and showing details
-  stay with the one office named on a listing, not its brokerage.
+- **A brokerage is a record of its own.** It has a name, and offices belong to it:
+  a main office and its branches, one level deep, or an office standing alone. A
+  branch's main office must itself be a main office, an office with branches
+  cannot become a branch, and an office cannot be its own main office. An office
+  entered alone begins a brokerage named for it.
+- **A listing records three things:** the brokerage that holds its agreement, the
+  office that services it, and the agent assigned to it. The first is set when the
+  listing is made, to its office's brokerage, and does not change when offices are
+  regrouped.
+- **Office-only documents and showing details** stay with the one office named on a
+  listing, not its whole brokerage, and only while that office is still with the
+  brokerage that holds the listing.
 - **An active agent is always in an active office.** An office with active agents
   cannot be deactivated; staff move or suspend them first. An inactive office
   cannot be given an agent by any route: adding a member, making MLS staff an
@@ -119,13 +132,23 @@ header and on each member's page.
   them see of colleagues' listings goes on their next request, including in a
   session already open, and the new office's comes. Saved work, client links, and
   alerts are untouched.
-- **Changing an office's brokerage** needs a reason. A listing is held by the
-  brokerage its office belongs to, so putting an office under another main office
-  changes which brokerage holds its listings, and with that who may change them and
-  read their private details. Where the office has open listings, the screen says
-  how many, and the change is refused until staff confirm they are authorized to
-  make it. The number is kept with the reason. No listing is transferred by this;
-  it is meant for correcting how offices are grouped.
+- **Changing an office's brokerage** needs a reason. Put under another main office,
+  the office joins that office's brokerage; made a main office again, it begins a
+  brokerage of its own. **Its listings do not move.**
+  - The brokerage that held them still holds them.
+  - The office that left, and everyone in it, can no longer change them or see what
+    is confidential in them: agent-only and office-only documents, showing details
+    once off the market, and when the agreement ends.
+  - The brokerage the office joined has no authority over them.
+  - Their history and days on market are untouched.
+
+  Where the office has open listings, the screen says how many and what follows,
+  and the change is refused until staff confirm they are authorized to make it.
+  The number is kept with the reason. Afterwards the office's page says how many
+  listings it services that another brokerage holds, and offers staff their
+  transfer (see "A listing changing hands" below). Until each is transferred or
+  reassigned, the brokerage that holds it works on it through its responsible
+  broker and managers.
 - **Changes OSMLS makes by itself.** A listing's history can record a change that
   no person made: it shows OSMLS as the author, with the rule that was applied in
   words, and where the rule came from settings, which version of them. OSMLS is
@@ -140,8 +163,222 @@ header and on each member's page.
   move, a reinstatement, and a regrouping against a deactivation.
 - **No deletion.** Listings and history refer to offices.
 
-Not included: brokerage-wide access, broker or office-manager roles, moving
-listings between offices, bulk moves, and licence or membership data.
+### Positions
+
+A position is something a person holds in a brokerage. It is not a kind of account.
+Staff who hold "Manage offices" put a member into a position, and take them out, on
+the office's page, each time with a reason.
+
+- **Three positions:** Responsible Broker, Manager, and Administrator. Each is held
+  for one office or for the whole brokerage. A person may hold more than one.
+- **Who can hold one.** An active member with that brokerage. A responsible broker
+  and a manager are agents. An administrator is an agent or brokerage staff.
+- **One responsible broker at a time,** for each office and for the whole brokerage.
+  Putting someone in where there is one already replaces them in the same act. The
+  one replaced keeps their account, their listings and their history: only the
+  position changes hands, and each of their records says so.
+- **Who answers for an office:** its own responsible broker, or failing that the
+  responsible broker for the whole of its brokerage. The office's page says who.
+- **Nobody is appointed for you.** After an upgrade, and for a new brokerage, there
+  is no responsible broker until staff put one in. Nothing stops working without one.
+- **A brokerage with agents keeps its responsible broker.** Once the whole brokerage
+  has one, they are replaced, not removed: ending the position, moving them to
+  another brokerage, or making them brokerage staff is refused until someone else
+  holds it. Suspending them is never refused. While suspended they keep the position
+  and it counts for nothing.
+- **What ends a position without anyone ending it:** its holder leaving the
+  brokerage, its holder becoming a kind of member that cannot hold it, and its
+  office going to another brokerage. Moving between offices of one brokerage ends
+  nothing. Each ending is recorded on the member with the reason.
+### What a position allows
+
+A position gives authority over listings, as far as it reaches.
+
+- **How far it reaches.** A position held for one office reaches the listings
+  serviced from that office. One held for the whole brokerage reaches every listing
+  the brokerage holds. In both cases only listings held by that brokerage: an
+  office that has joined from another brokerage brings no listings under it.
+- **What all three may do.** Work on a listing as its agent can: change its fields
+  and status, and add, change and remove its photos and documents. They are shown
+  its documents, showing details and compliance flags as its agent is.
+- **Where it stops.** At what the agent may do. A listing that has ended, or whose
+  agreement has run out, is still changed only by MLS staff, as a correction.
+- **The date an agreement ends** is shown to the responsible broker and managers,
+  who may extend it as the agent may. An administrator is not shown it, is not
+  asked it, and cannot change it; the date recorded stays when they save. The same
+  goes for an agent's assistant.
+- **Recorded as theirs.** Each change is in the listing's history under the name of
+  whoever made it, with the position they made it by: "As Manager". The listing's
+  own agent acts as its agent whatever else they hold.
+- **Taken away at once.** Authority is worked out afresh each time something is
+  read or saved. It is gone the moment the position ends, its holder is suspended,
+  its holder leaves the brokerage or can no longer hold it, or the listing's office
+  goes to another brokerage. A form opened before and sent after saves nothing.
+- **Expiry notices.** The agent is told as before. Where the agent cannot be
+  told, because they have left the brokerage or are suspended, the responsible
+  broker is told in their place: the office's own, or failing that the
+  brokerage's. If there is none, or they are suspended too, nobody is told; the
+  listing is on the staff list of agreements needing attention all the same.
+
+### A listing changing hands
+
+A listing never moves by itself: not when its agent leaves or is suspended, and not
+when its office goes to another brokerage. There are two ways it changes hands.
+
+| | Reassigning | Transferring |
+| --- | --- | --- |
+| What it is | Giving the listing to another agent of the brokerage that holds it | Taking the listing to another brokerage |
+| Who does it | A responsible broker or manager whose position reaches the listing, or MLS staff | MLS staff only |
+| Needs | A reason | A reason, and who authorized it |
+| Changes | The listing's agent, and its office to that agent's | Its brokerage, office and agent |
+
+- **Reassigning.** On the listing's page, under **Agent and brokerage**. The agent
+  chosen must be an active agent of the same brokerage. A manager of one office can
+  give a listing only to agents in offices their position reaches; the responsible
+  broker for the whole brokerage can give it to any.
+- **Listings needing an agent.** A responsible broker or manager has a page, linked
+  from **My listings**, listing the open listings they answer for whose agent cannot act: suspended,
+  gone to another brokerage, or in an office that has gone. They can work on each
+  meanwhile, and give all of one agent's to another agent in one go, with one
+  reason. Only the listings the page showed are given. If any of them has changed
+  since, none is given and the page shows them as they now are. Nobody else has
+  this page.
+- **Transferring.** On the listing's page, MLS staff enter the member ID of the
+  agent it goes to. They are then shown which brokerage the listing would go to
+  and what goes with it, and give a reason and who authorized it. OSMLS records
+  whose word it was as staff wrote it; it does not decide whose word is enough.
+  - A transfer is of the listing as staff were shown it. If anything about the
+    listing has changed since, such as another transfer, a document added, or an
+    edit, nothing is transferred and staff look again.
+  - A transfer is held to the brokerage staff were shown. If the agent has gone to
+    another by the time it is sent, nothing is transferred and staff look again.
+    The same holds for listings following an office: if the office is no longer in
+    the brokerage the page showed, nothing is transferred.
+  - The listing's documents, showing instructions and the date its agreement ends
+    go with it and are then seen by the new brokerage's people. The screen says so.
+    Correct or remove first anything that should not go.
+  - The brokerage that held it, and its agents, lose it at once.
+- **After an office changes brokerage,** the office's page lists the listings left
+  with the old brokerage. Staff tick those whose sellers and brokers have agreed to
+  go, and transfer them together, each to the agent it has now. It is all or none.
+  A listing whose agent is not an active agent of the new brokerage is transferred
+  from the listing itself, to an agent staff choose.
+- **What stays the same.** The listing's status, dates, agreement, photos,
+  documents and history. Changing hands by itself does not change a listing's days
+  on market. Where the MLS's market-time settings restart the cumulative count for
+  a change of brokerage between one listing and the next, a transferred listing is
+  counted as the new brokerage's.
+- **A listing that has ended** keeps the agent and brokerage it had.
+- **On record.** Each change is in the listing's history: who was its agent, office
+  and brokerage before and after, each brokerage by name and by its own key so that
+  two of one name are told apart, who made the change and in what position, the
+  reason, and for a transfer who authorized it.
+
+### Closing an office
+
+An office is closed in one sitting, from its page: **Close this office in one
+sitting**. It is for staff who hold both "Manage offices" and "Manage members".
+
+- **One screen,** in three steps. People and listings are dealt with the same way:
+  tick rows, then say what happens to them.
+  1. **Decide what happens to people.** Everyone begins undecided. Tick people,
+     all of them, or the remaining ones, then move them to another active office
+     of the same brokerage or suspend them. Each row then says what will happen
+     to that person and to their listings. To change a decision, tick the person
+     again. Nothing is chosen for you.
+  2. **Resolve listings.** A listing whose agent is moving goes with them and is
+     not asked about. Listings whose agent is suspended, or has already gone, are
+     listed: tick some or all, or the remaining ones, and choose the agent who
+     takes them. All of one agent's listings can go to one person, or be divided
+     among several, or be given one by one.
+  3. **Review, then confirm.** The review says in words what will happen,
+     including who is given which listings. Nothing is saved until you confirm
+     it there, with the reason.
+- A running count shows people moving, people suspended, listings moving with
+  their agents, listings given to another agent, and what is still to decide.
+- Someone leaving for another firm is moved by themself before the office is
+  closed.
+- **Listings.** Each stays with the brokerage that holds it.
+  - A listing whose agent is moved goes with them to their new office. Nothing else
+    about it changes.
+  - A listing whose agent is suspended here, or who already cannot work on it, is
+    given to an agent you choose for it. Every such listing must have one before
+    the office can be closed.
+- **One reason,** recorded on every change: each move, each suspension, each
+  listing, and the office.
+- **All of it or none of it.** Nothing is saved until everything can be. If one
+  choice is missing or cannot be made, nothing changes: nobody is left in a closed
+  office, and no open listing is left serviced from one or with nobody able to
+  work on it.
+- **What you were shown is what is done.** If anyone has joined or left the office,
+  any of its listings has changed, or the office itself has gone to another
+  brokerage, since the screen was drawn, nothing is saved
+  and the screen is shown again as things are.
+- **With the office,** positions held for it end. Positions for the whole brokerage
+  are untouched. A suspended agent's assistants end, as with any suspension; an
+  agent who is moved keeps theirs.
+- **Dealt with first.** An office cannot be closed while it has an active branch,
+  or while it services open listings that another brokerage holds. The screen says
+  which, and nothing can be chosen until it is put right.
+- A listing's days on market are not changed by any of this.
+
+### Assistants
+
+An assistant is a member appointed to one agent. They sign in as themself, and can
+do, to the listings that agent is the listing agent of, what the agent can do as
+their agent. An assistant may be an agent or brokerage staff of the same brokerage.
+
+- **How one is appointed is a setting,** at **Administration**, then **Assistants**,
+  kept by staff who hold "Manage settings", with a reason and a version for each
+  change:
+
+  | Setting | An appointment takes effect when |
+  | --- | --- |
+  | The agent | The agent names them |
+  | The broker | The agent names them, and a responsible broker or manager whose position reaches the agent's office approves |
+  | MLS staff (as installed) | MLS staff make it |
+
+  Staff who hold "Manage members" can appoint an assistant on an agent's page
+  whatever the setting, with a reason. A change of setting decides how the next
+  one is made; those already made stand. A request still waiting for a broker is
+  held to the setting in force when it is approved: once only MLS staff appoint,
+  a broker can decline it and cannot approve it.
+- **Who can end one:** the agent, a responsible broker or manager whose position
+  reaches the agent's office, and staff who hold "Manage members". Agents and
+  brokers do this on their **Assistants** page, linked from **My listings**; staff
+  on the member's page. Brokerage staff have **Assistants** in the menu.
+- **What an assistant has.** For that agent's listings: changing fields and status,
+  photos and documents, and seeing its documents and showing details as the agent
+  does. Their **Assistants** page lists the agents they assist and those
+  agents' open listings.
+- **What an assistant never has.**
+  - The date the listing's agreement ends. They are not shown it, are not asked
+    it, and cannot change it; the date recorded stays when they save. Someone who
+    assists and also holds a manager's or responsible broker's position of their
+    own is shown it by that position.
+  - Anything from a position the agent holds. If the agent is made a manager or
+    the responsible broker, the assistant still has that one person's own listings.
+  - Anything the agent may not do: a status change kept for the office, a listing
+    that has ended, a listing whose agreement has run out.
+  - Anything passed along. If Alex assists Jordan and Riley assists Alex, Riley has
+    Alex's own listings and nothing of Jordan's.
+  - The agent's place: an assistant cannot enter a new listing for the agent,
+    reassign a listing, or name further assistants.
+- **On record.** What an assistant changes is in the listing's history under their
+  own name, "As Assistant, on behalf of" the agent. Each appointment, request,
+  approval and ending is on both members' records.
+- **What ends one without anyone ending it:** either person being suspended; either
+  leaving the brokerage; the agent ceasing to be an agent; either becoming MLS
+  staff; their office going to another brokerage. It does not come back with a
+  reinstatement, and does not follow anyone to another firm: it is made again.
+  Moving between offices of one brokerage ends nothing.
+- **Taken away at once.** Who a member assists is read afresh with each request and
+  again inside each save, so an assistant with a form open when the appointment
+  ends saves nothing.
+
+Not included: brokers appointing their own position holders, brokers releasing
+and accepting transfers themselves, an assistant entering new listings for an
+agent, teams, and licence or membership data.
 
 ## Staff permissions and market-time settings
 
@@ -152,7 +389,7 @@ by individual staff accounts:
 | --- | --- |
 | Manage members | Add, edit, suspend, reinstate and move agents; change their email; send them password links |
 | Manage offices | Add, edit, deactivate and reactivate offices; group them into brokerages |
-| Manage settings | Change the market-time settings |
+| Manage settings | Change the market-time settings, the expiry rules, who may make each status change, and how assistants are appointed |
 | Manage compliance | See and close flags, and say which earlier listing a listing continues (see compliance flags, below) |
 | Manage data access | Add and revoke the outside systems that may read the data exchange feed (see the [data exchange guide](data-exchange.md)) |
 | Import listings | Load new listings from a file on behalf of agents (see [importing new listings](data-exchange.md#importing-new-listings)) |
@@ -260,6 +497,39 @@ the **Listing expiry** screen; those who hold "Manage settings" change its rules
 Not included: agents bringing back their own expired listing, rules that begin on a
 future date or differ by office or property type, closing a pending sale on a date,
 and telling a system that reads the public feed that a listing has left it.
+
+## Who may change a listing's status
+
+Who may move a listing from one status to another is this MLS's policy, kept at
+**Administration**, then **Status changes**, by staff who hold "Manage settings".
+
+- **For each change,** from a status a listing is in to one it might go to, one of:
+
+  | Setting | Who may make the change |
+  | --- | --- |
+  | Agent | The listing agent, and anyone with a position that reaches the listing |
+  | Office | Only the responsible broker or a manager whose position reaches it |
+  | Staff | Only MLS staff, as a correction with a reason |
+
+- **As installed,** and after an upgrade, the setting says what OSMLS did before:
+  the changes a listing agent could make are for the agent, and every other change
+  is for staff. Nothing changes until staff change it.
+- **Changing it** takes a reason and makes a new version. Earlier versions are
+  kept, and the screen lists each change with who made it, when and why. A save
+  based on rules someone else has since changed is refused, and shows the current
+  ones.
+- **It takes effect at once,** for the next change anyone makes. It alters no
+  listing and nothing already done. A form opened before and sent after is held to
+  the rule in force when it is sent.
+- **An office-level change is recorded as made by that position,** "As Manager",
+  even when the manager is also the listing's own agent.
+- **What it does not decide.** MLS staff can always correct any listing. A listing
+  that is Closed, Canceled or Expired is changed only by staff, whatever the
+  setting says. What a status needs, such as a close price and date for Closed, and
+  an agreement that has not run out, is checked as before whoever is acting. The
+  status a new listing may start in is not part of the setting.
+- The setting is by standard status. An MLS's own names for statuses are not yet
+  supported.
 
 ## Compliance flags and relisting links
 
