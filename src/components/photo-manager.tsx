@@ -184,7 +184,7 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
         </label>
       )}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className={`btn focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand ${sending ? "opacity-60" : "cursor-pointer"}`}>
+        <label className={`btn order-last ml-auto focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand ${sending ? "opacity-60" : "cursor-pointer"}`}>
           Add photos
           <input
             type="file"

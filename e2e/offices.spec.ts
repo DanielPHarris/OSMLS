@@ -688,6 +688,9 @@ test("staff close an office in one sitting: its people moved or suspended, its l
     await toGive.first().getByRole("checkbox").check();
     await expect(listingActions).toContainText("1 selected");
     await giveTo(`CLT${run}`);
+    // What the button did is said back, and the row shows who takes it.
+    await expect(page.getByTestId("closing-given")).toHaveText(`1 listing will go to Agent CLT${run}. Nothing is saved until you confirm the closure.`);
+    await expect(page.getByTestId("closing-listings-complete")).toHaveCount(0);
     await expect(toGive.first().getByTestId("closing-recipient")).toHaveText(`Agent CLT${run}`);
     await expect(outcome(`CLL${run}`)).toHaveText("Suspend. 1 of 2 listings still needs a new agent, below.");
     await listingActions.getByRole("button", { name: "Select the remaining 1" }).click();
@@ -716,7 +719,8 @@ test("staff close an office in one sitting: its people moved or suspended, its l
 
   await chooseTaker();
   await expect(outcome(`CLL${run}`)).toHaveText("Suspend. 2 listings given to other agents, below.");
-  await expect(page.getByTestId("closing-listing-counts")).toContainText("0 still to give");
+  await expect(page.getByTestId("closing-listing-counts")).toHaveText("All 2 listings have a new agent chosen.");
+  await expect(page.getByTestId("closing-listings-complete")).toHaveText("Complete");
   await expect(total("listings-given-to-another-agent")).toHaveText("2");
   await expect(total("still-to-decide")).toHaveText("0");
 
