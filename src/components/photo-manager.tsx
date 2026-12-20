@@ -290,14 +290,14 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
       {moved && !waiting && !(draft && saving) && (
         <div className="sticky bottom-0 mt-3 flex flex-wrap items-center gap-3 rounded-md border border-line bg-white p-3 shadow-lg">
           <span className="text-sm font-medium">{unsure.length > 0 ? "This photo order may not be saved." : "The new photo order is not saved yet."}</span>
-          <button type="button" className="btn" disabled={saving || !!sending} onClick={save}>
-            {saving ? "Saving…" : "Save photo order"}
-          </button>
-          <button type="button" className="btn-secondary" disabled={saving} onClick={() => {
+          <button type="button" className="btn-secondary ml-auto" disabled={saving} onClick={() => {
               setArranged(null);
               setResult({});
             }}>
             Undo
+          </button>
+          <button type="button" className="btn" disabled={saving || !!sending} onClick={save}>
+            {saving ? "Saving…" : "Save photo order"}
           </button>
         </div>
       )}

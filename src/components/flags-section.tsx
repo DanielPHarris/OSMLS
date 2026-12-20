@@ -67,7 +67,8 @@ export async function FlagsSection({
                       </span>
                       <FieldError name="note" />
                     </label>
-                    <div className="flex gap-2">
+                    {/* In this order, so that Enter in the note resolves, as it always has. */}
+                    <div className="actions">
                       <button name="state" value="Resolved" className="btn">
                         Resolve
                       </button>

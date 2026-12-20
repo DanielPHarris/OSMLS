@@ -125,11 +125,11 @@ export default async function ComparablesPage({
             in its place.
           </Message>
         )}
-        <div className="flex gap-3">
-          <button className="btn">Find comparables</button>
+        <div className="actions">
           <Link href={`/listings/${subject.ListingKey}/comparables`} className="btn-secondary">
             Reset to defaults
           </Link>
+          <button className="btn">Find comparables</button>
         </div>
       </form>
 

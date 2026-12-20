@@ -82,7 +82,7 @@ export function Done({ message, again, onAgain, children }: { message: string; /
       </div>
       {children}
       {again && (
-        <button type="button" className="btn-secondary" onClick={onAgain}>
+        <button type="button" className="btn-secondary ml-auto flex w-fit" onClick={onAgain}>
           {again}
         </button>
       )}

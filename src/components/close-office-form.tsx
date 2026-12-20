@@ -147,6 +147,9 @@ function Questions({ review }: Pick<Props, "review">) {
             ) : (
               <>
                 <strong>{ticked.length} selected</strong>
+                <button type="button" className="ml-auto text-brand underline" onClick={() => setTicked([])}>
+                  Clear selection
+                </button>
                 {offices.map((o) => (
                   <button key={o.OfficeKey} type="button" className="btn-secondary !px-3 !py-1" onClick={() => apply(o.OfficeKey)}>
                     Move to {o.OfficeName}
@@ -154,9 +157,6 @@ function Questions({ review }: Pick<Props, "review">) {
                 ))}
                 <button type="button" className="btn-secondary !px-3 !py-1" onClick={() => apply(SUSPEND)}>
                   Suspend
-                </button>
-                <button type="button" className="text-brand underline" onClick={() => setTicked([])}>
-                  Clear selection
                 </button>
               </>
             )}
@@ -247,7 +247,10 @@ function Questions({ review }: Pick<Props, "review">) {
                 ) : (
                   <>
                     <strong>{shownTicked.length} selected</strong>
-<AgentPicker
+                    <button type="button" className="ml-auto text-brand underline" onClick={() => setTickedListings([])}>
+                      Clear selection
+                    </button>
+                    <AgentPicker
                       className="w-80 max-w-full"
                       label="Agent to give the ticked listings to"
                       placeholder="Give to… type a name, ID or office"
@@ -257,9 +260,6 @@ function Questions({ review }: Pick<Props, "review">) {
                     />
                     <button type="button" className="btn-secondary !px-3 !py-1" disabled={!chosen} onClick={assign}>
                       Give to this agent
-                    </button>
-                    <button type="button" className="text-brand underline" onClick={() => setTickedListings([])}>
-                      Clear selection
                     </button>
                   </>
                 )}
@@ -339,7 +339,7 @@ function Questions({ review }: Pick<Props, "review">) {
             )}
             <button
               type="button"
-              className="btn"
+              className="btn ml-auto flex w-fit"
               onClick={() => {
                 setAsked(true);
                 if (unresolved === 0) setReviewing(true);
@@ -347,7 +347,7 @@ function Questions({ review }: Pick<Props, "review">) {
             >
               Review closure
             </button>
-            <p className="text-xs text-muted">Nothing is saved yet. You will see exactly what will happen, and confirm it, on the next step.</p>
+            <p className="text-right text-xs text-muted">Nothing is saved yet. You will see exactly what will happen, and confirm it, on the next step.</p>
           </>
         )}
 
@@ -397,11 +397,11 @@ function Questions({ review }: Pick<Props, "review">) {
               <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
               <FieldError name="reason" />
             </label>
-            <div className="flex flex-wrap gap-3">
-              <button className="btn">Confirm office closure</button>
+            <div className="actions">
               <button type="button" className="btn-secondary" onClick={() => setReviewing(false)}>
                 Go back and change
               </button>
+              <button className="btn">Confirm office closure</button>
             </div>
           </div>
         )}

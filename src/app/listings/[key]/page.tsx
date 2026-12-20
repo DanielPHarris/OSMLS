@@ -113,7 +113,7 @@ export default async function ListingPage({
             <StatusBadge status={listing.StandardStatus} />
           </div>
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="actions">
           <Link href={`/listings/${listing.ListingKey}/comparables`} className="btn-secondary">
             Find comparables
           </Link>

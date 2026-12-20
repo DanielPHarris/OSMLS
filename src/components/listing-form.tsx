@@ -83,13 +83,13 @@ function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorre
         </fieldset>
       )}
 
-      <div className="flex gap-3">
-        <button className="btn" disabled={pending}>
-          {pending ? "Saving…" : "Save changes"}
-        </button>
+      <div className="actions">
         <Link href={cancelHref} className="btn-secondary">
           Cancel
         </Link>
+        <button className="btn" disabled={pending}>
+          {pending ? "Saving…" : "Save changes"}
+        </button>
       </div>
     </form>
   );

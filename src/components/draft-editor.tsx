@@ -208,12 +208,12 @@ export function DraftEditor({ draftKey, begun, initial, fields, photos, photoAct
               ),
             }}
           />
-          {first && <p className="text-sm text-amber-900">{first}</p>}
-          <div className="flex flex-wrap gap-3">
-            {review}
+          {first && <p className="text-right text-sm text-amber-900">{first}</p>}
+          <div className="actions">
             <Link href="/drafts" className="btn-secondary">
               Leave and finish later
             </Link>
+            {review}
           </div>
         </div>
         <aside className="card sticky top-32 max-h-[70vh] overflow-auto max-md:hidden" aria-label="What is left" data-testid="left-to-finish">
