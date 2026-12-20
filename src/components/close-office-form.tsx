@@ -381,7 +381,7 @@ function Questions({ review }: Pick<Props, "review">) {
             )}
             <button
               type="button"
-              className="btn ml-auto flex w-fit"
+              className="btn ml-auto mt-5 flex w-fit"
               onClick={() => {
                 setAsked(true);
                 if (unresolved === 0) setReviewing(true);
@@ -439,7 +439,7 @@ function Questions({ review }: Pick<Props, "review">) {
               <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
               <FieldError name="reason" />
             </label>
-            <div className="actions">
+            <div className="actions mt-5">
               <button type="button" className="btn-secondary" onClick={() => setReviewing(false)}>
                 Go back and change
               </button>

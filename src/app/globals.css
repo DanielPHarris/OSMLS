@@ -26,6 +26,8 @@ body {
    * written for this; a group is given "actions". The button of a row of filters stays beside what it filters by.
    */
   form > button:is(.btn, .btn-secondary) { @apply ml-auto flex w-fit; }
+  /* A little more room above it than there is between two fields, where the form is a column of them. Not a button that is all there is of its form. */
+  form:not(.flex, .grid) > :is(label, div, p, fieldset) ~ button:is(.btn, .btn-secondary) { @apply mt-5; }
   .actions { @apply flex flex-wrap items-center justify-end gap-3; }
   .field { @apply mt-1 block w-full rounded-md border border-line bg-white px-3 py-2 text-sm; }
   /*
