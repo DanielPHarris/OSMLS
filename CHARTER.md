@@ -956,7 +956,7 @@ The maintainer has since added one phase:
     | 4 | Who may make each change of a listing's status is a setting: the agent, the office, or MLS staff | Built 2026-12-18 and reviewed |
     | 5 | A listing is reassigned within its brokerage by whoever answers for it, or transferred to another brokerage by MLS staff on recorded authorization | Built 2026-12-19 and reviewed |
     | 6 | Assistants, appointed as the MLS's setting says, with one agent's own listings and nothing more | Built 2026-12-19 and reviewed |
-    | 7 | An office is closed in one sitting: its people moved or suspended and its listings dealt with, all of it or none of it | Built 2026-12-19 |
+    | 7 | An office is closed in one sitting: its people moved or suspended and its listings dealt with, all of it or none of it | Built 2026-12-19 and reviewed |
 
     Rules across the phase:
     - **A listing never moves by itself.** Not when its agent leaves or is suspended, not
@@ -983,8 +983,11 @@ The maintainer has since added one phase:
     change, and how an assistant is appointed. As installed, each gives nobody anything
     they did not have.
 
-    Still to come before the phase is finished: the maintainer's walk through an agent
-    changing firms, an agent suspended, and an office closing, by hand.
+    The maintainer walked through an agent changing firms, an agent suspended, and an
+    office closing, by hand, on 2026-12-19. What that found was corrected: the closing
+    screen was rebuilt around ticking people and listings and acting on those ticked,
+    each listing needing a new agent can be given to a different one, and four messages
+    that were wrong, late or missing were put right.
 
     Not included: brokers appointing people to positions, or releasing and accepting
     transfers themselves; teams; an MLS's own names for statuses; an agent or broker
