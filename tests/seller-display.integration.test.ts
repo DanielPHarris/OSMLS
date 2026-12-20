@@ -273,6 +273,16 @@ describe("an address withheld from the public", () => {
     expect(await getSharedPhoto(token, photo)).not.toBeNull();
   });
 
+  it("gives a client the ZIP code without the four digits that can narrow it to one building", async () => {
+    const listing = await make({ InternetAddressDisplayYN: "no", PostalCode: "96571-4321" });
+    const page = (await getSharedPage(await linkTo({ listing: listing.ListingKey })))!;
+    expect(page.listings[0]).toMatchObject({ PostalCode: "96571", UnparsedAddress: `Address withheld, ${CITY}, WA 96571` });
+    expect(JSON.stringify(page)).not.toContain("4321");
+    // Where the address is shown, the ZIP code is as entered.
+    const shown = await make({ PostalCode: "96571-4321" });
+    expect((await getSharedPage(await linkTo({ listing: shown.ListingKey })))!.listings[0].PostalCode).toBe("96571-4321");
+  });
+
   it("a link already sent loses the address at once, and has it back if the seller relents", async () => {
     const listing = await make();
     const token = await linkTo({ listing: listing.ListingKey });

@@ -45,9 +45,12 @@ export const KEPT_FROM_CLIENTS = "The seller has kept this listing from public d
 export const clientCopyRefusal = (listing: Pick<Property, "StandardStatus" | "OsmlsSeenBy">): string | null =>
   !isOpenToClients(listing) ? KEPT_FROM_CLIENTS : !isClientCopyStatus(listing.StandardStatus) ? `A ${listing.StandardStatus} listing cannot be shared with a client.` : null;
 
+/** A ZIP code without the four digits that can narrow it to one side of a street or one building. */
+export const fiveDigitZip = (postalCode: string): string => postalCode.slice(0, 5);
+
 /** The address a client is given where the seller has withheld the street address: the place, and no more. */
 export const withheldAddress = (listing: Pick<Property, "City" | "StateOrProvince" | "PostalCode">): string =>
-  `Address withheld, ${listing.City}, ${listing.StateOrProvince} ${listing.PostalCode}`;
+  `Address withheld, ${listing.City}, ${listing.StateOrProvince} ${fiveDigitZip(listing.PostalCode)}`;
 
 /**
  * Listing fields copied as they are. Not here, among others: days on market and
@@ -104,7 +107,7 @@ export type ClientListingSource = {
  */
 export function toClientListing(source: ClientListingSource): ClientListing {
   const copy = toMemberCopy(source);
-  return source.listing.InternetAddressDisplayYN ? copy : { ...copy, UnparsedAddress: withheldAddress(source.listing) };
+  return source.listing.InternetAddressDisplayYN ? copy : { ...copy, UnparsedAddress: withheldAddress(source.listing), PostalCode: fiveDigitZip(source.listing.PostalCode) };
 }
 
 /**

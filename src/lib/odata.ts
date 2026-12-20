@@ -37,7 +37,7 @@ export const isPlainText = (v: string) => v.length <= 500 && !/[\u0000-\u001f\u0
 export const isRealMoment = (v: string) => isCalendarDate(v.slice(0, 10)) && !Number.isNaN(Date.parse(v));
 
 export type Comparison = "eq" | "ne" | "gt" | "ge" | "lt" | "le";
-export type Literal = { kind: "null" } | { kind: "string"; value: string } | { kind: "number"; value: number } | { kind: "date"; value: string } | { kind: "moment"; value: string };
+export type Literal = { kind: "null" } | { kind: "string"; value: string } | { kind: "number"; value: number } | { kind: "date"; value: string } | { kind: "moment"; value: string } | { kind: "boolean"; value: boolean };
 export type Filter =
   | { op: "and" | "or"; left: Filter; right: Filter }
   | { op: "not"; operand: Filter }
@@ -131,6 +131,7 @@ const accepts: Record<EdmType, Literal["kind"][]> = {
   "Edm.Decimal": ["number"],
   "Edm.Date": ["date"],
   "Edm.DateTimeOffset": ["moment"],
+  "Edm.Boolean": ["boolean"],
 };
 
 /**
@@ -167,6 +168,7 @@ export function parseFilter(resource: ServedResource, value: string | null, now:
       return { kind: "moment", value: new Date(t.text).toISOString() };
     }
     if (t.kind === "word" && t.text === "null") return { kind: "null" };
+    if (t.kind === "word" && (t.text === "true" || t.text === "false")) return { kind: "boolean", value: t.text === "true" };
     if (t.kind === "word" && t.text === "now()") return { kind: "moment", value: now.toISOString() };
     throw new ODataError(`$filter has "${t.text}" where a value was expected.`);
   };

@@ -199,7 +199,7 @@ export const finishRequest = (requestKey: number, status: number, records: numbe
  * Filtering, ordering, counting and paging are then the same for all three.
  */
 
-const PG_TYPE: Record<EdmType, string> = { "Edm.String": "text", "Edm.Int32": "integer", "Edm.Decimal": "numeric", "Edm.Date": "date", "Edm.DateTimeOffset": "timestamptz" };
+const PG_TYPE: Record<EdmType, string> = { "Edm.String": "text", "Edm.Int32": "integer", "Edm.Decimal": "numeric", "Edm.Date": "date", "Edm.DateTimeOffset": "timestamptz", "Edm.Boolean": "boolean" };
 
 /** A relation given to the database as one JSON value, with the columns named and typed from the allowlist. */
 const relationOf = (alias: string, columns: readonly { name: string; type: EdmType }[], rows: unknown[]): SQL =>
@@ -239,13 +239,15 @@ function output(f: ServedField): SQL {
     case "Edm.DateTimeOffset":
       return sql`to_char(${comparableColumn(f)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
     case "Edm.Int32":
+    case "Edm.Boolean":
       return sql`${column(f)}`;
     default:
       return sql`${column(f)}::text`;
   }
 }
 
-function comparableValue(f: ServedField, v: string | number): SQL {
+function comparableValue(f: ServedField, v: string | number | boolean): SQL {
+  if (f.type === "Edm.Boolean") return sql`${String(v)}::boolean`;
   if (f.type === "Edm.Date") return sql`${v}::date`;
   if (f.type === "Edm.DateTimeOffset") return sql`date_trunc('milliseconds', ${v}::timestamptz)`;
   if (f.type === "Edm.String") return sql`${v}::text`;
@@ -300,6 +302,7 @@ function isPlaceValue(type: EdmType, v: string): boolean {
   if (type === "Edm.DateTimeOffset") return /^\d{4}-\d{2}-\d{2} [0-2]\d:[0-5]\d:[0-5]\d(\.\d{1,6})?[+-]\d{2}(:\d{2}){0,2}$/.test(v) && isCalendarDate(v.slice(0, 10)) && Number(v.slice(11, 13)) < 24;
   // Any text a served field can hold, so that a link made from a record's own values is always accepted.
   if (type === "Edm.String") return isStorableText(v);
+  if (type === "Edm.Boolean") return v === "true" || v === "false";
   return v.length <= 40 && /^-?\d+(\.\d+)?$/.test(v);
 }
 

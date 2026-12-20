@@ -15,9 +15,15 @@ import { CLIENT_COPY_STATUSES } from "./client-copy";
  * records) and narrower than what a member sees: there are no documents, no
  * showing instructions, no lock box details, no contact details for members,
  * and no MLS staff accounts.
+ *
+ * A seller's instructions on who sees a listing are honoured here, by each
+ * feed below, and nowhere else for a feed. A listing kept for its brokerage
+ * alone is in no feed. One kept to members is in the full feed, marked, and not
+ * in the public one. A withheld address is not in the public feed, nor the pin
+ * that would give it away.
  */
 
-export type EdmType = "Edm.String" | "Edm.Int32" | "Edm.Decimal" | "Edm.Date" | "Edm.DateTimeOffset";
+export type EdmType = "Edm.String" | "Edm.Int32" | "Edm.Decimal" | "Edm.Date" | "Edm.DateTimeOffset" | "Edm.Boolean";
 
 export type ServedField = {
   name: string;
@@ -36,9 +42,10 @@ export type ServedField = {
    */
   queryable?: true;
   /**
-   * Set only by a feed (below): what the feed gives in place of the stored
-   * column. It is what is returned and also what is filtered and sorted on, so
-   * a value the feed does not give cannot be found out by querying for it.
+   * What is given in place of a stored column of this name: by a feed (below),
+   * or here for a field that is worked out from another column. It is what is
+   * returned and also what is filtered and sorted on, so a value that is not
+   * given cannot be found out by querying for it.
    */
   given?: string;
 };
@@ -65,12 +72,18 @@ const decimal = (name: string): ServedField => ({ name, type: "Edm.Decimal" });
 const day = (name: string): ServedField => ({ name, type: "Edm.Date" });
 const moment = (name: string): ServedField => ({ name, type: "Edm.DateTimeOffset" });
 const oneOf = (name: string, lookup: string): ServedField => ({ name, type: "Edm.String", lookup });
+const yesNo = (name: string): ServedField => ({ name, type: "Edm.Boolean" });
+
+/** Not kept for its brokerage alone. Such a listing is filed in confidence, and is in no feed. */
+const DISTRIBUTED = `"OsmlsSeenBy" <> 'Listing brokerage only'`;
+const ofDistributedListing = `exists (select 1 from "Property" where "Property"."ListingKey" = "Media"."ResourceRecordKey" and ${DISTRIBUTED})`;
 
 export const SERVED_RESOURCES: readonly ServedResource[] = [
   {
     name: "Property",
     table: "Property",
     key: "ListingKey",
+    only: DISTRIBUTED,
     fields: [
       text("ListingKey"), text("ListingId"), oneOf("StandardStatus", "StandardStatus"), oneOf("PropertyType", "PropertyType"),
       decimal("ListPrice"), decimal("OriginalListPrice"), decimal("ClosePrice"), day("CloseDate"), day("ListingContractDate"), day("OnMarketDate"),
@@ -78,6 +91,9 @@ export const SERVED_RESOURCES: readonly ServedResource[] = [
       oneOf("CountyOrParish", "CountyOrParish"), text("ParcelNumber"), decimal("Latitude"), decimal("Longitude"),
       // LivingArea is a decimal in the Data Dictionary, though OSMLS stores whole numbers.
       whole("BedroomsTotal"), whole("BathroomsTotalInteger"), decimal("LivingArea"), decimal("LotSizeAcres"), whole("YearBuilt"), text("PublicRemarks"),
+      // The seller's instructions, as the Data Dictionary names them: whether the listing may be shown to the public at
+      // all, and whether its address may. A reader of the whole record must not display what these say no to.
+      { ...yesNo("InternetEntireListingDisplayYN"), given: `("OsmlsSeenBy" = 'Everyone')` }, yesNo("InternetAddressDisplayYN"),
       text("ListAgentKey"), text("ListOfficeKey"),
       // The buyer's side of a sale. The keys are there only for an agent of this MLS; a sale with no buyer's agent has none of the four.
       text("BuyerAgentKey"), text("BuyerOfficeKey"), text("BuyerAgentFullName"), text("BuyerOfficeName"),
@@ -110,8 +126,8 @@ export const SERVED_RESOURCES: readonly ServedResource[] = [
     name: "Media",
     table: "Media",
     key: "MediaKey",
-    // Photos of listings. A document's record is never served.
-    only: `"MediaCategory" = 'Photo' and "ResourceName" = 'Property'`,
+    // Photos of listings that are themselves served. A document's record is never served.
+    only: `"MediaCategory" = 'Photo' and "ResourceName" = 'Property' and ${ofDistributedListing}`,
     fields: [
       text("MediaKey"), oneOf("ResourceName", "ResourceName"), text("ResourceRecordKey"), oneOf("MediaCategory", "MediaCategory"), oneOf("MediaType", "MediaType"), whole("Order"),
       text("ShortDescription"), { ...text("MediaURL"), derived: true }, moment("ModificationTimestamp"),
@@ -179,7 +195,7 @@ export const FOUND_LOOKUPS: Readonly<Record<string, { sources: readonly { resour
 };
 
 /** When the fixed descriptions of the feed (its fields, its fixed lookup values) last changed. Moved by hand with the allowlist and with a feed's fields. */
-export const DESCRIPTION_CHANGED = "2026-11-29T00:00:00.000Z";
+export const DESCRIPTION_CHANGED = "2026-12-20T00:00:00.000Z";
 
 export const servedResource = (name: string): ServedResource | undefined => SERVED_RESOURCES.find((r) => r.name === name);
 
@@ -220,8 +236,11 @@ export type Feed = {
   lookups?: Readonly<Record<string, readonly string[]>>;
 };
 
-const DISPLAYED = `"StandardStatus" in (${sqlList(CLIENT_COPY_STATUSES)})`;
+// What a client copy may hold (client-copy.ts), as a condition: a status given to clients, and not kept from the public by its seller.
+const DISPLAYED = `"StandardStatus" in (${sqlList(CLIENT_COPY_STATUSES)}) and "OsmlsSeenBy" = 'Everyone'`;
 const onlyIfSold = (field: string) => `(case when "StandardStatus" = 'Closed' then "${field}" end)`;
+/** Given only where the seller lets the address be shown: the address itself, and the pin that would give it away. */
+const unlessAddressWithheld = (field: string) => `(case when "InternetAddressDisplayYN" then "${field}" end)`;
 
 export const FEEDS = {
   full: {
@@ -232,7 +251,7 @@ export const FEEDS = {
   public: {
     label: "Public display",
     purpose:
-      "Meant for showing listings to the public: listings that are Active, Active Under Contract, Pending or Closed, with the fields a client copy has and the map pin. It is still read only with a token, and being in it does not by itself mean a consumer may publish a listing.",
+      "Meant for showing listings to the public: listings that are Active, Active Under Contract, Pending or Closed and that their sellers have not kept from public display, with the fields a client copy has and the map pin. Where a seller has withheld the address, the address and the pin are left out. It is still read only with a token, and being in it does not by itself mean a consumer may publish a listing.",
     resources: {
       Property: {
         fields: [
@@ -241,10 +260,18 @@ export const FEEDS = {
           // Not on a client copy. The pin as the listing agent saved it, so a consumer can map a listing: it can
           // mark a spot the address alone does not. A listing with no pin has neither.
           "Latitude", "Longitude",
+          // Why an address and pin are missing, where they are: the seller has withheld them.
+          "InternetAddressDisplayYN",
         ],
         only: DISPLAYED,
-        // As on a client copy: what a listing sold for, and when, only once it has sold.
-        given: { ClosePrice: onlyIfSold("ClosePrice"), CloseDate: onlyIfSold("CloseDate") },
+        given: {
+          // As on a client copy: what a listing sold for, and when, only once it has sold.
+          ClosePrice: onlyIfSold("ClosePrice"), CloseDate: onlyIfSold("CloseDate"),
+          // As on a client copy: no street address the seller has withheld. The city, state and ZIP code stay.
+          UnparsedAddress: unlessAddressWithheld("UnparsedAddress"), Latitude: unlessAddressWithheld("Latitude"), Longitude: unlessAddressWithheld("Longitude"),
+          // And the ZIP code without the four digits that can narrow it to one building.
+          PostalCode: `(case when "InternetAddressDisplayYN" then "PostalCode" else left("PostalCode", 5) end)`,
+        },
       },
       // Agents and offices that have a listing in this feed, by name.
       Member: {
