@@ -485,7 +485,11 @@ test("a broker gives a departed agent's listings to another of her agents; staff
   // The broker gives the two that stay to another of her agents, in one go.
   await b.reload();
   await expect(inNeed).toContainText("2 listings");
-  await inNeed.locator('select[name="toAgent"]').selectOption({ label: `Agent CHT${run} (CHT${run}), Hands Firm ${run}` });
+  // Found by typing part of the member ID, among however many agents the brokerage has.
+  const picker = inNeed.getByRole("combobox");
+  await picker.fill(`cht${run}`);
+  await b.getByRole("option", { name: `Agent CHT${run} (CHT${run})` }).click();
+  await expect(picker).toHaveValue(`Agent CHT${run} (CHT${run}), Hands Firm ${run}`);
   await inNeed.getByLabel("Reason").fill("Left for another firm");
   await inNeed.getByRole("button", { name: "Reassign all" }).click();
   // The group goes with its listings, and what happened stays in view.
@@ -667,29 +671,44 @@ test("staff close an office in one sitting: its people moved or suspended, its l
   // The suspended agent's two listings are listed, with the same ticking as people. One goes to one agent, the rest to another.
   const toGive = page.getByTestId("closing-listing");
   const listingActions = page.getByTestId("closing-listing-actions");
-  const giveTo = async (who: string) => {
-    await listingActions.getByLabel("Agent to give the ticked listings to").selectOption(who);
-    await listingActions.getByRole("button", { name: "Give to this agent" }).click();
+  const recipient = listingActions.getByRole("combobox", { name: "Agent to give the ticked listings to" });
+  // By the keyboard alone: typed, the first match taken with Enter, and the button reached with Tab.
+  const giveTo = async (memberId: string) => {
+    await recipient.fill(memberId.toLowerCase());
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await recipient.press("Enter");
+    await expect(recipient).toHaveValue(new RegExp(`\\(${memberId}\\)`));
+    await recipient.press("Tab");
+    await expect(listingActions.getByRole("button", { name: "Give to this agent" })).toBeFocused();
+    await page.keyboard.press("Enter");
   };
   const chooseTaker = async () => {
     await expect(toGive).toHaveCount(2);
     await expect(page.getByTestId("closing-listing-counts")).toHaveText("2 listings need a new agent · 2 still to give");
     await toGive.first().getByRole("checkbox").check();
     await expect(listingActions).toContainText("1 selected");
-    await giveTo(taker);
+    await giveTo(`CLT${run}`);
     await expect(toGive.first().getByTestId("closing-recipient")).toHaveText(`Agent CLT${run}`);
     await expect(outcome(`CLL${run}`)).toHaveText("Suspend. 1 of 2 listings still needs a new agent, below.");
     await listingActions.getByRole("button", { name: "Select the remaining 1" }).click();
-    await giveTo(second);
+    await giveTo(`CLU${run}`);
     await expect(toGive.nth(1).getByTestId("closing-recipient")).toHaveText(`Agent CLU${run}`);
   };
   // An agent chosen to take listings, and then marked for suspension before they are given: no longer chosen, and nothing to press.
   await toGive.first().getByRole("checkbox").check();
-  await listingActions.getByLabel("Agent to give the ticked listings to").selectOption(stays);
+  // What is typed matches nobody, then somebody; Escape closes the list and leaves nobody chosen.
+  await recipient.fill("nobody by this name");
+  await expect(page.getByRole("listbox")).toContainText("No agent matches that.");
+  await recipient.press("Escape");
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+  await expect(recipient).toHaveValue("");
+  await expect(listingActions.getByRole("button", { name: "Give to this agent" })).toBeDisabled();
+  await recipient.fill(`CLS${run}`);
+  await page.getByRole("option", { name: `Agent CLS${run}` }).click();
   await expect(listingActions.getByRole("button", { name: "Give to this agent" })).toBeEnabled();
   await select(`CLS${run}`);
   await actions.getByRole("button", { name: "Suspend" }).click();
-  await expect(listingActions.getByLabel("Agent to give the ticked listings to")).toHaveValue("");
+  await expect(recipient).toHaveValue("");
   await expect(listingActions.getByRole("button", { name: "Give to this agent" })).toBeDisabled();
   await select(`CLS${run}`);
   await actions.getByRole("button", { name: `Move to Closing Main ${run}` }).click();

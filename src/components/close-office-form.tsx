@@ -6,6 +6,7 @@ import type { FormState } from "@/app/actions";
 import { roleLabel } from "@/lib/lookups";
 import type { ClosingReview } from "@/lib/office-closing";
 import { ActionForm } from "./action-form";
+import { AgentPicker } from "./agent-picker";
 import { FieldError, Message, Refused } from "./messages";
 
 /*
@@ -246,14 +247,14 @@ function Questions({ review }: Pick<Props, "review">) {
                 ) : (
                   <>
                     <strong>{shownTicked.length} selected</strong>
-                    <select value={chosen} onChange={(e) => setRecipient(e.target.value)} className="field !mt-0 !w-auto" aria-label="Agent to give the ticked listings to">
-                      <option value="">Give to…</option>
-                      {recipients.map((a) => (
-                        <option key={a.MemberKey} value={a.MemberKey}>
-                          {a.name} ({a.memberId}), {a.here ? "moving from this office" : a.officeName}
-                        </option>
-                      ))}
-                    </select>
+<AgentPicker
+                      className="w-80 max-w-full"
+                      label="Agent to give the ticked listings to"
+                      placeholder="Give to… type a name, ID or office"
+                      agents={recipients.map((a) => ({ key: a.MemberKey, name: a.name, memberId: a.memberId, office: a.here ? "moving from this office" : a.officeName }))}
+                      value={chosen}
+                      onChange={setRecipient}
+                    />
                     <button type="button" className="btn-secondary !px-3 !py-1" disabled={!chosen} onClick={assign}>
                       Give to this agent
                     </button>
