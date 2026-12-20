@@ -60,7 +60,7 @@ describe("what a bearer token can read", () => {
       expect(described, resource.name).toEqual(resource.fields.map((f) => f.name));
     }
     for (const name of NEVER) expect(metadata.includes(name), name).toBe(false);
-    expect(SERVED_RESOURCES.map((r) => r.name)).toEqual(["Property", "Member", "Office", "Media", "Field", "Lookup"]);
+    expect(SERVED_RESOURCES.map((r) => r.name)).toEqual(["Property", "Member", "Office", "Media", "EntityEvent", "Field", "Lookup"]);
   });
 
   it("serves a token an authenticated query and a photo, only from the allowlist, until the token is revoked", async () => {

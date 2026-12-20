@@ -3,6 +3,7 @@ import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "../db";
 import { dataConsumer, dataRequest, media, member, type DataConsumer, type Member } from "../db/schema";
 import { can } from "./access";
+import { numberEvents } from "./entity-events";
 import { ListingError } from "./listings";
 import { appUrl } from "./mail";
 import { getMarketTime, withOneSettingsVersion } from "./market-time";
@@ -199,7 +200,7 @@ export const finishRequest = (requestKey: number, status: number, records: numbe
  * Filtering, ordering, counting and paging are then the same for all three.
  */
 
-const PG_TYPE: Record<EdmType, string> = { "Edm.String": "text", "Edm.Int32": "integer", "Edm.Decimal": "numeric", "Edm.Date": "date", "Edm.DateTimeOffset": "timestamptz", "Edm.Boolean": "boolean" };
+const PG_TYPE: Record<EdmType, string> = { "Edm.String": "text", "Edm.Int32": "integer", "Edm.Decimal": "numeric", "Edm.Date": "date", "Edm.DateTimeOffset": "timestamptz", "Edm.Boolean": "boolean", "Edm.Int64": "bigint" };
 
 /** A relation given to the database as one JSON value, with the columns named and typed from the allowlist. */
 const relationOf = (alias: string, columns: readonly { name: string; type: EdmType }[], rows: unknown[]): SQL =>
@@ -233,6 +234,8 @@ function comparableColumn(f: ServedField): SQL {
 function output(f: ServedField): SQL {
   switch (f.type) {
     case "Edm.Decimal":
+    // A whole number far below where a float stops being exact, given as a number and not as text.
+    case "Edm.Int64":
       return sql`${column(f)}::float8`;
     case "Edm.Date":
       return sql`${column(f)}::text`;
@@ -266,7 +269,9 @@ function condition(filter: Filter): SQL {
   return sql`${left} ${operator} ${comparableValue(field, (v as Exclude<Literal, { kind: "null" }>).value)}`;
 }
 
-const keyOrder = (keyField: ServedField) => sql`${column(keyField)}::text collate "C"`;
+/** A key that is a number is ordered as one: the log of changes is read in the order of its numbers. */
+const isNumberKey = (keyField: ServedField) => keyField.type === "Edm.Int64" || keyField.type === "Edm.Int32";
+const keyOrder = (keyField: ServedField) => (isNumberKey(keyField) ? sql`${column(keyField)}` : sql`${column(keyField)}::text collate "C"`);
 
 /**
  * Where the next page starts: after the last record of the page before, in the
@@ -287,7 +292,7 @@ function after(order: readonly Order[], keyField: ServedField, place: (string | 
   const alternatives: SQL[] = [];
   for (let i = 0; i <= order.length; i++) {
     const ties = Array.from({ length: i }, (_, j) => same(j));
-    const then = i === order.length ? sql`${keyOrder(keyField)} > ${place[i]!}` : beyond(i);
+    const then = i === order.length ? (isNumberKey(keyField) ? sql`${keyOrder(keyField)} > ${place[i]!}::bigint` : sql`${keyOrder(keyField)} > ${place[i]!}`) : beyond(i);
     alternatives.push(sql`(${sql.join([...ties, then], sql` and `)})`);
   }
   return sql`(${sql.join(alternatives, sql` or `)})`;
@@ -496,6 +501,11 @@ export async function readResource(
   const keyField = resource.fields.find((f) => f.name === resource.key)!;
   const isFigure = (f: ServedField) => !!f.derived && !!f.queryable;
   const needsFigures = mentions(filter, isFigure) || order.some((o) => isFigure(o.field));
+
+  // A page link's key for a resource whose key is a number is a number, or the link is not one of ours.
+  if (token !== null && isNumberKey(keyField) && !/^\d{1,18}$/.test(String(decodePlace(token, order).at(-1)))) throw new ODataError("$skiptoken is not one this service gave for this query.");
+  // Changes made since the log was last read are given their numbers before it is read again.
+  if (resource.name === "EntityEvent") await numberEvents();
 
   return withOneSettingsVersion(async () => {
     // One moment for the whole answer, so every figure in it is as of the same time.

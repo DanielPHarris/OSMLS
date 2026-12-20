@@ -132,6 +132,7 @@ const accepts: Record<EdmType, Literal["kind"][]> = {
   "Edm.Date": ["date"],
   "Edm.DateTimeOffset": ["moment"],
   "Edm.Boolean": ["boolean"],
+  "Edm.Int64": ["number"],
 };
 
 /**

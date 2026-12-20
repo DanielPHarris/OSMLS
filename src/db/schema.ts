@@ -736,6 +736,34 @@ export const dataConsumer = pgTable(
   ],
 );
 
+/**
+ * The feed's log of changes: one row each time a served record is made,
+ * changed, or enters or leaves a feed. A reader follows it in order and
+ * fetches each record named; one it can no longer fetch has left its feed.
+ * Rows are written by database triggers (src/lib/entity-events.ts), in the
+ * transaction that makes the change, so no way of changing a record can miss.
+ *
+ * A row is numbered only after its transaction has ended, when the log is next
+ * read. So numbers are given in one line, and a reader that has read up to a
+ * number can never later be passed by a lower one.
+ */
+export const entityEvent = pgTable(
+  "OsmlsEntityEvent",
+  {
+    // The order rows were written in. Not served.
+    OsmlsEventKey: bigserial({ mode: "number" }).primaryKey(),
+    // The number a reader follows. Null until given; then it never changes.
+    EntityEventSequence: bigint({ mode: "number" }).unique(),
+    ResourceName: text().notNull(),
+    ResourceRecordKey: text().notNull(),
+    // The feeds this row is for: those that carried the record before the change, or carry it after. Never any other,
+    // so a reader is not told of a record that was never its to read. Not served.
+    OsmlsFeeds: text().array().notNull(),
+    OsmlsEventTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [index("OsmlsEntityEvent_unnumbered_idx").on(t.OsmlsEventKey).where(sql`${t.EntityEventSequence} IS NULL`)],
+);
+
 /** One row per request a data consumer made: what was asked for, and how many records it was given. */
 export const dataRequest = pgTable(
   "OsmlsDataRequest",

@@ -225,6 +225,13 @@
       "when": 1797805180170,
       "tag": "0031_seller_display_choices",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797809082221,
+      "tag": "0032_entity_events",
+      "breakpoints": true
     }
   ]
 }

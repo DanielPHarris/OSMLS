@@ -23,7 +23,7 @@ import { CLIENT_COPY_STATUSES } from "./client-copy";
  * that would give it away.
  */
 
-export type EdmType = "Edm.String" | "Edm.Int32" | "Edm.Decimal" | "Edm.Date" | "Edm.DateTimeOffset" | "Edm.Boolean";
+export type EdmType = "Edm.String" | "Edm.Int32" | "Edm.Decimal" | "Edm.Date" | "Edm.DateTimeOffset" | "Edm.Boolean" | "Edm.Int64";
 
 export type ServedField = {
   name: string;
@@ -133,6 +133,16 @@ export const SERVED_RESOURCES: readonly ServedResource[] = [
       text("ShortDescription"), { ...text("MediaURL"), derived: true }, moment("ModificationTimestamp"),
     ],
   },
+  // The log of changes, for a reader keeping a copy (RESO's EntityEvent). Which rows a feed is given is that feed's
+  // own condition, below: without one, none.
+  {
+    name: "EntityEvent",
+    table: "OsmlsEntityEvent",
+    key: "EntityEventSequence",
+    // A row has no number until its transaction has ended and the log has next been read.
+    only: `"EntityEventSequence" is not null`,
+    fields: [{ name: "EntityEventSequence", type: "Edm.Int64" }, text("ResourceName"), text("ResourceRecordKey")],
+  },
   // The two resources that describe the feed itself. Their records are made from this file.
   {
     name: "Field",
@@ -239,6 +249,8 @@ export type Feed = {
 // What a client copy may hold (client-copy.ts), as a condition: a status given to clients, and not kept from the public by its seller.
 const DISPLAYED = `"StandardStatus" in (${sqlList(CLIENT_COPY_STATUSES)}) and "OsmlsSeenBy" = 'Everyone'`;
 const onlyIfSold = (field: string) => `(case when "StandardStatus" = 'Closed' then "${field}" end)`;
+/** The rows of the log of changes that are for one feed: about records it carried before a change, or carries after. */
+const forFeed = (name: string) => `'${name}' = any("OsmlsFeeds")`;
 /** Given only where the seller lets the address be shown: the address itself, and the pin that would give it away. */
 const unlessAddressWithheld = (field: string) => `(case when "InternetAddressDisplayYN" then "${field}" end)`;
 
@@ -246,7 +258,7 @@ export const FEEDS = {
   full: {
     label: "Full",
     purpose: "Everything on the allowlist, for listings in every status. For systems that work with the MLS's whole record.",
-    resources: { Property: { fields: "all" }, Member: { fields: "all" }, Office: { fields: "all" }, Media: { fields: "all" }, Field: { fields: "all" }, Lookup: { fields: "all" } },
+    resources: { Property: { fields: "all" }, Member: { fields: "all" }, Office: { fields: "all" }, Media: { fields: "all" }, EntityEvent: { fields: "all", only: forFeed("full") }, Field: { fields: "all" }, Lookup: { fields: "all" } },
   },
   public: {
     label: "Public display",
@@ -286,6 +298,7 @@ export const FEEDS = {
         fields: "all",
         only: `exists (select 1 from "Property" where "Property"."ListingKey" = "Media"."ResourceRecordKey" and ${DISPLAYED})`,
       },
+      EntityEvent: { fields: "all", only: forFeed("public") },
       Field: { fields: "all" },
       Lookup: { fields: "all" },
     },

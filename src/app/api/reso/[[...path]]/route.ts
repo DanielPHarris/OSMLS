@@ -39,10 +39,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ path
       return new Response(metadataDocument(view), { headers: { ...COMMON, "Content-Type": "application/xml;charset=utf-8" } });
     }
     if (path.length !== 1) throw new ODataError(`There is nothing at "${asked}".`, 404, "NotFound");
-    // "Property" for a collection, "Property('key')" for one record.
-    const one = /^([A-Za-z]+)\('([^']*)'\)$/.exec(path[0]);
+    // "Property" for a collection, "Property('key')" for one record; a key that is a number is written bare, "EntityEvent(12)".
+    const one = /^([A-Za-z]+)\((?:'([^']*)'|(\d{1,18}))\)$/.exec(path[0]);
     const maxPageSize = preferredPageSize(request.headers.get("prefer"));
-    const result = one ? await readResource(view, one[1], url.searchParams, one[2]) : await readResource(view, path[0], url.searchParams, undefined, { maxPageSize });
+    const result = one ? await readResource(view, one[1], url.searchParams, one[2] ?? one[3]) : await readResource(view, path[0], url.searchParams, undefined, { maxPageSize });
     if ("value" in result && Array.isArray(result.value)) {
       const page = result as import("@/lib/data-exchange").Page;
       await done(200, page.value.length);
