@@ -154,6 +154,61 @@ there and nowhere else, as Coming Soon or Active; neither is chosen for the agen
   Time spent as a draft is in no market-time figure; from then on the MLS's
   [market-time settings](#market-research) apply.
 
+### Who sees a listing
+
+A seller decides how far their listing goes. The listing agent records that in
+the entry form's **Who sees this listing** section, and can change it later from
+the listing's edit page. Each change is in the listing's history, with who made
+it and when.
+
+| The seller's instruction | Set by | What follows |
+| --- | --- | --- |
+| Show it to everyone | **Seen by: Everyone**, the answer a new listing starts with | Nothing is held back |
+| Keep the address off public sites | **Show the address publicly: No** | Members see the full listing. Client links, client copies, client exports and the public display feed show it with no street address and no map position, and the ZIP code without its last four digits. The city and state stay |
+| Keep the whole listing off public sites | **Seen by: Members only** | Members see the full listing. It cannot be given to a client through OSMLS: no link, client copy or client export. It is not in the public display feed |
+| File it with the MLS and show it to no one else | **Seen by: Listing brokerage only**, offered only where the MLS takes such listings | See below |
+
+- **A choice takes effect at once.** A client link already sent shows the listing
+  without its address, or as unavailable, the next time it is opened. Photo
+  addresses saved from a link stop working with it.
+- **Clients are given no sign.** A listing its seller has kept from the public is
+  left out of a shared collection, a client report and a client export without a
+  count or a gap. The member sees a note on screen saying how many were left out
+  and why; the note is not printed and is not in the file.
+- **An agent copy is unchanged.** A member can still print the full listing for
+  their own use, and speak to their client about it.
+- **Saving from an older page.** If someone changed who sees a listing after you
+  opened its edit page, a save that would change it back is refused and nothing
+  is saved. Open the listing again to see how it stands.
+
+**Filed for the listing brokerage only.** Some MLSs let a seller file a listing
+in confidence. Where this MLS does, the entry form offers the choice and asks you
+to confirm that the seller has signed the instruction. A listing cannot be filed
+this way, or changed to it, without that confirmation.
+
+- **Who sees it:** people with the brokerage that holds the listing, and MLS staff.
+- **No other member can see it or find it.** It is in no search, map, count,
+  saved search, alert, collection, comparable or market figure of theirs, and
+  opening or trying to change it answers "not found", exactly as a listing that
+  does not exist would. A listing already in another member's collection stops
+  showing there.
+- **It goes to no feed, client link or client copy.**
+- **It stays as set** until someone with authority over the listing changes it,
+  including after it sells. A buyer's agent from another brokerage does not see
+  it in OSMLS.
+- **It does not count toward another listing's cumulative days on market,** and
+  is not named there, for anyone who may not see it.
+
+**What OSMLS cannot do.** It cannot recall a page someone already printed, saved
+or copied while the listing was public. It cannot remove an address typed into
+the public remarks: leave the address out of the remarks when a seller withholds
+it. And a site that reads the feed removes a listing only as fast as it reads
+the feed; see [the data exchange guide](data-exchange.md).
+
+Not included: time limits or rules about held-back listings, a listing kept out
+of the MLS altogether, choosing which sites or portals show a listing, and a
+seller's instructions about automated valuations or visitor comments.
+
 ## Search
 
 - **One box** takes an address, city, ZIP code or listing number, in any order. Each word
@@ -507,7 +562,10 @@ on a saved search emailed to themself on a schedule.
   collection link shows what is in the collection then, so **a listing added later
   becomes visible to anyone holding the link**; the collection page says so and
   says when a collection is shared. A listing outside the client statuses is left
-  off and counted, and a page is cut off at 50 listings and says so.
+  off and counted, and a page is cut off at 50 listings and says so. A listing its
+  seller has kept from public display is left off without being counted, and one
+  whose address is withheld is shown without it: see
+  [who sees a listing](#who-sees-a-listing).
 - **Expiry.** 7, 30 (the default) or 90 days. There are no permanent links and no
   extensions.
 - **Shown once.** Only a hash of a link is stored, so a link is shown when it is

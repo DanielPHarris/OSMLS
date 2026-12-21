@@ -111,6 +111,9 @@ demo you start above has simpler data.*
 - **Keep saved searches and collections**, see what has changed since you last
   looked, and have that emailed to you daily or weekly.
 - **Print reports** for yourself or a client, and export a search to a CSV file.
+- **Honour the seller's choice of who sees the listing.** Keep the address, or the
+  whole listing, off client links, client copies and public sites. Where the MLS
+  allows it, file a listing for its own brokerage alone.
 - **Share with clients.** Give a client a link to one listing or a collection. Links
   expire, can be revoked, and show only the fields meant for clients.
 
@@ -147,6 +150,7 @@ Details: [agent workflows](docs/agent-workflows.md).
 - **Set when listings expire** for your MLS, by status, and how much warning agents get.
   A change of rule never takes listings already past their dates off the market.
 - **Set how market time is counted** for your MLS. Each change is kept as a version.
+- **Decide whether listings may be filed for their brokerage alone.** Off as installed.
 - **Review compliance flags** on listings, and say which earlier listing a relisting
   continues.
 - **Correct any listing**, with a required reason. The change history shows who
@@ -159,7 +163,8 @@ Details: [administration](docs/administration.md).
 
 - **Serve a data feed.** A read-only RESO Web API endpoint, using RESO Data
   Dictionary 2.1 field names, for outside systems holding a token you issue. A
-  full feed and a narrower public one are provided. It is not RESO certified: see
+  full feed and a narrower public one are provided, each with a log of changes
+  that tells a reader when a listing has left it. It is not RESO certified: see
   [Status](#status).
 - **Import new listings** from a CSV file, with a preview before anything is
   created. The importer creates new listings only. It cannot migrate an existing
@@ -186,7 +191,8 @@ It is **not production-ready**.
   in the demo are synthetic.
 - **Not yet used by a real MLS.** It has had no security review. A hosted
   demonstration runs on Railway with synthetic listings and photos. It runs an earlier
-  version, without the listing fields and search page described above. It has been
+  version, without the seller's choices of who sees a listing or the feed's log of
+  changes described above. It has been
   checked for authenticated feed access and persistence across a restart. It has
   not been validated for production MLS use.
 - **Not RESO certified.** Only RESO certifies, and OSMLS has not been submitted.

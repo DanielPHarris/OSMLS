@@ -25,9 +25,18 @@ export default async function CollectionPage({ params }: { params: Promise<{ key
         </Link>
         <h1 className="mt-1 text-2xl font-semibold">{collection.CollectionName}</h1>
         <p className="text-sm text-muted">
-          {rows.length} of {MAX_LISTINGS_PER_COLLECTION} listings, in the order you added them. Each is shown as it is
-          today. Add listings from search results or from a listing&apos;s page.
+          {rows.length > MAX_LISTINGS_PER_COLLECTION
+            ? `${rows.length} listings`
+            : `${rows.length} of ${MAX_LISTINGS_PER_COLLECTION} listings`}
+          , in the order you added them. Each is shown as it is today. Add listings from search results or from a
+          listing&apos;s page.
         </p>
+        {rows.length > MAX_LISTINGS_PER_COLLECTION && (
+          <p className="text-sm text-muted" data-testid="collection-over">
+            This collection holds more than the {MAX_LISTINGS_PER_COLLECTION} it is meant to. Nothing has been removed.
+            Remove some before adding another.
+          </p>
+        )}
       </div>
       <div className="card flex flex-wrap items-end gap-3">
         <ActionForm action={renameCollectionAction.bind(null, collection.CollectionKey)} className="flex flex-wrap items-end gap-3">

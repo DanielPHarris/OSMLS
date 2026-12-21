@@ -97,6 +97,11 @@ What a reader does:
    given** (a read by key answers 404; a read of several leaves it out), it is no
    longer this feed's: **remove the copy.** When a listing is removed, remove the
    photos held for it as well, by their `ResourceRecordKey`.
+   Removing means everything held: image files already downloaded, and any
+   page or search index built from the record. The same holds when a record is
+   given with less than before, such as a listing whose address its seller has
+   since withheld: what is given replaces what was held, and the old address and
+   map position are not kept.
 4. **Remember the highest number read.** Next time, ask for the rows after it:
    `EntityEvent?$filter=EntityEventSequence gt 1234`.
 
