@@ -5,6 +5,7 @@
  * it; and that for every other member it is not there, in each place a listing
  * can appear and each way one can be found out sideways.
  */
+import { randomUUID } from "node:crypto";
 import { eq, like, or, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
@@ -14,9 +15,13 @@ import { getActivity } from "../src/lib/activity";
 import { sendDueAlerts, setAlertFrequency } from "../src/lib/alerts";
 import { withBrokerage } from "../src/lib/brokerage";
 import { flagsOnListing, raiseFlag } from "../src/lib/compliance";
-import { addDocument, getDocumentForViewer } from "../src/lib/documents";
+import { reassignListing } from "../src/lib/changing-hands";
+import { addDocument, getDocumentForViewer, removeDocument, replaceDocument, updateDocument } from "../src/lib/documents";
+import { reviewDraft, saveDraft } from "../src/lib/drafts";
+import { commitImport, getImport, previewImport } from "../src/lib/imports";
+import { MAX_LISTINGS_PER_COLLECTION } from "../src/lib/rules/local";
 import { searchExport, toCsv } from "../src/lib/exports";
-import { ListingError, addPhoto, brokerageOnlyAllowed, countUnanswered, createListing, getListing, getPhotoFor, hasListings, searchListings, searchPins, updateListing } from "../src/lib/listings";
+import { ListingError, addPhoto, brokerageOnlyAllowed, countUnanswered, createListing, getListing, getPhotoFor, hasListings, orderPhotos, removePhoto, searchListings, searchPins, updateListing } from "../src/lib/listings";
 import { listFieldDefinitions } from "../src/lib/field-definitions";
 import type { Mail } from "../src/lib/mail";
 import { defaultComparableCriteria, findComparables } from "../src/lib/market-research";
@@ -51,7 +56,9 @@ const edit = async (listing: Property, changes: Record<string, unknown>, by: Loa
   return updateListing(by, listing.ListingKey, {
     StandardStatus: now.StandardStatus, PropertyType: now.PropertyType, ListPrice: String(now.ListPrice), ListingContractDate: now.ListingContractDate,
     StreetNumber: now.StreetNumber, StreetName: now.StreetName, City: now.City, StateOrProvince: now.StateOrProvince, PostalCode: now.PostalCode,
-    BedroomsTotal: String(now.BedroomsTotal), BathroomsTotalInteger: String(now.BathroomsTotalInteger), Latitude: String(now.Latitude), Longitude: String(now.Longitude),
+    BedroomsTotal: String(now.BedroomsTotal), BathroomsTotalInteger: String(now.BathroomsTotalInteger),
+    // As the form sends them: how the seller's instructions stood when it was opened.
+    OsmlsSeenByWas: now.OsmlsSeenBy, InternetAddressDisplayYNWas: now.InternetAddressDisplayYN ? "yes" : "no", Latitude: String(now.Latitude), Longitude: String(now.Longitude),
     ...changes,
   });
 };
@@ -320,5 +327,186 @@ describe("a listing that could be seen and is then filed for its brokerage alone
     expect(await reach()).toEqual([false, false, false, false]);
     await edit(listing, { OsmlsSeenBy: "Members only" });
     expect(await reach()).toEqual([true, true, true, true]);
+  });
+});
+
+describe("a form opened before who sees a listing was changed", () => {
+  // What a form sends back: everything it showed, with how the seller's instructions stood when it was opened.
+  const formOf = (now: Property, changes: Record<string, unknown> = {}) => ({
+    StandardStatus: now.StandardStatus, PropertyType: now.PropertyType, ListPrice: String(now.ListPrice), ListingContractDate: now.ListingContractDate,
+    StreetNumber: now.StreetNumber, StreetName: now.StreetName, City: now.City, StateOrProvince: now.StateOrProvince, PostalCode: now.PostalCode,
+    BedroomsTotal: String(now.BedroomsTotal), BathroomsTotalInteger: String(now.BathroomsTotalInteger), Latitude: String(now.Latitude), Longitude: String(now.Longitude),
+    OsmlsSeenBy: now.OsmlsSeenBy, InternetAddressDisplayYN: now.InternetAddressDisplayYN ? "yes" : "no",
+    OsmlsSeenByWas: now.OsmlsSeenBy, InternetAddressDisplayYNWas: now.InternetAddressDisplayYN ? "yes" : "no",
+    ...changes,
+  });
+  const stored = async (listing: Property) => (await getListing(listing.ListingKey, staff))!.listing;
+
+  it("cannot put a listing back before the public that was filed in confidence while it was open", async () => {
+    const listing = await make({ ListPrice: "460000" });
+    // The agent opens the form on a public listing.
+    const opened = formOf(await stored(listing));
+    // Meanwhile it is filed for the brokerage alone.
+    await edit(listing, filed, colleague.OsmlsPositions.length ? colleague : agent);
+    // The form is then saved for an unrelated price correction. It still says "Everyone", because that is what it showed.
+    const refused = await refusal(updateListing(agent, listing.ListingKey, { ...opened, ListPrice: "461000" }));
+    expect(refused.fieldErrors.OsmlsSeenBy).toMatch(/was changed after this form was opened: it is now "Listing brokerage only"\. Nothing was saved/);
+    expect(await stored(listing)).toMatchObject({ OsmlsSeenBy: "Listing brokerage only", ListPrice: 460000 });
+    // For an agent of another brokerage it never came back, at any point.
+    expect(await getListing(listing.ListingKey, outsider)).toBeNull();
+    // Opened again, the same correction is taken, and the listing stays in confidence.
+    const again = await updateListing(agent, listing.ListingKey, formOf(await stored(listing), { ListPrice: "461000" }));
+    expect(again.changedFields).toEqual(["ListPrice"]);
+    expect(again.listing.OsmlsSeenBy).toBe("Listing brokerage only");
+  });
+
+  it("is the same for the address, for a listing kept to members, and for MLS staff", async () => {
+    const listing = await make();
+    const opened = formOf(await stored(listing));
+    await edit(listing, { OsmlsSeenBy: "Members only", InternetAddressDisplayYN: "no" });
+    const refused = await refusal(updateListing(agent, listing.ListingKey, { ...opened, PublicRemarks: "A correction" }));
+    expect(Object.keys(refused.fieldErrors).sort()).toEqual(["InternetAddressDisplayYN", "OsmlsSeenBy"]);
+    expect((await refusal(updateListing(staff, listing.ListingKey, { ...opened, PublicRemarks: "A correction" }, "As staff"))).fieldErrors).toHaveProperty("OsmlsSeenBy");
+    expect(await stored(listing)).toMatchObject({ OsmlsSeenBy: "Members only", InternetAddressDisplayYN: false, PublicRemarks: null });
+  });
+
+  it("a save that does not say what its form showed cannot change who sees a listing, and one that changes nothing of it is taken", async () => {
+    const listing = await make({ OsmlsSeenBy: "Members only" });
+    const now = await stored(listing);
+    const { OsmlsSeenByWas: _a, InternetAddressDisplayYNWas: _b, ...unsaid } = formOf(now);
+    void [_a, _b];
+    // An older form, or anything else that sends no "was": it may not open the listing up, or withhold its address.
+    expect((await refusal(updateListing(agent, listing.ListingKey, { ...unsaid, OsmlsSeenBy: "Everyone" }))).fieldErrors).toHaveProperty("OsmlsSeenBy");
+    expect((await refusal(updateListing(agent, listing.ListingKey, { ...unsaid, InternetAddressDisplayYN: "no" }))).fieldErrors).toHaveProperty("InternetAddressDisplayYN");
+    // Saying what they already are, or nothing about them, changes nothing of them and is taken.
+    expect((await updateListing(agent, listing.ListingKey, { ...unsaid, ListPrice: "501000" })).changedFields).toEqual(["ListPrice"]);
+    const { OsmlsSeenBy: _c, InternetAddressDisplayYN: _d, ...silent } = unsaid;
+    void [_c, _d];
+    expect((await updateListing(agent, listing.ListingKey, { ...silent, ListPrice: "502000" })).listing.OsmlsSeenBy).toBe("Members only");
+    // What the form showed must be how it stands: a made-up "was" changes nothing either.
+    expect((await refusal(updateListing(agent, listing.ListingKey, { ...unsaid, OsmlsSeenBy: "Everyone", OsmlsSeenByWas: "Everyone" }))).fieldErrors).toHaveProperty("OsmlsSeenBy");
+  });
+});
+
+describe("a hidden listing takes no room in a collection", () => {
+  it("a collection showing one fewer than it can hold takes one more, and then says it is full", async () => {
+    // As many listings as a collection holds, made at once.
+    const template = await make();
+    const { rows } = await db.execute(sql`
+      insert into "Property" ("StandardStatus", "PropertyType", "ListPrice", "OriginalListPrice", "ListingContractDate", "StreetNumber", "StreetName", "City", "StateOrProvince", "PostalCode",
+        "UnparsedAddress", "BedroomsTotal", "BathroomsTotalInteger", "ListAgentKey", "ListOfficeKey", "OsmlsBrokerageKey")
+      select 'Active', 'Residential', 300000 + n, 300000 + n, '2026-01-05', n::text, ${`Capacity Rd ${run}`}, ${`Capacity${run}`}, 'WA', '96575', n::text || ' Capacity Rd', 3, 2, p."ListAgentKey", p."ListOfficeKey", p."OsmlsBrokerageKey"
+      from "Property" p, generate_series(1, ${MAX_LISTINGS_PER_COLLECTION + 1}) n where p."ListingKey" = ${template.ListingKey}
+      returning "ListingKey"`);
+    const keys = rows.map((r) => String(r.ListingKey));
+    const [spare, ...full] = keys;
+    const made = await createCollection(outsider, `Confidence ${run} full`);
+    expect(await addToCollection(outsider, made.CollectionKey, full)).toEqual({ added: MAX_LISTINGS_PER_COLLECTION });
+    const counted = async () => (await listCollections(outsider)).find((c) => c.collection.CollectionKey === made.CollectionKey)!.listingCount;
+    await expect(addToCollection(outsider, made.CollectionKey, [spare])).rejects.toThrow(`A collection can hold at most ${MAX_LISTINGS_PER_COLLECTION} listings.`);
+
+    // One of them is filed for its brokerage alone. The collection shows one fewer, and has room for one.
+    await db.execute(sql`update "Property" set "OsmlsSeenBy" = 'Listing brokerage only' where "ListingKey" = ${full[0]}`);
+    expect([await counted(), (await getCollection(outsider, made.CollectionKey))!.rows.length]).toEqual([MAX_LISTINGS_PER_COLLECTION - 1, MAX_LISTINGS_PER_COLLECTION - 1]);
+    expect(await addToCollection(outsider, made.CollectionKey, [spare])).toEqual({ added: 1 });
+    expect(await counted()).toBe(MAX_LISTINGS_PER_COLLECTION);
+    // Full as it is shown, it says so, as any full collection does.
+    await expect(addToCollection(outsider, made.CollectionKey, [template.ListingKey])).rejects.toThrow(`A collection can hold at most ${MAX_LISTINGS_PER_COLLECTION} listings.`);
+  }, 60_000);
+});
+
+describe("trying to change a listing that is not theirs to see", () => {
+  it("answers exactly as trying to change one that does not exist", async () => {
+    const hidden = await make(filed);
+    const photo = await addPhoto(agent, hidden.ListingKey, png);
+    const document = await addDocument(agent, hidden.ListingKey, { bytes: pdf, name: "Open to all members.pdf", permission: "Private" });
+    const NONE = "00000000-0000-4000-8000-000000000000";
+    const answer = async (attempt: () => Promise<unknown>) => (await refusal(attempt())).message;
+    const form = fields({ StreetNumber: hidden.StreetNumber, ListPrice: "1" });
+    // Each attempt on the hidden listing, beside the same attempt on a key that is nothing's.
+    const attempts: [string, (listing: string, photoKey: string, documentKey: string) => Promise<unknown>][] = [
+      ["change it", (l) => updateListing(outsider, l, form)],
+      ["add a photo", (l) => addPhoto(outsider, l, png)],
+      ["remove its photo", (_l, p) => removePhoto(outsider, p)],
+      ["put its photos in order", (l, p) => orderPhotos(outsider, l, [p], [[p]])],
+      ["add a document", (l) => addDocument(outsider, l, { bytes: pdf, name: "Theirs.pdf", permission: "Private" })],
+      ["replace its document", (_l, _p, d) => replaceDocument(outsider, d, pdf)],
+      ["rename its document", (_l, _p, d) => updateDocument(outsider, d, { name: "Renamed.pdf", permission: "Private" })],
+      ["remove its document", (_l, _p, d) => removeDocument(outsider, d)],
+      ["flag it", (l) => raiseFlag(outsider, l, { category: "Other", description: "Trying" })],
+      ["reassign it", (l) => reassignListing(outsider, l, colleague.MemberKey, "Trying")],
+    ];
+    for (const [what, attempt] of attempts) {
+      expect(await answer(() => attempt(hidden.ListingKey, photo.MediaKey, document.MediaKey)), what).toBe(await answer(() => attempt(NONE, NONE, NONE)));
+    }
+    // Nothing was changed by any of it.
+    const after = (await getListing(hidden.ListingKey, staff))!;
+    expect([after.listing.ListPrice, after.photos.length, after.documents.length]).toEqual([hidden.ListPrice, 1, 1]);
+    // Where the listing can be seen and is simply not theirs, they are told so, as before.
+    const open = await make();
+    expect(await answer(() => updateListing(outsider, open.ListingKey, fields({ StreetNumber: open.StreetNumber })))).toMatch(/^Only the listing agent/);
+  });
+});
+
+describe("an import is held to the same rule", () => {
+  const HEADER = ["SourceListingId", "ListAgentMlsId", "StandardStatus", "PropertyType", "ListPrice", "ListingContractDate", "ExpirationDate", "StreetNumber", "StreetName", "City", "StateOrProvince", "PostalCode", "BedroomsTotal", "BathroomsTotalInteger", "OsmlsSeenBy", "OsmlsSellerSignedInstruction"];
+  let n = 0;
+  const line = (seenBy: string, signed: string) =>
+    [`CONF-${run}-${++n}`, agent.MemberMlsId, "Active", "Residential", "450000", "2026-01-01", "2999-12-31", String(n), `Imported Quietly ${run}`, CITY, "WA", "96573", "3", "2", seenBy, signed].join(",");
+  const upload = (lines: string[]) => previewImport(staff, { fileName: "confidential.csv", sourceName: `Confidence ${run}`, text: [HEADER.join(","), ...lines].join("\r\n") });
+  const rowsOf = async (key: string) => (await getImport(staff, key))!.rows.map((r) => [r.Outcome, r.Reasons.join(" ")] as const);
+  const importedCount = async () => Number((await db.execute(sql`select count(*)::int as n from "Property" where "StreetName" = ${`Imported Quietly ${run}`}`)).rows[0].n);
+
+  it("a file cannot file a listing in confidence without the seller's confirmation, or where the MLS does not take them", async () => {
+    // The setting is on. One row confirms, one does not, one says no.
+    const preview = await upload([line("Listing brokerage only", "yes"), line("Listing brokerage only", ""), line("Listing brokerage only", "no"), line("Members only", "")]);
+    const rows = await rowsOf(preview.ImportKey);
+    expect(rows.map((r) => r[0])).toEqual(["Accepted", "Refused", "Refused", "Accepted"]);
+    expect(rows[1][1]).toMatch(/OsmlsSellerSignedInstruction: Confirm that the seller has signed/);
+    expect(await commitImport(staff, preview.ImportKey)).toEqual({ created: 2, stale: false });
+    const made = (await db.execute(sql`select "OsmlsSeenBy" from "Property" where "StreetName" = ${`Imported Quietly ${run}`} order by "StreetNumber"::int`)).rows.map((r) => r.OsmlsSeenBy);
+    expect(made).toEqual(["Listing brokerage only", "Members only"]);
+    // What it made is hidden as any other is.
+    expect(await found(outsider, { address: `Imported Quietly ${run}` })).toHaveLength(1);
+    expect(await found(colleague, { address: `Imported Quietly ${run}` })).toHaveLength(2);
+  });
+
+  it("and not at all where the MLS does not take them, including a file previewed while it did", async () => {
+    const before = await importedCount();
+    const previewed = await upload([line("Listing brokerage only", "yes")]);
+    expect((await rowsOf(previewed.ImportKey))[0][0]).toBe("Accepted");
+    await allow("no");
+    try {
+      // Previewed while it was taken, committed after it was not: nothing is created, and the preview says why.
+      expect(await commitImport(staff, previewed.ImportKey)).toEqual({ created: 0, stale: true });
+      expect((await rowsOf(previewed.ImportKey))[0]).toEqual(["Refused", expect.stringMatching(/OsmlsSeenBy: This MLS does not take listings filed for the listing brokerage only\./)]);
+      const refused = await upload([line("Listing brokerage only", "yes")]);
+      expect((await rowsOf(refused.ImportKey))[0][0]).toBe("Refused");
+      await expect(commitImport(staff, refused.ImportKey)).rejects.toThrow("No row of this file was accepted");
+      expect(await importedCount()).toBe(before);
+    } finally {
+      await allow("yes");
+    }
+  });
+});
+
+describe("a draft filed for its brokerage alone", () => {
+  it("says at its review what publishing would refuse", async () => {
+    const draft = async (answers: Record<string, unknown>) => {
+      const key = randomUUID();
+      const all = { ...fields(answers) } as Record<string, unknown>;
+      delete all.StandardStatus;
+      await saveDraft(agent, key, Object.fromEntries(Object.entries(all).map(([k, now]) => [k, { was: [""], now: String(now) }])), false);
+      return (await reviewDraft(agent, key))!;
+    };
+    expect((await draft({ OsmlsSeenBy: "Listing brokerage only" })).problems).toEqual([{ name: "OsmlsSellerSignedInstruction", label: "The seller has signed that instruction", message: expect.stringMatching(/^Confirm that the seller has signed/) }]);
+    const ready = await draft(filed);
+    expect(ready.problems).toEqual([]);
+    await allow("no");
+    try {
+      expect((await draft(filed)).problems).toEqual([{ name: "OsmlsSeenBy", label: "Seen by", message: "This MLS does not take listings filed for the listing brokerage only." }]);
+    } finally {
+      await allow("yes");
+    }
   });
 });

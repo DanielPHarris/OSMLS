@@ -52,6 +52,9 @@ function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorre
     <form action={action} className="space-y-6" noValidate inert={pending}>
       {/* What is wrong with each field is said at the field. */}
       <Outcome state={state} shown={Object.keys(errors)} />
+      {/* How the seller's instructions stood when this form was opened. A save that would change either is taken only if they still stand so. */}
+      <input type="hidden" name="OsmlsSeenByWas" value={initial.OsmlsSeenBy ?? ""} />
+      <input type="hidden" name="InternetAddressDisplayYNWas" value={initial.InternetAddressDisplayYN ?? ""} />
       <FindQuestion sections={sections} goTo={open.goTo} />
       <EntrySections
         sections={sections}

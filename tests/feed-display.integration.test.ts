@@ -50,6 +50,8 @@ const edit = async (listing: Property, changes: Record<string, string>, by: Memb
     StandardStatus: now.StandardStatus, PropertyType: now.PropertyType, ListPrice: String(now.ListPrice), ListingContractDate: now.ListingContractDate,
     StreetNumber: now.StreetNumber, StreetName: now.StreetName, City: now.City, StateOrProvince: now.StateOrProvince, PostalCode: now.PostalCode,
     BedroomsTotal: String(now.BedroomsTotal), BathroomsTotalInteger: String(now.BathroomsTotalInteger),
+    // As the form sends them: how the seller's instructions stood when it was opened.
+    OsmlsSeenByWas: now.OsmlsSeenBy, InternetAddressDisplayYNWas: now.InternetAddressDisplayYN ? "yes" : "no",
     ...(now.Latitude != null ? { Latitude: String(now.Latitude), Longitude: String(now.Longitude) } : {}),
     ...changes,
   });

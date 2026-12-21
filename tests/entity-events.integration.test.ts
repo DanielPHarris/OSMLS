@@ -109,7 +109,9 @@ const edit = async (listing: Property, changes: Record<string, string>, by: Memb
   await updateListing(by, listing.ListingKey, {
     StandardStatus: now.StandardStatus, PropertyType: now.PropertyType, ListPrice: String(now.ListPrice), ListingContractDate: now.ListingContractDate,
     StreetNumber: now.StreetNumber, StreetName: now.StreetName, City: now.City, StateOrProvince: now.StateOrProvince, PostalCode: now.PostalCode,
-    BedroomsTotal: String(now.BedroomsTotal), BathroomsTotalInteger: String(now.BathroomsTotalInteger), ...changes,
+    BedroomsTotal: String(now.BedroomsTotal), BathroomsTotalInteger: String(now.BathroomsTotalInteger),
+    // As the form sends them: how the seller's instructions stood when it was opened.
+    OsmlsSeenByWas: now.OsmlsSeenBy, InternetAddressDisplayYNWas: now.InternetAddressDisplayYN ? "yes" : "no", ...changes,
   });
 };
 const rowsFor = async (key: string) => (await db.execute(sql`select "ResourceName", "OsmlsFeeds" from "OsmlsEntityEvent" where "ResourceRecordKey" = ${key} order by "OsmlsEventKey"`)).rows as { ResourceName: string; OsmlsFeeds: string[] }[];

@@ -358,15 +358,20 @@ export async function addToCollection(viewer: Viewer, key: unknown, listingKeys:
     if (wanted.length === 0) return { added: 0 };
     // Only listings there are, for this member: a key of one they may not see adds nothing, as a key of none does.
     const real = await tx.select({ k: property.ListingKey }).from(property).where(and(inArray(property.ListingKey, wanted), seenBy(sightOf(await withBrokerage(tx, owner)))));
+    const sight = sightOf(await withBrokerage(tx, owner));
     const already = await tx
-      .select({ k: collectionListing.ListingKey })
+      .select({ k: collectionListing.ListingKey, shown: sql<boolean>`${seenBy(sight)}` })
       .from(collectionListing)
+      .innerJoin(property, eq(property.ListingKey, collectionListing.ListingKey))
       .where(eq(collectionListing.CollectionKey, key as string));
     const present = new Set(already.map((r) => r.k));
+    // Room is counted as the collection is shown. A listing in it that is no longer this member's to see takes none:
+    // otherwise a collection showing 199 that would not take one more would say that something else is there.
+    const shown = already.filter((r) => r.shown).length;
     const exists = new Set(real.map((r) => r.k));
     // In the order asked for, so the collection lists them that way.
     const fresh = wanted.filter((k) => exists.has(k) && !present.has(k));
-    if (present.size + fresh.length > MAX_LISTINGS_PER_COLLECTION)
+    if (shown + fresh.length > MAX_LISTINGS_PER_COLLECTION)
       throw new ListingError(`A collection can hold at most ${MAX_LISTINGS_PER_COLLECTION} listings.`);
     if (fresh.length > 0)
       await tx

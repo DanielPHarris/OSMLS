@@ -88,7 +88,8 @@ async function findForChange(tx: Tx, actor: Actor, mediaKey: string): Promise<{ 
   // The record as it stands now that no one else can change it.
   const [current] = await tx.select().from(media).where(isThisDocument).for("update");
   if (!current || current.ResourceRecordKey !== listing.ListingKey) throw notFound();
-  if (!canViewDocument(actor, listing, current.Permission)) throw notFound();
+  // Of a listing they may not see, no document is there either, whoever it was open to.
+  if (!seesListing(sightOf(actor), listing) || !canViewDocument(actor, listing, current.Permission)) throw notFound();
   return { current, listing };
 }
 
