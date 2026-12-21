@@ -10,7 +10,7 @@ export const LISTING_COLUMNS = [
   "ShowingInstructions", "ShowingRequirements", "ShowingContactName", "ShowingContactPhone", "ShowingContactType", "LockBoxType", "LockBoxLocation",
   "Latitude", "Longitude", "ClosePrice", "CloseDate", "OsmlsBuyerRepresentation", "BuyerAgentMemberId", "BuyerAgentFullName", "BuyerOfficeName",
   // The seller's instructions on who sees the listing. Left out or blank: seen by everyone, address shown.
-  "OsmlsSeenBy", "InternetAddressDisplayYN",
+  "OsmlsSeenBy", "InternetAddressDisplayYN", "OsmlsSellerSignedInstruction",
 ] as const;
 
 /** The listing agent, by member ID, and the listing's identifier in the system it came from. */

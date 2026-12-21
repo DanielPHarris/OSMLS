@@ -914,6 +914,19 @@ export const assistantSettings = pgTable(
 );
 
 /**
+ * Whether this MLS takes listings filed for their brokerage alone, seen by no
+ * other member: its policy, kept like the others. A row for each change, never
+ * edited. Version 1, as installed, is that it does not.
+ */
+export const visibilitySettings = pgTable("OsmlsVisibilitySettings", {
+  Version: integer().primaryKey(),
+  BrokerageOnlyAllowed: boolean().notNull(),
+  ChangedByMemberKey: uuid().references(() => member.MemberKey),
+  Reason: text(),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
+
+/**
  * Who may make each change of a listing's status: this MLS's policy, kept like
  * the expiry rules. A row for each change staff make, never edited, so that
  * what the rule was on any day can be read back. Version 1 is what OSMLS did

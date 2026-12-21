@@ -85,6 +85,33 @@ export const isWithListingBrokerage = (member: InBrokerage, listing: Pick<Proper
   member.OsmlsBrokerageKey != null && member.OsmlsBrokerageKey === listing.OsmlsBrokerageKey;
 
 /**
+ * What a viewer may see of listings filed for their brokerage alone: every one
+ * (MLS staff), those of one brokerage (an active member, their own), or none.
+ * Every other listing is seen by every member, as its status allows.
+ *
+ * Worked out once from the viewer, then asked of each listing: as a test here,
+ * and as a condition in a query (seenBy, in listings.ts). There is no other
+ * rule. Someone whose brokerage is not known sees none: less, never more.
+ */
+export type Sight = { everything: true } | { everything: false; brokerageKey: string | null };
+
+export const sightOf = (viewer: (Pick<Member, "MemberStatus" | "OsmlsRole"> & InBrokerage) | null | undefined): Sight =>
+  viewer != null && viewer.MemberStatus === "Active" && viewer.OsmlsRole === "staff"
+    ? { everything: true }
+    : { everything: false, brokerageKey: viewer != null && viewer.MemberStatus === "Active" ? (viewer.OsmlsBrokerageKey ?? null) : null };
+
+/** MLS staff, and anything OSMLS does for itself. */
+export const EVERYTHING: Sight = { everything: true };
+/** Someone who is not a member at all: whoever holds a client link. */
+export const NO_ONE: Sight = { everything: false, brokerageKey: null };
+
+export const BROKERAGE_ONLY = "Listing brokerage only";
+
+/** Whether a listing is there at all for someone with this sight. */
+export const seesListing = (sight: Sight, listing: Pick<Property, "OsmlsSeenBy" | "OsmlsBrokerageKey">): boolean =>
+  listing.OsmlsSeenBy !== BROKERAGE_ONLY || sight.everything || (sight.brokerageKey != null && sight.brokerageKey === listing.OsmlsBrokerageKey);
+
+/**
  * The listing agent, while still with the brokerage that holds the listing.
  * This is the one meaning of "the listing agent" for what may be read or
  * changed: an agent who has left the brokerage, or is suspended, has none of it.

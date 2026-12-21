@@ -1,5 +1,5 @@
 import { fieldsFor, type FieldDefinition } from "./listing-fields";
-import { BUYER_REPRESENTATIONS, SEEN_BY_OFFERED } from "./lookups";
+import { BUYER_REPRESENTATIONS, SEEN_BY, SEEN_BY_OFFERED } from "./lookups";
 import { hasRooms } from "./rules/local";
 
 /*
@@ -35,6 +35,8 @@ export type EntryField = {
   listingOnly?: boolean;
   rooms?: boolean;
   choices?: readonly string[];
+  /** Asked only where this MLS takes listings filed for their brokerage alone. */
+  brokerageOnly?: true;
   /** A question that always has an answer: what it is until someone says otherwise. Never shown as "Not answered". */
   always?: string;
   /** Offered as the person types: the agents of this MLS. */
@@ -63,6 +65,7 @@ const BUILT_IN: readonly EntryField[] = [
   { name: "BuyerAgentFullName", label: "Buyer's agent's name", section: AGREEMENT, width: 3, input: "text", maxLength: 150, hint: "For an agent outside this MLS.", listingOnly: true },
   { name: "BuyerOfficeName", label: "Buyer's agent's office", section: AGREEMENT, width: 3, input: "text", maxLength: 150, hint: "For an agent outside this MLS.", listingOnly: true },
   { name: "OsmlsSeenBy", label: "Seen by", section: DISPLAY, width: 3, input: "choice", choices: SEEN_BY_OFFERED, always: "Everyone", hint: "The seller's instruction. Members only keeps the listing off client links, client copies and public sites." },
+  { name: "OsmlsSellerSignedInstruction", label: "The seller has signed that instruction", section: DISPLAY, width: 6, input: "yesno", brokerageOnly: true, hint: "Asked when a listing is filed for the listing brokerage only. No other member of this MLS will see it, and it goes to no feed or client." },
   { name: "InternetAddressDisplayYN", label: "Show the address publicly", section: DISPLAY, width: 3, input: "yesno", always: "yes", hint: "No keeps the street address and map position off client links, client copies and public sites. Members still see them." },
   { name: "PropertyType", label: "Property type", section: PROPERTY, width: 2, input: "type", required: true },
   { name: "BedroomsTotal", label: "Bedrooms", section: PROPERTY, width: 2, input: "whole", required: true, rooms: true },
@@ -95,9 +98,11 @@ const described = (d: FieldDefinition): EntryField => ({
 export const labelOf = (definitions: readonly FieldDefinition[], name: string): string => [...BUILT_IN, ...definitions].find((f) => f.name === name)?.label ?? name;
 
 /** Every question asked about a property of this type. With no type chosen yet, only those asked of all of them. */
-export function questionsFor(definitions: readonly FieldDefinition[], propertyType: string, draft: boolean): EntryField[] {
+export function questionsFor(definitions: readonly FieldDefinition[], propertyType: string, draft: boolean, mls: { brokerageOnly?: boolean } = {}): EntryField[] {
   return [
-    ...BUILT_IN.filter((f) => !(draft && f.listingOnly) && (!f.rooms || (propertyType !== "" && hasRooms(propertyType)))),
+    ...BUILT_IN.filter((f) => !(draft && f.listingOnly) && (!f.rooms || (propertyType !== "" && hasRooms(propertyType))) && (!f.brokerageOnly || mls.brokerageOnly))
+      // Filing for the brokerage alone is offered only where the MLS takes such listings.
+      .map((f) => (f.name === "OsmlsSeenBy" && mls.brokerageOnly ? { ...f, choices: SEEN_BY, hint: "The seller's instruction. Members only keeps the listing off client links, client copies and public sites. Listing brokerage only also keeps it from every other member of this MLS." } : f)),
     ...fieldsFor(definitions, propertyType).map(described),
   ];
 }

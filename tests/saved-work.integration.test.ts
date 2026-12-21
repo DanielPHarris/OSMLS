@@ -2,6 +2,7 @@
  * Saved searches and collections against the test database: ownership on every
  * operation, limits, and what happens when requests overlap.
  */
+import { EVERYTHING } from "../src/lib/access";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
@@ -149,7 +150,7 @@ describe("saved searches belong to their creator", () => {
   it("ignores an inherited sort name or an impossible date handed straight to the search", async () => {
     const base = { address: "Comparable Ct", statuses: ["Closed" as const] };
     for (const filters of [{ sort: "constructor" }, { sort: "__proto__" }, { closedFrom: "2026-02-31" }, { closedTo: "2026-02-30" }])
-      expect((await searchListings({ ...base, ...(filters as object) })).rows.length, JSON.stringify(filters)).toBe(8);
+      expect((await searchListings({ seenAs: EVERYTHING, ...base, ...(filters as object) })).rows.length, JSON.stringify(filters)).toBe(8);
   });
 
   it("returns the same listings in the same order as the search done by hand", async () => {

@@ -2,9 +2,9 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { flag, historyTransactional, member, office, property, relistingLink, type Flag, type Member } from "../db/schema";
-import { can, isActive, isListingSide } from "./access";
+import { can, isActive, isListingSide, seesListing, sightOf } from "./access";
 import { withBrokerage } from "./brokerage";
-import { ListingError, lockListing, mlsDate } from "./listings";
+import { ListingError, lockListing, mlsDate, seenBy } from "./listings";
 import { FLAG_CATEGORIES, FLAG_STATES, type FlagState, type RelistingLinkMode } from "./lookups";
 import { relistingLinkRefusal } from "./market-time";
 import { actingStaff, checkedReason, takeAuthorityTurn } from "./members";
@@ -65,7 +65,8 @@ export async function raiseFlag(viewer: Member | null, listingKey: unknown, inpu
       // One suspended while this was waiting for the lock raises nothing.
       const [self] = await tx.select().from(member).where(eq(member.MemberKey, viewer.MemberKey)).for("update");
       if (!isActive(self ?? null)) throw notFound();
-      const [listing] = await tx.select({ key: property.ListingKey }).from(property).where(eq(property.ListingKey, listingKey));
+      // A listing this member may not see is, to them, not a listing: there is nothing to flag.
+      const [listing] = await tx.select({ key: property.ListingKey }).from(property).where(and(eq(property.ListingKey, listingKey), seenBy(sightOf(await withBrokerage(tx, self)))));
       if (!listing) throw notFound();
       const [{ raisedToday }] = await tx
         .select({ raisedToday: sql<number>`count(*)::int` })
@@ -126,9 +127,11 @@ const summary = (row: Flag, viewer: Member): FlagSummary => ({
  */
 export async function flagsOnListing(viewer: Member | null, listingKey: unknown): Promise<FlagSummary[]> {
   if (!isActive(viewer) || !isKey(listingKey)) return [];
+  const who = await withBrokerage(db, viewer);
   const [listing] = await db.select().from(property).where(eq(property.ListingKey, listingKey));
-  if (!listing) return [];
-  const all = isListingSide(await withBrokerage(db, viewer), listing) || can(viewer, "compliance");
+  // Nor are a member's own earlier flags on a listing since filed for another brokerage alone.
+  if (!listing || !seesListing(sightOf(who), listing)) return [];
+  const all = isListingSide(who, listing) || can(viewer, "compliance");
   const rows = await db
     .select()
     .from(flag)

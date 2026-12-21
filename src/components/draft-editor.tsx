@@ -30,18 +30,20 @@ type Props = {
   begun: boolean;
   initial: DraftState;
   fields: readonly FieldDefinition[];
+  /** Whether filing for the listing brokerage only is offered: where this MLS takes such listings. */
+  brokerageOnly: boolean;
   photos: { key: string; order: number; url: string }[];
   photoActions: PhotoActions;
   choices: Choices;
   mapConfig: MapConfig;
 };
 
-export function DraftEditor({ draftKey, begun, initial, fields, photos, photoActions, choices, mapConfig }: Props) {
+export function DraftEditor({ draftKey, begun, initial, fields, brokerageOnly, photos, photoActions, choices, mapConfig }: Props) {
   const router = useRouter();
   // The page gone to may have been drawn before these changes.
   const draft = useDraft(draftKey, initial, begun, () => router.refresh());
   const { values, state, status } = draft;
-  const questions = questionsFor(fields, values.PropertyType ?? "", true);
+  const questions = questionsFor(fields, values.PropertyType ?? "", true, { brokerageOnly });
   const sections = sectionsOf(questions, true);
   const problems = state.problems.filter((p) => questions.some((q) => q.name === p.name));
   const needed = new Set(problems.map((p) => p.name));

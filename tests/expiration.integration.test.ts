@@ -4,6 +4,7 @@
  * by staff. And history written by OSMLS itself, with no member as its author.
  * Runs against the test database.
  */
+import { DEFAULT_CRITERIA, criteriaToFilters } from "../src/lib/search-criteria";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
@@ -122,7 +123,7 @@ describe("who is shown the date", () => {
     const [row] = await db.select().from(property).where(eq(property.ListingKey, made.ListingKey));
     expect(Object.keys(row)).not.toContain("ExpirationDate");
     expect(JSON.stringify(row)).not.toContain(day(90));
-    const found = await searchListings({ city: `Expiryville${run}` } as never, { viewer: await loaded(colleague) } as never);
+    const found = await searchListings(criteriaToFilters({ ...DEFAULT_CRITERIA, city: `Expiryville${run}`, statuses: [] }, await loaded(colleague)));
     expect(found.rows).toHaveLength(1);
     expect(JSON.stringify(found.rows)).not.toContain(day(90));
     // Nor in either feed, nor in a file a member can make.

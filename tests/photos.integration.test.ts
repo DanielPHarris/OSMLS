@@ -2,6 +2,7 @@
  * The order of a listing's photos, and which is the main one: who may change it,
  * what is recorded, and that everything showing photos follows it.
  */
+import { EVERYTHING } from "../src/lib/access";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -57,7 +58,7 @@ describe("the order of a listing's photos", () => {
     const before = await db.select().from(property).where(eq(property.ListingKey, key));
     expect(await orderPhotos(agent, key, [c, a, b])).toEqual({ changed: true });
     expect(await orderNow(key)).toEqual([c, a, b]);
-    const found = (await searchListings({ address: form.StreetName })).rows.find((r) => r.listing.ListingKey === key)!;
+    const found = (await searchListings({ seenAs: EVERYTHING, address: form.StreetName })).rows.find((r) => r.listing.ListingKey === key)!;
     expect(found.firstPhotoKey).toBe(c);
     expect(found.listing.ModificationTimestamp.getTime()).toBeGreaterThan(before[0].ModificationTimestamp.getTime());
     // A photo added afterwards goes last.

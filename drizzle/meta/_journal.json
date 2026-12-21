@@ -232,6 +232,13 @@
       "when": 1797809082221,
       "tag": "0032_entity_events",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797811409023,
+      "tag": "0033_listing_visibility_settings",
+      "breakpoints": true
     }
   ]
 }

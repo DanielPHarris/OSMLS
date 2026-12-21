@@ -67,7 +67,7 @@ const STAND_IN: DraftAnswers = {
 };
 
 /** What a draft comes to as a listing: each answer as the listing would have it, or null where it has none that will do. */
-export type AsListing = { [K in keyof Omit<ListingInput, "StandardStatus" | "ClosePrice" | "CloseDate">]: ListingInput[K] | null } & { OsmlsLocalFields: Answers };
+export type AsListing = { [K in keyof Omit<ListingInput, "StandardStatus" | "ClosePrice" | "CloseDate" | "OsmlsSellerSignedInstruction">]: ListingInput[K] | null } & { OsmlsLocalFields: Answers };
 
 /**
  * `today` is the date in the MLS's own time zone (mlsDate). Given it, an
@@ -76,7 +76,8 @@ export type AsListing = { [K in keyof Omit<ListingInput, "StandardStatus" | "Clo
  */
 function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswers, today?: string) {
   const type = answers.PropertyType ?? "";
-  const asked = questionsFor(definitions, type, true);
+  // Every question a draft can hold an answer to. Whether this MLS takes a listing filed for its brokerage alone is asked when it is published.
+  const asked = questionsFor(definitions, type, true, { brokerageOnly: true });
   const given = Object.fromEntries(asked.filter((q) => isOwnKey(answers, q.name)).map((q) => [q.name, answers[q.name]]));
 
   const errors: Record<string, string> = {};
@@ -102,8 +103,8 @@ function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswer
   note(described.errors);
 
   // A draft has no status and no sale.
-  const { StandardStatus: _status, ClosePrice: _price, CloseDate: _date, OsmlsBuyerRepresentation: _who, BuyerAgentMemberId: _id, BuyerAgentFullName: _name, BuyerOfficeName: _office, ...input } = parsed.data;
-  void [_status, _price, _date, _who, _id, _name, _office];
+  const { StandardStatus: _status, ClosePrice: _price, CloseDate: _date, OsmlsBuyerRepresentation: _who, BuyerAgentMemberId: _id, BuyerAgentFullName: _name, BuyerOfficeName: _office, OsmlsSellerSignedInstruction: _signed, ...input } = parsed.data;
+  void [_status, _price, _date, _who, _id, _name, _office, _signed];
   // Who sees it always has an answer: where the draft does not say, what a new listing is given.
   const asGiven = { ...input, OsmlsSeenBy: input.OsmlsSeenBy ?? "Everyone", InternetAddressDisplayYN: input.InternetAddressDisplayYN ?? true };
   const asListing = {

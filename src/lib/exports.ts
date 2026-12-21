@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "../db";
 import { exportLog, type Member } from "../db/schema";
 import { isActive } from "./access";
+import { withBrokerage } from "./brokerage";
 import { mlsDate, searchListings } from "./listings";
 import { withOneSettingsVersion } from "./market-time";
 import { isClientCopyStatus, isOpenToClients, keptFromClientsNote, toClientListing, toMemberCopy } from "./rules/client-copy";
@@ -61,7 +62,7 @@ export type SearchExport = {
 export async function searchExport(viewer: Member | null, criteria: SearchCriteria, kind: ExportKind): Promise<SearchExport | null> {
   if (!isActive(viewer)) return null;
   return withOneSettingsVersion(async () => {
-    const filters = criteriaToFilters(criteria, viewer);
+    const filters = criteriaToFilters(criteria, await withBrokerage(db, viewer));
     // A client's file is made from a search that does not find listings kept from the public, so none takes the place of
     // one a client may have, and what was read and whether it was all of it are as if they were not there.
     const { rows: found, truncated, total } = await searchListings(filters, kind === "client" ? { forClients: true } : {});

@@ -2,6 +2,7 @@
  * Publishing a draft: exactly what was reviewed becomes one listing, with its
  * photos, or nothing does.
  */
+import { EVERYTHING } from "../src/lib/access";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -76,7 +77,7 @@ describe("publishing what was reviewed", () => {
     const { photos, listing } = (await getListing(listingKey, colleague))!;
     expect(photos.map((p) => [p.Order, p.OsmlsStoragePath])).toEqual([[1, pathOf[c]], [2, pathOf[a]], [3, pathOf[b]]]);
     for (const p of photos) expect(existsSync(path.join(mediaDir(), p.OsmlsStoragePath))).toBe(true);
-    expect((await searchListings({ listingId: listing.ListingId })).rows[0].firstPhotoKey).toBe(photos[0].MediaKey);
+    expect((await searchListings({ seenAs: EVERYTHING, listingId: listing.ListingId })).rows[0].firstPhotoKey).toBe(photos[0].MediaKey);
 
     expect(await getDraft(agent, key)).toBeNull();
     expect((await listDrafts(agent)).some((d) => d.draft.DraftKey === key)).toBe(false);

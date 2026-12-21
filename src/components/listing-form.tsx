@@ -25,6 +25,8 @@ type Props = {
   members: readonly string[];
   /** The date the agreement ends is not asked of someone who is not shown it. The date recorded stays. */
   withoutExpiration?: boolean;
+  /** Whether filing for the listing brokerage only is offered: where this MLS takes such listings, or this one is already so. */
+  brokerageOnly: boolean;
 };
 
 export function ListingForm(props: Props) {
@@ -34,10 +36,10 @@ export function ListingForm(props: Props) {
   return <Questions key={state.tries} {...props} state={state} action={action} pending={pending} />;
 }
 
-function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorrection, cancelHref, mapConfig, showingChoices, members, withoutExpiration, state, action, pending }: Omit<Props, "listingKey"> & { state: FormState; action: (data: FormData) => void; pending: boolean }) {
+function Questions({ initial, statusOptions, propertyTypes, fields, isStaffCorrection, cancelHref, mapConfig, showingChoices, members, withoutExpiration, brokerageOnly, state, action, pending }: Omit<Props, "listingKey"> & { state: FormState; action: (data: FormData) => void; pending: boolean }) {
   const [values, setValues] = useState<Record<string, string>>(() => ({ ...initial, ...state.values }));
   const propertyType = values.PropertyType ?? "";
-  const questions = questionsFor(fields, propertyType, false).filter((q) => !(withoutExpiration && q.name === "ExpirationDate"));
+  const questions = questionsFor(fields, propertyType, false, { brokerageOnly }).filter((q) => !(withoutExpiration && q.name === "ExpirationDate"));
   const sections = sectionsOf(questions, false);
   const errors = state.errors ?? {};
   const needed = new Set(questions.filter((q) => errors[q.name] || (q.required && !values[q.name]?.trim())).map((q) => q.name));

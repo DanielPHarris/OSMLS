@@ -4,7 +4,7 @@ import { deleteDraftPhoto, saveDraftPhotoOrder, uploadDraftPhoto } from "@/app/d
 import { DraftEditor } from "@/components/draft-editor";
 import { draftState, getDraft, publishedAs } from "@/lib/drafts";
 import { listFieldDefinitions } from "@/lib/field-definitions";
-import { isKey } from "@/lib/listings";
+import { brokerageOnlyAllowed, isKey } from "@/lib/listings";
 import { LOCK_BOX_TYPES, PROPERTY_TYPES, SHOWING_CONTACT_TYPES, SHOWING_REQUIREMENTS } from "@/lib/lookups";
 import { getMapConfig } from "@/lib/map-config";
 import { requireMember } from "@/lib/session";
@@ -28,6 +28,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
       begun={!!found}
       initial={found ? { answers: found.answers, problems: found.problems, setAside: found.setAside, retired: found.retired } : draftState(fields, {})}
       fields={fields}
+      brokerageOnly={await brokerageOnlyAllowed()}
       photos={(found?.photos ?? []).map((p) => ({ key: p.PhotoKey, order: p.Order, url: `/drafts/photo/${p.PhotoKey}` }))}
       photoActions={{ add: uploadDraftPhoto.bind(null, key), order: saveDraftPhotoOrder.bind(null, key), remove: deleteDraftPhoto.bind(null, key) }}
       choices={{ propertyTypes: PROPERTY_TYPES, requirements: SHOWING_REQUIREMENTS, contactTypes: SHOWING_CONTACT_TYPES, lockBoxTypes: LOCK_BOX_TYPES }}

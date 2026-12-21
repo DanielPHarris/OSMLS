@@ -87,7 +87,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
   const left = blank.questions.length === 1 ? `did not answer “${blank.questions[0].label}”` : "left one answer blank";
   const matches = unsorted === start ? "listing" : "matching listing";
-  const empty = total === 0 && !(await hasListings());
+  const empty = total === 0 && !(await hasListings(filters.seenAs));
   const heading = (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <div>

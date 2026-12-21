@@ -100,7 +100,11 @@ export default async function ListingPage({
       {leftBrokerage && (
         <Message tone="attention" role="note" testId="left-brokerage">{LEFT_BROKERAGE}</Message>
       )}
-      {listing.OsmlsSeenBy !== "Everyone" ? (
+      {listing.OsmlsSeenBy === "Listing brokerage only" ? (
+        <Message tone="attention" role="note" testId="seller-display">
+          Filed for the listing brokerage only, on the seller&apos;s instruction. It is seen by people with the brokerage that holds it and by MLS staff. No other member of this MLS can see it or find it, and it is in no feed, client link or client copy.
+        </Message>
+      ) : listing.OsmlsSeenBy !== "Everyone" ? (
         <Message tone="attention" role="note" testId="seller-display">
           The seller has kept this listing from public display. Members of this MLS can see it. It is not on client links, client copies or public sites.
         </Message>

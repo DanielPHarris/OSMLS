@@ -225,7 +225,7 @@ export async function collectionReport(viewer: Member | null, key: unknown, copy
 /** The search as this member would run it now. */
 export async function searchReport(viewer: Member | null, criteria: SearchCriteria, copy: ReportCopy): Promise<Report | null> {
   if (!isActive(viewer)) return null;
-  const filters = criteriaToFilters(criteria, viewer);
+  const filters = criteriaToFilters(criteria, await withBrokerage(db, viewer));
   // A client copy is made from a search that does not find listings kept from the public, so none takes the place of
   // one a client may have, and what was read and whether it was all of it are as if they were not there.
   const { rows, truncated, total } = await searchListings(filters, copy === "client" ? { forClients: true } : {});

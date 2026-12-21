@@ -1,6 +1,7 @@
 /*
  * Sold search, the member timeline, and comparables, against the test database.
  */
+import { EVERYTHING } from "../src/lib/access";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { member, type Member } from "../src/db/schema";
@@ -60,8 +61,8 @@ describe("sold search", () => {
     const slow = await sale(here, "2026-02-01", "2026-03-23", "2026-05-20", "640000"); // DOM 50
     const open = await createListing(agent, fields(here), { at: on("2026-06-10") }); // DOM 20 on June 30
     const everything = { address: street, statuses: [...STANDARD_STATUSES] };
-    const search = async (filters: Parameters<typeof searchListings>[0]) =>
-      (await searchListings({ ...everything, ...filters }, { asOf: AS_OF })).rows;
+    const search = async (filters: Omit<Parameters<typeof searchListings>[0], "seenAs">) =>
+      (await searchListings({ seenAs: EVERYTHING, ...everything, ...filters }, { asOf: AS_OF })).rows;
 
     const byDom = await search({ sort: "dom_high" });
     expect(byDom.map((r) => r.listing.ListingKey)).toEqual([slow.ListingKey, open.ListingKey, quick.ListingKey]);
@@ -127,7 +128,7 @@ describe("comparables", () => {
       samePropertyType: true, livingAreaPercent: 20, bedroomRange: 1,
     });
 
-    const found = await findComparables(subjectRow, defaults, { asOf: AS_OF });
+    const found = await findComparables(subjectRow, defaults, EVERYTHING, { asOf: AS_OF });
     expect(found.map((c) => c.listing.ListingKey)).toEqual([closer.ListingKey, close.ListingKey, further.ListingKey]);
     expect(found[0].distanceMiles!).toBeGreaterThan(0.05);
     expect(found[0].distanceMiles!).toBeLessThan(0.09);
@@ -139,7 +140,7 @@ describe("comparables", () => {
 
     // Loosening one criterion at a time admits exactly the listing it was excluding.
     const keysWith = async (change: Partial<typeof defaults>) =>
-      (await findComparables(subjectRow, { ...defaults, ...change }, { asOf: AS_OF })).map((c) => c.listing.ListingKey);
+      (await findComparables(subjectRow, { ...defaults, ...change }, EVERYTHING, { asOf: AS_OF })).map((c) => c.listing.ListingKey);
     const base = [closer.ListingKey, close.ListingKey, further.ListingKey];
     const added = async (change: Partial<typeof defaults>) => (await keysWith(change)).filter((k) => !base.includes(k));
     expect(await added({ radiusMiles: 5 })).toEqual([tooFar.ListingKey]);
@@ -161,7 +162,7 @@ describe("comparables", () => {
     await sale({ ...pin, ShowingInstructions: "comparable-secret", LockBoxLocation: "comparable-secret" }, "2026-03-01", "2026-03-11", "2026-04-15", "600000");
     await sale(pin, "2026-03-01", "2026-03-11", "2026-04-15", "610000");
     const subjectRow = (await getListing(subject.ListingKey, agent))!.listing;
-    const found = await findComparables(subjectRow, defaultComparableCriteria(subjectRow), { asOf: AS_OF });
+    const found = await findComparables(subjectRow, defaultComparableCriteria(subjectRow), EVERYTHING, { asOf: AS_OF });
     expect(found).toHaveLength(2);
     expect(summarizeComparables(found)).toEqual({ closedCount: 2, medians: null });
     expect(JSON.stringify(found)).not.toContain("comparable-secret");
@@ -175,7 +176,7 @@ describe("comparables", () => {
     const pinned = await sale({ ...pin, Latitude: "37.252000" }, "2026-03-01", "2026-03-11", "2026-04-15", "600000");
     const unpinned = await sale({ PostalCode: zip }, "2026-03-01", "2026-03-11", "2026-05-15", "610000");
     const subjectRow = (await getListing(subject.ListingKey, agent))!.listing;
-    const found = await findComparables(subjectRow, { ...defaultComparableCriteria(subjectRow), area: "zip" }, { asOf: AS_OF });
+    const found = await findComparables(subjectRow, { ...defaultComparableCriteria(subjectRow), area: "zip" }, EVERYTHING, { asOf: AS_OF });
 
     const distances = Object.fromEntries(found.map((c) => [c.listing.ListingKey, c.distanceMiles]));
     expect(Object.keys(distances).sort()).toEqual([pinned.ListingKey, unpinned.ListingKey].sort());
@@ -194,11 +195,11 @@ describe("comparables", () => {
     const subjectRow = (await getListing(subject.ListingKey, agent))!.listing;
     const defaults = defaultComparableCriteria(subjectRow);
     expect(defaults.area).toBe("zip");
-    const found = await findComparables(subjectRow, defaults, { asOf: AS_OF });
+    const found = await findComparables(subjectRow, defaults, EVERYTHING, { asOf: AS_OF });
     expect(found.map((c) => c.listing.ListingKey)).toEqual([sameZip.ListingKey]);
     expect(found[0].distanceMiles).toBeNull();
     // Asking for a distance anyway finds nothing: there is nothing to measure from.
-    expect(await findComparables(subjectRow, { ...defaults, area: "radius" }, { asOf: AS_OF })).toEqual([]);
+    expect(await findComparables(subjectRow, { ...defaults, area: "radius" }, EVERYTHING, { asOf: AS_OF })).toEqual([]);
   });
 });
 

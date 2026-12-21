@@ -4,7 +4,7 @@ import {
   LOCK_BOX_TYPES,
   MULTI_VALUE_SEPARATOR,
   PROPERTY_TYPES,
-  SEEN_BY_OFFERED,
+  SEEN_BY,
   SHOWING_CONTACT_TYPES,
   SHOWING_REQUIREMENTS,
   STANDARD_STATUSES,
@@ -147,7 +147,11 @@ export const listingInputSchema = z
     BuyerAgentFullName: optionalText(150).optional(),
     BuyerOfficeName: optionalText(150).optional(),
     // The seller's instructions on who sees the listing. Not said, each stays as it is: for a new listing, seen by everyone, address shown.
-    OsmlsSeenBy: z.preprocess(blankToNull, z.enum(SEEN_BY_OFFERED as [string, ...string[]], { error: "Choose who the listing is seen by." }).nullable()).optional(),
+    // Whether "Listing brokerage only" may be chosen is the MLS's setting, asked when the listing is saved (listings.ts).
+    OsmlsSeenBy: z.preprocess(blankToNull, z.enum(SEEN_BY, { error: "Choose who the listing is seen by." }).nullable()).optional(),
+    // Asked when a listing is filed for its brokerage alone: that the seller has signed that instruction. Not kept as a
+    // field of the listing: the change to who sees it, by whom and when, is the record.
+    OsmlsSellerSignedInstruction: z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v), z.unknown()).transform((v) => v === "yes" || v === "true" || v === true).optional(),
     InternetAddressDisplayYN: z
       .preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase() : v), z.union([z.literal(""), z.literal("yes"), z.literal("no"), z.literal("true"), z.literal("false"), z.boolean(), z.null()], { error: "Say yes or no to showing the address publicly." }))
       .transform((v) => (v === "yes" || v === "true" || v === true ? true : v === "no" || v === "false" || v === false ? false : null))
@@ -219,6 +223,7 @@ export function parseListingInput(
         ...result.data,
         OsmlsBuyerRepresentation: who,
         OsmlsSeenBy: result.data.OsmlsSeenBy ?? null,
+        OsmlsSellerSignedInstruction: result.data.OsmlsSellerSignedInstruction ?? false,
         InternetAddressDisplayYN: result.data.InternetAddressDisplayYN ?? null,
         BuyerAgentMemberId: who === "Agent of this MLS" ? (result.data.BuyerAgentMemberId ?? null) : null,
         BuyerAgentFullName: who === "Agent outside this MLS" ? (result.data.BuyerAgentFullName ?? null) : null,

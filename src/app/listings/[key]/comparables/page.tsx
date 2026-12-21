@@ -3,6 +3,7 @@ import { Message } from "@/components/messages";
 import { notFound } from "next/navigation";
 import { StatusBadge } from "@/components/status-badge";
 import { formatDate, formatMoney } from "@/lib/format";
+import { sightOf } from "@/lib/access";
 import { getListing } from "@/lib/listings";
 import type { StandardStatus } from "@/lib/lookups";
 import {
@@ -56,7 +57,7 @@ export default async function ComparablesPage({
       }
     : defaults;
 
-  const comparables = await findComparables(subject, criteria);
+  const comparables = await findComparables(subject, criteria, sightOf(current));
   const summary = summarizeComparables(comparables);
   const number = (name: string, label: string, value: number, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
     <label className="label">

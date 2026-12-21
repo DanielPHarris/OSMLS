@@ -3,6 +3,7 @@
  * saved searches, and loading descriptions. The fields named Test* are added
  * by these tests and removed at the end.
  */
+import { EVERYTHING } from "../src/lib/access";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -265,7 +266,7 @@ describe("land without bedrooms and bathrooms", () => {
     const old = await createListing(agent, land({ StreetNumber: "76", BedroomsTotal: "0", BathroomsTotalInteger: "0" }));
     await updateListing(agent, fresh.ListingKey, unasked({ StreetNumber: "75", StandardStatus: "Pending" }));
     await updateListing(agent, fresh.ListingKey, unasked({ StreetNumber: "75", ...sold }));
-    const comparables = await findComparables(old, defaultComparableCriteria(old));
+    const comparables = await findComparables(old, defaultComparableCriteria(old), EVERYTHING);
     expect(comparables.map((c) => c.listing.ListingKey)).toContain(fresh.ListingKey);
     const report = await listingReport(agent, fresh.ListingKey, "client");
     expect(report && "listings" in report ? report.listings[0] : report).toMatchObject({ BedroomsTotal: null, BathroomsTotalInteger: null });
