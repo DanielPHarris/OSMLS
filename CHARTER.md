@@ -11,7 +11,9 @@ covers, and what has and has not been done. "Maintainer" means Daniel P. Harris.
 production-ready.** No real MLS uses it, it has had no security review, and it is not
 RESO certified.
 
-Everything on the roadmap (section 10) up to phase 8 is delivered. What follows is a
+Roadmap items 1 to 11 (section 10) are delivered. Item 12 is implemented and tested,
+and two of its proofs are still to be done: a longer rehearsal with several readers,
+and a walk through its scenarios by hand. What follows is a
 record in the order things were built, and each entry was true when it was written. The
 first five are about version 0.1 as it was released on 2026-11-18. Since then OSMLS has
 gained a Web API endpoint and runs of RESO's certification tool, phone layouts for the
@@ -150,9 +152,19 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
 - Deployed: as a demonstration only. Since 2026-11-29 the maintainer runs a
   hosted demonstration on Railway with synthetic listings and photos. It has
   been checked for authenticated feed access and for keeping its data across a
-  restart. It still runs the version from before roadmap items 6 and 7. It has not been
+  restart. It was brought up to roadmap item 11 on 2026-12-20, and does not yet have
+  item 12. It has not been
   validated for production MLS use, has no backups
   arranged, and no real MLS uses it.
+- Who sees a listing (roadmap item 12) is implemented and tested. A seller's choice of
+  who sees the listing, and whether its address is shown publicly, is set on the listing
+  and honoured by searches, counts, reports, exports, client links, saved work, photos,
+  documents and both feeds. A feed's reader can follow a log of changes, fetching each
+  changed record by its key, to keep its own copy true. One reader written for the
+  purpose did so over HTTPS on one machine with synthetic listings. A longer rehearsal
+  with several readers has not been done, and the scenarios were walked through by a
+  script driving the real screens, not yet by a person. This is not a certification, and
+  RESO's own tool was not run on the log.
 
 ## 1. Purpose
 
@@ -994,6 +1006,57 @@ The maintainer has since added one phase:
     bringing back an expired listing; an assistant entering new listings; telling MLS
     staff when a brokerage is left with no responsible broker able to act; licence and
     membership data.
+
+12. Who sees a listing. The seller decides who sees the listing, and every place a
+    listing can leave OSMLS honours it.
+
+    Approved by the maintainer on 2026-12-20. Five steps on one branch, reviewed after
+    each, with one pull request for the phase.
+
+    | Step | Delivers | Status |
+    | --- | --- | --- |
+    | 1 | The seller's two choices on a listing: who it is seen by (everyone, members only, or the listing brokerage only), and whether the address is shown publicly. Set on the listing form and recorded in its history | Built 2026-12-20 and reviewed |
+    | 2 | Both feeds honour them. The public feed leaves out a listing kept from the public; for a withheld address it sends no address line and no map position, a five-digit ZIP code, and `InternetAddressDisplayYN` | Built 2026-12-20 and reviewed |
+    | 3 | A log of changes a feed's reader can follow (the standard's EntityEvent resource), written by the database, so a reader learns that a record changed or left without reading everything again | Built 2026-12-20 and reviewed |
+    | 4 | Listings filed for their brokerage alone. A setting, off as installed | Built 2026-12-20 and reviewed |
+    | 5 | Guides for agents, staff and whoever reads a feed, and the proofs: that a reader can keep a true copy, and the scenarios walked through | Guides written and reviewed 2026-12-20. One reader proved over HTTPS on 2026-12-20. Still to do: a longer rehearsal with several readers, and a walk through by hand |
+
+    Rules across the phase:
+    - **One place decides.** What each kind of reader may see is written once, and
+      searches, counts, reports, exports, client links, saved work, photos, documents and
+      both feeds go through it.
+    - **Who sees a listing is separate from its status.** Coming Soon stays a status.
+    - **A listing kept from the public is not counted, listed or given a place** in
+      anything a client sees, and a client link to it stops working.
+    - **A withheld address takes the map position with it,** since the position gives the
+      address away. City, state and a five-digit ZIP code stay.
+    - **A brokerage-only listing is in no feed,** and outside its brokerage it is not
+      found, counted, linked, exported or shown. MLS staff still see it. Whether an MLS
+      allows such listings is a setting, and as installed nothing changes for anyone.
+    - **Each choice is made by a person and is in the listing's history.** Choosing the
+      listing brokerage only asks the person to confirm the seller's signed instruction.
+      OSMLS does not check a document.
+    - **No document's key appears in the log of changes.**
+    - **A brokerage-only listing does not count toward another listing's cumulative
+      days on market.**
+
+    An independent reader, written for the purpose and using nothing from OSMLS, kept a
+    copy of each feed, using the log of changes and fetching each record by its key, through an address being withheld, a listing
+    being withdrawn, a price change, a cancellation and their return, over plain HTTP and
+    over HTTPS with pages and photos (2026-12-20). That was one machine, 55 synthetic
+    listings and a reader written by the same hand as the feed. A longer rehearsal with
+    several readers is still to be done, and so is a walk through the scenarios by hand:
+    so far a script has driven the real screens.
+
+    For anyone who already reads the public feed: it has a new field, and a listing can
+    now leave it while still active. The data exchange guide says what a reader is
+    expected to remove.
+
+    Not included: rules about held-back listings, such as time limits or public marketing
+    ending an exclusive; a listing kept out of the MLS altogether; choosing fields or
+    listings for one particular reader; sending to portals; a brokerage opting all its
+    listings out of public display; the seller's choices on automated valuations and
+    visitor comments; writing through the feed; a push to readers.
 
 Nothing else is planned here until the maintainer sets a new scope. Other ideas are
 kept in [docs/proposals](docs/proposals/README.md) and are not commitments.
