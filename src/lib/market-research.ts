@@ -1,7 +1,8 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "../db";
 import { historyTransactional, member, office, property, type Property } from "../db/schema";
-import { localDate, mlsDate, withoutShowing } from "./listings";
+import type { Sight } from "./access";
+import { localDate, mlsDate, seenBy, withoutShowing } from "./listings";
 import type { StandardStatus } from "./lookups";
 import { currentSettings, getMarketTime, type MarketTime } from "./market-time";
 import { hasRooms } from "./rules/local";
@@ -142,6 +143,8 @@ const milesFrom = (latitude: number, longitude: number) => sql<number | null>`(
 export async function findComparables(
   subject: Property,
   criteria: ComparableCriteria,
+  /** Whose comparables they are: a listing filed for another brokerage alone is not among them. Not optional. */
+  seenAs: Sight,
   options: { asOf?: Date } = {},
 ): Promise<Comparable[]> {
   const asOf = options.asOf ?? new Date();
@@ -154,6 +157,7 @@ export async function findComparables(
   // Unknown when either end has no pin.
   const distance = hasPin ? milesFrom(subject.Latitude!, subject.Longitude!) : sql<number | null>`null`;
   const conditions = [
+    seenBy(seenAs),
     // Never the subject itself.
     sql`${property.ListingKey} <> ${subject.ListingKey}`,
     inArray(property.StandardStatus, statuses),

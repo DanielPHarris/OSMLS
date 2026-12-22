@@ -2,9 +2,10 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "../db";
 import { exportLog, type Member } from "../db/schema";
 import { isActive } from "./access";
+import { withBrokerage } from "./brokerage";
 import { mlsDate, searchListings } from "./listings";
 import { withOneSettingsVersion } from "./market-time";
-import { isClientCopyStatus, toClientListing } from "./rules/client-copy";
+import { isClientCopyStatus, isOpenToClients, keptFromClientsNote, toClientListing, toMemberCopy } from "./rules/client-copy";
 import { criteriaToFilters, type SearchCriteria } from "./search-criteria";
 
 /*
@@ -40,6 +41,8 @@ export type SearchExport = {
   listings: number;
   /** Read by the search and left out of a client export because of their status. Always 0 for an agent export. */
   omittedForStatus: number;
+  /** Left out of a client export because their sellers have kept them from the public. Told to the member, never part of the file or its record. */
+  keptFromClients: number;
   /**
    * The search found more listings than it reads. Those beyond were never
    * considered, and how many there are is not known: a search does not count them.
@@ -59,11 +62,19 @@ export type SearchExport = {
 export async function searchExport(viewer: Member | null, criteria: SearchCriteria, kind: ExportKind): Promise<SearchExport | null> {
   if (!isActive(viewer)) return null;
   return withOneSettingsVersion(async () => {
-    const { rows: found, truncated } = await searchListings(criteriaToFilters(criteria, viewer));
-    const eligible = kind === "client" ? found.filter((row) => isClientCopyStatus(row.listing.StandardStatus)) : found;
+    const filters = criteriaToFilters(criteria, await withBrokerage(db, viewer));
+    // A client's file is made from a search that does not find listings kept from the public, so none takes the place of
+    // one a client may have, and what was read and whether it was all of it are as if they were not there.
+    const { rows: found, truncated, total } = await searchListings(filters, kind === "client" ? { forClients: true } : {});
+    // How many there were, for the member alone.
+    const kept = kind === "client" ? (await searchListings(filters, { limit: 1 })).total - total : 0;
+    // The same rule once more on what was read; then by status.
+    const open = kind === "client" ? found.filter((row) => isOpenToClients(row.listing)) : found;
+    const eligible = kind === "client" ? open.filter((row) => isClientCopyStatus(row.listing.StandardStatus)) : open;
     const rows = eligible.map((row): Cell[] => {
       // The client-copy rule builds the shared columns for both kinds: among them, a sale price only for a sale.
-      const shared = toClientListing({ listing: row.listing, agentName: row.agentName, officeName: row.officeName, photoKeys: [] }) as unknown as Record<string, Cell>;
+      // A client's file has no street address the seller withheld. An agent's has it.
+      const shared = (kind === "client" ? toClientListing : toMemberCopy)({ listing: row.listing, agentName: row.agentName, officeName: row.officeName, photoKeys: [] }) as unknown as Record<string, Cell>;
       const further: Record<string, Cell> = {
         OriginalListPrice: row.listing.OriginalListPrice,
         CountyOrParish: row.listing.CountyOrParish,
@@ -82,7 +93,8 @@ export async function searchExport(viewer: Member | null, criteria: SearchCriter
       columns: exportColumns(kind),
       rows,
       listings: rows.length,
-      omittedForStatus: found.length - eligible.length,
+      omittedForStatus: open.length - eligible.length,
+      keptFromClients: kept + found.length - open.length,
       searchCutOff: truncated,
       fileName: `osmls-${kind}-export-${rows.length}-listing${rows.length === 1 ? "" : "s"}-${date}.csv`,
     };
@@ -121,11 +133,12 @@ export const recordExport = (viewer: Member, criteria: SearchCriteria, file: Sea
 export const exportsBy = (viewer: Member) => db.select().from(exportLog).where(eq(exportLog.MemberKey, viewer.MemberKey)).orderBy(desc(exportLog.ExportTimestamp));
 
 /** What a member is told before taking the file, and what a reader of it should know. */
-export function exportDisclosure(file: Pick<SearchExport, "kind" | "listings" | "omittedForStatus" | "searchCutOff">, searchLimit: number): string[] {
+export function exportDisclosure(file: Pick<SearchExport, "kind" | "listings" | "omittedForStatus" | "keptFromClients" | "searchCutOff">, searchLimit: number): string[] {
   const lines = [`The file holds ${file.listings} listing${file.listings === 1 ? "" : "s"}.`];
   if (file.omittedForStatus > 0) {
     lines.push(`${file.omittedForStatus} of the listings the search read ${file.omittedForStatus === 1 ? "was" : "were"} left out because a client export holds only Active, Active Under Contract, Pending and Closed listings.`);
   }
+  if (file.keptFromClients > 0) lines.push(keptFromClientsNote(file.keptFromClients, "client export"));
   if (file.searchCutOff) {
     lines.push(
       `The search found more than ${searchLimit} listings and read only the first ${searchLimit} in its order. The rest were not considered, and how many there are is not known.${file.kind === "client" ? " Some of them may be listings a client export would hold." : ""}`,

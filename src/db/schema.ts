@@ -30,6 +30,7 @@ import {
   PROPERTY_TYPES,
   ROLES,
   BUYER_REPRESENTATIONS,
+  SEEN_BY,
   STANDARD_STATUSES,
   sqlList,
 } from "../lib/lookups";
@@ -245,6 +246,11 @@ export const property = pgTable(
       .default(NOT_GIVEN)
       .references(() => brokerage.BrokerageKey),
 
+    // Who the listing is seen by, on the seller's instruction. Apart from its status: see src/lib/rules/client-copy.ts.
+    OsmlsSeenBy: text().notNull().default("Everyone"),
+    // Whether the street address, and the map pin that would give it away, may be shown to clients and the public.
+    InternetAddressDisplayYN: boolean().notNull().default(true),
+
     // The buyer's side of a sale. Null on a listing that has not closed, and on one closed before this was asked.
     OsmlsBuyerRepresentation: text(),
     // An agent of this MLS, and the office they were in when the sale was recorded: it does not follow them if they move.
@@ -269,6 +275,7 @@ export const property = pgTable(
     ),
     check("Property_PropertyType_valid", sql.raw(`"PropertyType" IN (${sqlList(PROPERTY_TYPES)})`)),
     check("Property_ListPrice_positive", sql`${t.ListPrice} > 0`),
+    check("Property_OsmlsSeenBy_valid", sql.raw(`"OsmlsSeenBy" IN (${sqlList(SEEN_BY)})`)),
     check("Property_OsmlsLocalFields_is_an_object", sql`jsonb_typeof(${t.OsmlsLocalFields}) = 'object'`),
     check("Property_rooms_unless_land", sql`${t.PropertyType} = 'Land' OR (${t.BedroomsTotal} IS NOT NULL AND ${t.BathroomsTotalInteger} IS NOT NULL)`),
     check("Property_BedroomsTotal_nonnegative", sql`${t.BedroomsTotal} >= 0`),
@@ -729,6 +736,34 @@ export const dataConsumer = pgTable(
   ],
 );
 
+/**
+ * The feed's log of changes: one row each time a served record is made,
+ * changed, or enters or leaves a feed. A reader follows it in order and
+ * fetches each record named; one it can no longer fetch has left its feed.
+ * Rows are written by database triggers (src/lib/entity-events.ts), in the
+ * transaction that makes the change, so no way of changing a record can miss.
+ *
+ * A row is numbered only after its transaction has ended, when the log is next
+ * read. So numbers are given in one line, and a reader that has read up to a
+ * number can never later be passed by a lower one.
+ */
+export const entityEvent = pgTable(
+  "OsmlsEntityEvent",
+  {
+    // The order rows were written in. Not served.
+    OsmlsEventKey: bigserial({ mode: "number" }).primaryKey(),
+    // The number a reader follows. Null until given; then it never changes.
+    EntityEventSequence: bigint({ mode: "number" }).unique(),
+    ResourceName: text().notNull(),
+    ResourceRecordKey: text().notNull(),
+    // The feeds this row is for: those that carried the record before the change, or carry it after. Never any other,
+    // so a reader is not told of a record that was never its to read. Not served.
+    OsmlsFeeds: text().array().notNull(),
+    OsmlsEventTimestamp: timestamptz().notNull().defaultNow(),
+  },
+  (t) => [index("OsmlsEntityEvent_unnumbered_idx").on(t.OsmlsEventKey).where(sql`${t.EntityEventSequence} IS NULL`)],
+);
+
 /** One row per request a data consumer made: what was asked for, and how many records it was given. */
 export const dataRequest = pgTable(
   "OsmlsDataRequest",
@@ -877,6 +912,19 @@ export const assistantSettings = pgTable(
   },
   (t) => [check("OsmlsAssistantSettings_AppointedBy_valid", sql`${t.AppointedBy} IN ('Agent', 'Broker', 'Staff')`)],
 );
+
+/**
+ * Whether this MLS takes listings filed for their brokerage alone, seen by no
+ * other member: its policy, kept like the others. A row for each change, never
+ * edited. Version 1, as installed, is that it does not.
+ */
+export const visibilitySettings = pgTable("OsmlsVisibilitySettings", {
+  Version: integer().primaryKey(),
+  BrokerageOnlyAllowed: boolean().notNull(),
+  ChangedByMemberKey: uuid().references(() => member.MemberKey),
+  Reason: text(),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
 
 /**
  * Who may make each change of a listing's status: this MLS's policy, kept like

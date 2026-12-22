@@ -24,10 +24,11 @@ there. **Administration**, then **Data access**, shows the list to staff.
 
 | Resource | Carries |
 | --- | --- |
-| Property | Every listing: identifiers, status, type, prices, dates, address, county, parcel, coordinates, rooms and size, public remarks, listing agent and office keys, timestamps, days on market and cumulative days on market |
+| Property | Listings: identifiers, status, type, prices, dates, address, county, parcel, coordinates, rooms and size, public remarks, the seller's two instructions on public display, listing agent and office keys, timestamps, days on market and cumulative days on market |
 | Member | Agents only: keys, member ID, name, status, office. No email or phone, and no MLS staff accounts |
 | Office | Keys, office ID, name, main office, status, phone, city, state |
 | Media | Photos of listings only: keys, order, description, type, and an address to fetch the photo from |
+| EntityEvent | The log of changes, for a reader that keeps a copy: a number, the kind of record, and its key. See "Keeping a copy" below |
 | Field, Lookup | The served fields, and the values of the fields that hold one of a list |
 
 Never in the feed: showing instructions and contacts, lock box fields, documents
@@ -71,11 +72,96 @@ claim that they are standard.
 - Every request is logged with the consumer, what was asked, and how many records
   were returned. A consumer is limited to 1,200 requests a minute.
 
-**What polling does and does not keep current.** Complete synchronization is not
-promised.
+**Keeping a copy: the log of changes.** A reader that holds its own copy of a
+feed keeps it true by following `EntityEvent`, which is RESO's resource of that
+name (its proposal RCP-27, version 1.0.0). Each row has three fields:
+
+| Field | Holds |
+| --- | --- |
+| EntityEventSequence | A whole number. Each row's is higher than every row's before it |
+| ResourceName | Property, Member, Office or Media |
+| ResourceRecordKey | The key of a record that was made, changed, or entered or left this feed |
+
+What a reader does:
+
+1. **The first time,** read the log from its beginning,
+   `EntityEvent?$filter=EntityEventSequence gt 0`, following each
+   `@odata.nextLink`. On an installation that had records before it had the log,
+   the log begins with one row for each record the feed carried then, so this
+   reaches everything.
+2. **For each record named,** fetch it by its key, for example
+   `Property('…')`. Several can be asked for at once with `or`, up to 50
+   comparisons in one `$filter`: `ListingKey eq '…' or ListingKey eq '…'`. Follow
+   every `@odata.nextLink` before deciding what was not given.
+3. **If the record is given, keep it** in place of the copy held. **If it is not
+   given** (a read by key answers 404; a read of several leaves it out), it is no
+   longer this feed's: **remove the copy.** When a listing is removed, remove the
+   photos held for it as well, by their `ResourceRecordKey`.
+   Removing means everything held: image files already downloaded, and any
+   page or search index built from the record. The same holds when a record is
+   given with less than before, such as a listing whose address its seller has
+   since withheld: what is given replaces what was held, and the old address and
+   map position are not kept.
+4. **Remember the highest number read.** Next time, ask for the rows after it:
+   `EntityEvent?$filter=EntityEventSequence gt 1234`.
+
+What can be relied on:
+
+- **A number is given once and never changes,** and asking for the same number
+  always gives the same record name and key.
+- **No row ever appears below a number already read.** A row is given its number
+  only once the change it records is complete, so a change that took long to
+  finish is not numbered beneath one that finished first.
+- **A row is written with the change itself,** whatever made the change: an agent,
+  MLS staff, an import, or OSMLS marking a listing Expired.
+- **A reader is given the rows for its own feed.** It is told of a record that
+  was in its feed before a change or is in it after, and of no other. So it is
+  told when a listing it held is withdrawn, and is never told of one that was
+  never in its feed.
+- **Agents, offices and photos are named when their listing takes them in or
+  out.** In the public display feed an agent and an office are there only while
+  they have a listing there. When a listing enters or leaves, the log names its
+  agent and office, then the listing, then its photos.
+
+What a row does not say, and what the log does not cover:
+
+- **Not what changed, and not whether the record is gone.** A reader finds out by
+  fetching. A record that has left a feed answers exactly as a key that never
+  existed does.
+- **Several rows may name one record.** Fetching it once, after reading them all,
+  is enough. Rows are kept for now; a later version may drop a row once a later
+  one names the same record, as RESO's proposal allows, so a reader should not
+  depend on seeing every one.
+- **Days on market and cumulative days on market are not in the log.** They are
+  worked out when a response is made and change with time, with a market-time
+  settings change, and with a relisting-link correction. None of those changes a
+  listing, so none writes a row. A reader that keeps the two figures reads its
+  listings again to refresh them, as often as it needs them current: once a day
+  is enough for the passing of time. Everything else on a record is kept true by
+  the log alone.
+- **The feed's own description** (its metadata, and the Field and Lookup
+  resources) changes with a new version of OSMLS, not through the log.
+- **Documents are never named.** A listing's documents are kept beside its photos
+  and are not part of any feed, and no row is written for one.
+
+How this is checked: an automated test keeps a reader that uses only the two
+steps above, the log and fetching by key, through a listing being entered,
+changed, given and losing photos, having its address withheld, being withdrawn
+from public display and returned, and being canceled. After each, the reader's
+copy is compared with everything its feed carries, for both feeds, and must be
+equal. The comparison leaves out the two market-time figures, for the reason
+above. RESO's certification tool has not been run against this resource.
+
+**Polling by time still works,** and does less. Complete synchronization is not
+promised to a reader that only polls.
 
 - A consumer that polls on `ModificationTimestamp` receives every record whose own
   stored fields changed. Listings and offices are never deleted.
+- **It is not told when a record leaves its feed:** a listing that moves to a
+  status the feed does not carry, one its seller withdraws from public display,
+  or an agent made MLS staff. Only the log of changes reports those. A consumer
+  that does not follow the log reconciles by reading the feed's current keys and
+  treating those it no longer finds as gone.
 - **Days on market** and cumulative days on market are worked out when a response
   is made. They change with time, with a market-time settings change, and with a
   relisting-link correction, none of which moves a listing's timestamp. A consumer
@@ -86,15 +172,13 @@ promised.
 - **Photos.** Adding or removing a photo moves its listing's timestamp, so a poll
   reports the listing, and reading it with `$expand=Media` gives its photos as
   they now are. A removed photo's own record is simply gone.
-- **Members.** The feed carries agents only. An agent made MLS staff stays in the
-  database and leaves the feed, and nothing reports that. A consumer reconciles by
-  reading the current member keys and treating those it no longer finds as gone.
-- RESO's EntityEvent change feed is not built.
 
 **RESO's certification tool.** RESO publishes the tool it certifies with
 (`@reso-standards/reso-certification`). It was run from outside this repository
 against a local instance on 2026-11-20, version 0.13.1. None of RESO's files are
-in this repository.
+in this repository. The runs below are of the feed as it was then. They do not
+cover what was added since: the EntityEvent resource, the two yes-or-no fields
+for a seller's instructions, and keys that are numbers. OSMLS is not certified.
 
 | Run | Web API Core 2.1.0 | Data Dictionary 2.1 |
 | --- | --- | --- |
@@ -140,7 +224,7 @@ What the final run does **not** show:
 - The first run's Data Dictionary step was made with a 1,000-record limit and
   without strict mode, to survey everything at once; the final run used neither.
 
-Not included: writing through the API, EntityEvent, feeds with differing field
+Not included: writing through the API, feeds with differing field
 sets, file export, imports, webhooks, and a hosted instance.
 
 ## Feeds and file export
@@ -156,12 +240,13 @@ value. A test fails if a feed names anything that is not on the allowlist.
 
 | | Full | Public display |
 | --- | --- | --- |
-| Listings | Every status | Active, Active Under Contract, Pending, Closed |
-| Property | Everything on the allowlist | Keys, listing number, status, type, list price, sale price and date, address, city, state, ZIP code, bedrooms, bathrooms, living area, lot size, year built, public remarks, last change, and the map pin (latitude and longitude) |
+| Listings | Every status. Not a listing filed for its brokerage alone | Active, Active Under Contract, Pending, Closed, and not one its seller has kept from public display |
+| Property | Everything on the allowlist | Keys, listing number, status, type, list price, sale price and date, address, city, state, ZIP code, bedrooms, bathrooms, living area, lot size, year built, public remarks, last change, the map pin (latitude and longitude), and whether the seller lets the address be shown |
 | Left off Property | Nothing | Parcel, county, original list price, days on market, street parts, contract and on-market dates, other timestamps |
 | Member | Agents, with member ID and status | Agents who have a listing in this feed: key, name, office |
 | Office | With office ID, status, phone, city, state | Offices that have a listing in this feed: key and name |
-| Media | Photos of any listing | Photos of listings in this feed |
+| Media | Photos of listings in this feed | Photos of listings in this feed |
+| EntityEvent | The log's rows for this feed | The log's rows for this feed |
 
 - **The map pin is in both feeds.** The public display feed gives a listing's
   latitude and longitude exactly as its agent saved them, so a consumer can map a
@@ -182,11 +267,23 @@ value. A test fails if a feed names anything that is not on the allowlist.
   are given only for a Closed listing, as on a client copy. A filter or a sort sees
   what a response would give, so a figure that is not served cannot be found by
   asking about it.
-- **Leaving a feed.** A listing that moves to a status its feed does not carry stays
-  in the database and leaves that feed, taking its photos with it, and its agent and
-  office too if it was their only one there. Polling cannot report that. A consumer
-  reconciles by reading current keys. A listing entering the feed is a change to it,
-  so a poll reports it.
+- **A seller's instructions.** A listing records whether its seller lets it be
+  shown to the public at all, and whether its address may be. The full feed
+  carries both as the Data Dictionary's `InternetEntireListingDisplayYN` and
+  `InternetAddressDisplayYN`, with the whole record: a reader of the full feed
+  must not display what they say no to. The public display feed does not carry a
+  listing its seller has kept from public display. Where the address alone is
+  withheld it carries the listing with no address and no map pin, the ZIP code
+  without its last four digits, and `InternetAddressDisplayYN` as false to say
+  why. The city and state stay. As with a sale price, a filter, a sort or a
+  count sees only what a response would give. OSMLS cannot remove an address that
+  was typed into the public remarks.
+- **Leaving a feed.** A listing that moves to a status its feed does not carry, or
+  that its seller withdraws, stays in the database and leaves that feed, taking
+  its photos with it, and its agent and office too if it was their only one there.
+  The log of changes reports each of these to a reader that follows it ("Keeping
+  a copy", above). Polling by time cannot. A listing entering the feed is a change
+  to it, so both report it.
 - **One feed for each consumer.** Staff choose the feed when adding a data consumer;
   nothing is chosen for them. It is not changed afterwards: to change it, revoke the
   consumer and add another, so a token never changes what it can read. Each request

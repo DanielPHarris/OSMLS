@@ -183,12 +183,12 @@ describe("reading a description", () => {
 describe("the sections of the entry form", () => {
   const names = (definitions: FieldDefinition[], type = "Residential") => sectionsOf(questionsFor(definitions, type, true), true).map((s) => s.name);
   it("are the same for every MLS until a field names another, which then has its place with no programming", () => {
-    expect(names([])).toEqual(["Address and location", "Listing agreement and price", "Property", "Photos", "Remarks", "Showing"]);
+    expect(names([])).toEqual(["Address and location", "Listing agreement and price", "Who sees this listing", "Property", "Photos", "Remarks", "Showing"]);
     const well = field({ name: "Well", kind: "boolean", section: "Water and irrigation", propertyTypes: ["Residential"] });
     const view = field({ name: "View", kind: "boolean" });
     const hint = field({ name: "Hint", kind: "boolean", section: "Showing" });
     const sections = sectionsOf(questionsFor([well, view, hint], "Residential", true), true);
-    expect(sections.map((s) => s.name)).toEqual(["Address and location", "Listing agreement and price", "Property", "More about the property", "Water and irrigation", "Photos", "Remarks", "Showing"]);
+    expect(sections.map((s) => s.name)).toEqual(["Address and location", "Listing agreement and price", "Who sees this listing", "Property", "More about the property", "Water and irrigation", "Photos", "Remarks", "Showing"]);
     expect(sections.find((s) => s.name === "Showing")!.questions.at(-1)!.name).toBe("Hint");
     // A section with nothing to ask of this type of property is not there.
     expect(names([well], "Land")).not.toContain("Water and irrigation");

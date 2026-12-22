@@ -6,7 +6,7 @@ import { DRAFT_BUILT_IN, notFor, questionsFor } from "./entry-form";
 import { listFieldDefinitions } from "./field-definitions";
 import { fieldsFor, type Answers, type FieldDefinition } from "./listing-fields";
 import { datesInFuture, parseListingInput, type ListingInput } from "./listing-input";
-import { ListingError, actingNow, canReorder, checkedAnswers, createListingIn, isKey, mlsDate, photoNotAdded, propertyTurnKeys, storePhoto, takePropertyTurns, validatedNewListing, type Actor } from "./listings";
+import { CONFIRM_SELLER_SIGNED, NOT_TAKEN_HERE, brokerageOnlyAllowed, ListingError, actingNow, canReorder, checkedAnswers, createListingIn, isKey, mlsDate, photoNotAdded, propertyTurnKeys, storePhoto, takePropertyTurns, validatedNewListing, type Actor } from "./listings";
 import { MAX_PHOTOS_PER_LISTING } from "./rules/local";
 import { INITIAL_STATUSES } from "./rules/status";
 import { isOwnKey } from "./validation";
@@ -67,7 +67,7 @@ const STAND_IN: DraftAnswers = {
 };
 
 /** What a draft comes to as a listing: each answer as the listing would have it, or null where it has none that will do. */
-export type AsListing = { [K in keyof Omit<ListingInput, "StandardStatus" | "ClosePrice" | "CloseDate">]: ListingInput[K] | null } & { OsmlsLocalFields: Answers };
+export type AsListing = { [K in keyof Omit<ListingInput, "StandardStatus" | "ClosePrice" | "CloseDate" | "OsmlsSellerSignedInstruction">]: ListingInput[K] | null } & { OsmlsLocalFields: Answers };
 
 /**
  * `today` is the date in the MLS's own time zone (mlsDate). Given it, an
@@ -76,7 +76,8 @@ export type AsListing = { [K in keyof Omit<ListingInput, "StandardStatus" | "Clo
  */
 function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswers, today?: string) {
   const type = answers.PropertyType ?? "";
-  const asked = questionsFor(definitions, type, true);
+  // Every question a draft can hold an answer to. Whether this MLS takes a listing filed for its brokerage alone is asked when it is published.
+  const asked = questionsFor(definitions, type, true, { brokerageOnly: true });
   const given = Object.fromEntries(asked.filter((q) => isOwnKey(answers, q.name)).map((q) => [q.name, answers[q.name]]));
 
   const errors: Record<string, string> = {};
@@ -102,10 +103,12 @@ function readDraft(definitions: readonly FieldDefinition[], answers: DraftAnswer
   note(described.errors);
 
   // A draft has no status and no sale.
-  const { StandardStatus: _status, ClosePrice: _price, CloseDate: _date, OsmlsBuyerRepresentation: _who, BuyerAgentMemberId: _id, BuyerAgentFullName: _name, BuyerOfficeName: _office, ...input } = parsed.data;
-  void [_status, _price, _date, _who, _id, _name, _office];
+  const { StandardStatus: _status, ClosePrice: _price, CloseDate: _date, OsmlsBuyerRepresentation: _who, BuyerAgentMemberId: _id, BuyerAgentFullName: _name, BuyerOfficeName: _office, OsmlsSellerSignedInstruction: _signed, ...input } = parsed.data;
+  void [_status, _price, _date, _who, _id, _name, _office, _signed];
+  // Who sees it always has an answer: where the draft does not say, what a new listing is given.
+  const asGiven = { ...input, OsmlsSeenBy: input.OsmlsSeenBy ?? "Everyone", InternetAddressDisplayYN: input.InternetAddressDisplayYN ?? true };
   const asListing = {
-    ...Object.fromEntries(Object.entries(input).map(([name, value]) => [name, isOwnKey(errors, name) ? null : value])),
+    ...Object.fromEntries(Object.entries(asGiven).map(([name, value]) => [name, isOwnKey(errors, name) ? null : value])),
     OsmlsLocalFields: Object.fromEntries(Object.entries(described.answers).filter(([name]) => !isOwnKey(errors, name))),
   } as AsListing;
   return { type, asked, given, errors, asListing, described: described.answers };
@@ -311,6 +314,12 @@ async function reviewOf(tx: Tx, memberKey: string, draft: Draft, today: string) 
   const definitions = await listFieldDefinitions(tx);
   const read = readDraft(definitions, draft.Answers, today);
   const { problems, setAside, retired } = draftState(definitions, draft.Answers, today);
+  // What publishing would refuse of a draft filed for its brokerage alone, said here first, with everything else it needs.
+  if (read.asListing.OsmlsSeenBy === "Listing brokerage only") {
+    if (!(await brokerageOnlyAllowed(tx))) problems.push({ name: "OsmlsSeenBy", label: "Seen by", message: NOT_TAKEN_HERE });
+    else if (String(draft.Answers.OsmlsSellerSignedInstruction ?? "").trim().toLowerCase() !== "yes")
+      problems.push({ name: "OsmlsSellerSignedInstruction", label: "The seller has signed that instruction", message: CONFIRM_SELLER_SIGNED });
+  }
   const shown = {
     draftKey: draft.DraftKey,
     // So that a change made and then unmade is looked at again as well.

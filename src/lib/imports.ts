@@ -4,7 +4,7 @@ import { db, type Tx } from "../db";
 import { listingImport, listingImportRow, member, office, property, type ListingImport, type ListingImportRow, type Member } from "../db/schema";
 import { can } from "./access";
 import type { ListingInput } from "./listing-input";
-import { ListingError, createListingIn, localDate, mlsDate, propertyTurnKeys, takePropertyTurns, validatedNewListing } from "./listings";
+import { CONFIRM_SELLER_SIGNED, NOT_TAKEN_HERE, brokerageOnlyAllowed, ListingError, createListingIn, localDate, mlsDate, propertyTurnKeys, takePropertyTurns, validatedNewListing } from "./listings";
 import { currentSettings, normalizeParcel, sameProperty, withOneSettingsVersion } from "./market-time";
 import { actingStaff, takeAuthorityTurn } from "./members";
 import { IMPORT_COLUMNS, IMPORT_PREVIEW_HOURS, LISTING_COLUMNS, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS, REQUIRED_IMPORT_COLUMNS } from "./rules/imports";
@@ -147,6 +147,10 @@ const identityOf = (v: Pick<ListingInput, "ParcelNumber" | "CountyOrParish" | "S
 async function assess(read: Tx | typeof db, source: string, rows: readonly FileRow[], settings: MarketTimeSettings): Promise<Assessed[]> {
   const out: Assessed[] = rows.map((row) => ({ rowNumber: row.rowNumber, sourceListingId: (row.content.SourceListingId ?? "").trim(), content: row.content, outcome: "Refused", reasons: row.malformed ? [row.malformed] : [], malformed: !!row.malformed }));
 
+  // Whether this MLS takes listings filed for their brokerage alone, as its setting stands at this reading. A file is
+  // held to it as the entry form is, when it is previewed and again when it is committed.
+  const takesConfidential = await brokerageOnlyAllowed(read);
+
   // The row's own fields, by the entry form's validation and the rule on how a listing may start.
   for (const row of out) {
     if (row.malformed) continue;
@@ -154,6 +158,10 @@ async function assess(read: Tx | typeof db, source: string, rows: readonly FileR
     else if (row.sourceListingId.length > 100) row.reasons.push("SourceListingId: Use 100 characters or fewer.");
     try {
       row.input = validatedNewListing(Object.fromEntries(LISTING_COLUMNS.map((c) => [c, row.content[c] ?? ""])), localDate(new Date(), settings.timeZone));
+      if (row.input.OsmlsSeenBy === "Listing brokerage only") {
+        if (!takesConfidential) row.reasons.push(`OsmlsSeenBy: ${NOT_TAKEN_HERE}`);
+        else if (!row.input.OsmlsSellerSignedInstruction) row.reasons.push(`OsmlsSellerSignedInstruction: ${CONFIRM_SELLER_SIGNED}`);
+      }
     } catch (err) {
       if (!(err instanceof ListingError)) throw err;
       const fields = Object.entries(err.fieldErrors);

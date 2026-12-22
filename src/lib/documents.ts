@@ -4,7 +4,7 @@ import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db, type Tx } from "../db";
 import { historyTransactional, media, property, type Media, type Property } from "../db/schema";
-import { canViewDocument, type Viewer } from "./access";
+import { canViewDocument, seesListing, sightOf, type Viewer } from "./access";
 import { withBrokerage } from "./brokerage";
 import { ListingError, actingNow, authorizeChange, authorizeChangeNow, holdFilesShared, lockListing, mediaDir, type Actor } from "./listings";
 import { DOCUMENT_PERMISSIONS, DEFAULT_DOCUMENT_PERMISSION, type DocumentPermission } from "./lookups";
@@ -88,7 +88,8 @@ async function findForChange(tx: Tx, actor: Actor, mediaKey: string): Promise<{ 
   // The record as it stands now that no one else can change it.
   const [current] = await tx.select().from(media).where(isThisDocument).for("update");
   if (!current || current.ResourceRecordKey !== listing.ListingKey) throw notFound();
-  if (!canViewDocument(actor, listing, current.Permission)) throw notFound();
+  // Of a listing they may not see, no document is there either, whoever it was open to.
+  if (!seesListing(sightOf(actor), listing) || !canViewDocument(actor, listing, current.Permission)) throw notFound();
   return { current, listing };
 }
 
@@ -287,6 +288,8 @@ export async function getDocumentForViewer(viewer: Viewer, mediaKey: string): Pr
     .from(media)
     .innerJoin(property, eq(property.ListingKey, media.ResourceRecordKey))
     .where(and(eq(media.MediaKey, mediaKey), eq(media.MediaCategory, "Document")));
-  if (!row || !canViewDocument(await withBrokerage(db, viewer), row.listing, row.document.Permission)) return null;
+  const who = await withBrokerage(db, viewer);
+  // A document open to all members is open to those who may see its listing, and a listing filed for its brokerage alone is seen by no one else.
+  if (!row || !seesListing(sightOf(who), row.listing) || !canViewDocument(who, row.listing, row.document.Permission)) return null;
   return row.document;
 }

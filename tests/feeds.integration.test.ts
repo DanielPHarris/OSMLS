@@ -131,7 +131,7 @@ describe("the public display feed", () => {
 
     // ---- Its metadata describes its fields and no others ----
     const expected = {
-      Property: ["ListingKey", "ListingId", "StandardStatus", "PropertyType", "ListPrice", "ClosePrice", "CloseDate", "UnparsedAddress", "City", "StateOrProvince", "PostalCode", "BedroomsTotal", "BathroomsTotalInteger", "LivingArea", "LotSizeAcres", "YearBuilt", "PublicRemarks", "ListAgentKey", "ListOfficeKey", "ModificationTimestamp", "Latitude", "Longitude"],
+      Property: ["ListingKey", "ListingId", "StandardStatus", "PropertyType", "ListPrice", "ClosePrice", "CloseDate", "UnparsedAddress", "City", "StateOrProvince", "PostalCode", "BedroomsTotal", "BathroomsTotalInteger", "LivingArea", "LotSizeAcres", "YearBuilt", "PublicRemarks", "ListAgentKey", "ListOfficeKey", "ModificationTimestamp", "Latitude", "Longitude", "InternetAddressDisplayYN"],
       Member: ["MemberKey", "MemberFullName", "OfficeKey", "ModificationTimestamp"],
       Office: ["OfficeKey", "OfficeName", "ModificationTimestamp"],
     };

@@ -20,6 +20,16 @@ export type StandardStatus = (typeof STANDARD_STATUSES)[number];
 export const BUYER_REPRESENTATIONS = ["Agent of this MLS", "Agent outside this MLS", "No agent"] as const;
 export type BuyerRepresentation = (typeof BUYER_REPRESENTATIONS)[number];
 
+/**
+ * Who a listing is seen by: the seller's instruction, apart from its status.
+ * "Members only" keeps it from clients and the public. "Listing brokerage only"
+ * keeps it from other members as well.
+ */
+export const SEEN_BY = ["Everyone", "Members only", "Listing brokerage only"] as const;
+export type SeenBy = (typeof SEEN_BY)[number];
+/** The choices offered at entry. */
+export const SEEN_BY_OFFERED: readonly SeenBy[] = ["Everyone", "Members only"];
+
 export const PROPERTY_TYPES = [
   "Residential",
   "Residential Lease",

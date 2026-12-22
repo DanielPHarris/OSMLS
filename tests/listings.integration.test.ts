@@ -2,6 +2,7 @@
  * Runs against the test database, which `pnpm test` creates and seeds. Needs the
  * PostgreSQL server (docker compose -f docker-compose.demo.yml up -d db). Each test creates its own listing.
  */
+import { EVERYTHING } from "../src/lib/access";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
@@ -194,8 +195,8 @@ describe("search within a map area", () => {
     const noPin = await make({});
 
     const area = { west: 20, south: 10, east: 21, north: 11 };
-    const search = async (filters: Parameters<typeof searchListings>[0]) => {
-      const result = await searchListings({ address: street, ...filters });
+    const search = async (filters: Omit<Parameters<typeof searchListings>[0], "seenAs">) => {
+      const result = await searchListings({ seenAs: EVERYTHING, address: street, ...filters });
       return { keys: result.rows.map((r) => r.listing.ListingKey).sort(), withoutLocation: result.withoutLocation };
     };
     const sorted = (...listings: { ListingKey: string }[]) => listings.map((l) => l.ListingKey).sort();
@@ -220,8 +221,8 @@ describe("search within a map area", () => {
 describe("search", () => {
   it("finds a listing by number, by address, and by combined filters", async () => {
     const created = await createListing(listingAgent, input({ StreetName: "Searchable Quartz Ln", ListPrice: "612345", BedroomsTotal: "5" }));
-    const keys = async (filters: Parameters<typeof searchListings>[0]) =>
-      (await searchListings(filters)).rows.map((r) => r.listing.ListingKey);
+    const keys = async (filters: Omit<Parameters<typeof searchListings>[0], "seenAs">) =>
+      (await searchListings({ seenAs: EVERYTHING, ...filters })).rows.map((r) => r.listing.ListingKey);
 
     expect(await keys({ listingId: created.ListingId.toLowerCase() })).toEqual([created.ListingKey]);
     expect(await keys({ address: "quartz" })).toContain(created.ListingKey);

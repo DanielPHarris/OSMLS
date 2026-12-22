@@ -11,9 +11,10 @@ import {
   type Collection,
   type SavedSearch,
 } from "../db/schema";
-import { canUseCollection, canUseSavedSearch, type Viewer } from "./access";
+import { canUseCollection, canUseSavedSearch, sightOf, type Viewer } from "./access";
+import { withBrokerage } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
-import { ListingError, withoutShowing } from "./listings";
+import { ListingError, seenBy, withoutShowing } from "./listings";
 import { getMarketTime } from "./market-time";
 import {
   MAX_COLLECTIONS_PER_MEMBER,
@@ -215,14 +216,17 @@ async function lockCollection(tx: Tx, viewer: ActiveViewer, key: unknown): Promi
 
 export async function listCollections(viewer: Viewer) {
   if (!viewer || viewer.MemberStatus !== "Active") return [];
+  const sight = sightOf(await withBrokerage(db, viewer));
   return db
     .select({
       collection,
       // The outer table is named in full. Left to the query builder, the column is
       // written without its table when only one table is selected from, and inside
       // the subquery that would mean the subquery's own column: every entry would match.
+      // Counted as the collection would be shown: without any listing that is no longer this member's to see.
       listingCount: sql<number>`(select count(*)::int from "OsmlsCollectionListing" cl
-        where cl."CollectionKey" = "OsmlsCollection"."CollectionKey")`,
+        join "Property" on "Property"."ListingKey" = cl."ListingKey"
+        where cl."CollectionKey" = "OsmlsCollection"."CollectionKey" and ${seenBy(sight)})`,
     })
     .from(collection)
     .where(eq(collection.MemberKey, viewer.MemberKey))
@@ -252,7 +256,8 @@ export async function getCollection(viewer: Viewer, key: unknown, options: { asO
     .innerJoin(property, eq(property.ListingKey, collectionListing.ListingKey))
     .innerJoin(member, eq(member.MemberKey, property.ListAgentKey))
     .innerJoin(office, eq(office.OfficeKey, property.ListOfficeKey))
-    .where(eq(collectionListing.CollectionKey, key))
+    // A listing put in the collection while it could be seen, and since filed for another brokerage alone, is not shown.
+    .where(and(eq(collectionListing.CollectionKey, key), seenBy(sightOf(await withBrokerage(db, viewer)))))
     .orderBy(asc(collectionListing.AddedTimestamp), asc(collectionListing.AddedSequence));
 
   const marketTime = await getMarketTime(
@@ -351,16 +356,22 @@ export async function addToCollection(viewer: Viewer, key: unknown, listingKeys:
     // Holding the collection's lock makes the count below safe against other adds.
     await lockCollection(tx, owner, key);
     if (wanted.length === 0) return { added: 0 };
-    const real = await tx.select({ k: property.ListingKey }).from(property).where(inArray(property.ListingKey, wanted));
+    // Only listings there are, for this member: a key of one they may not see adds nothing, as a key of none does.
+    const real = await tx.select({ k: property.ListingKey }).from(property).where(and(inArray(property.ListingKey, wanted), seenBy(sightOf(await withBrokerage(tx, owner)))));
+    const sight = sightOf(await withBrokerage(tx, owner));
     const already = await tx
-      .select({ k: collectionListing.ListingKey })
+      .select({ k: collectionListing.ListingKey, shown: sql<boolean>`${seenBy(sight)}` })
       .from(collectionListing)
+      .innerJoin(property, eq(property.ListingKey, collectionListing.ListingKey))
       .where(eq(collectionListing.CollectionKey, key as string));
     const present = new Set(already.map((r) => r.k));
+    // Room is counted as the collection is shown. A listing in it that is no longer this member's to see takes none:
+    // otherwise a collection showing 199 that would not take one more would say that something else is there.
+    const shown = already.filter((r) => r.shown).length;
     const exists = new Set(real.map((r) => r.k));
     // In the order asked for, so the collection lists them that way.
     const fresh = wanted.filter((k) => exists.has(k) && !present.has(k));
-    if (present.size + fresh.length > MAX_LISTINGS_PER_COLLECTION)
+    if (shown + fresh.length > MAX_LISTINGS_PER_COLLECTION)
       throw new ListingError(`A collection can hold at most ${MAX_LISTINGS_PER_COLLECTION} listings.`);
     if (fresh.length > 0)
       await tx

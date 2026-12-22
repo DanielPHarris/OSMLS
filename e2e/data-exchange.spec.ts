@@ -42,7 +42,15 @@ test("staff add a data consumer, its token reads the feed over HTTP, and revokin
 
   const service = await outside.get("/api/reso/");
   expect(service.status()).toBe(200);
-  expect((await service.json()).value.map((r: { name: string }) => r.name)).toEqual(["Property", "Member", "Office", "Media", "Field", "Lookup"]);
+  expect((await service.json()).value.map((r: { name: string }) => r.name)).toEqual(["Property", "Member", "Office", "Media", "EntityEvent", "Field", "Lookup"]);
+
+  // The log of changes, over HTTP: numbered from one in order, each row naming a record that can be fetched by its key.
+  const log = await outside.get("/api/reso/EntityEvent?$top=3");
+  expect(log.status()).toBe(200);
+  const events = (await log.json()).value as { EntityEventSequence: number; ResourceName: string; ResourceRecordKey: string }[];
+  expect(events.map((e) => e.EntityEventSequence)).toEqual([1, 2, 3]);
+  expect((await outside.get(`/api/reso/${events[0].ResourceName}('${events[0].ResourceRecordKey}')`)).status()).toBe(200);
+  expect((await (await outside.get("/api/reso/EntityEvent(2)")).json()).ResourceRecordKey).toBe(events[1].ResourceRecordKey);
 
   const metadata = await outside.get("/api/reso/$metadata");
   expect(metadata.status()).toBe(200);

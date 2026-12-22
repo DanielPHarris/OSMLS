@@ -8,7 +8,7 @@ import { formatDate } from "./format";
 import { ListingError, getListing, getPhoto, mlsDate } from "./listings";
 import { MailError, appUrl, mailEnabled, sendMail } from "./mail";
 import { disclosureLines } from "./reports";
-import { isClientCopyStatus, toClientListing, type ClientListing, type ClientListingSource } from "./rules/client-copy";
+import { clientCopyRefusal, isClientCopyListing, isClientCopyStatus, isOpenToClients, toClientListing, type ClientListing, type ClientListingSource } from "./rules/client-copy";
 import {
   DEFAULT_SHARE_EXPIRY_DAYS,
   MAX_ACTIVE_SHARES_PER_MEMBER,
@@ -86,9 +86,8 @@ export async function createShare(
   if ("listing" in target) {
     const found = await getListing(target.listing, viewer);
     if (!found) throw notFound;
-    if (!isClientCopyStatus(found.listing.StandardStatus)) {
-      throw new ListingError(`A ${found.listing.StandardStatus} listing cannot be shared with a client.`);
-    }
+    const refusal = clientCopyRefusal(found.listing);
+    if (refusal) throw new ListingError(refusal);
     targetKeys = { ListingKey: found.listing.ListingKey };
   } else {
     // getCollection answers null for someone else's collection.
@@ -237,7 +236,7 @@ type Shown = {
   kind: "listing" | "collection";
   /** What the page shows now, each with the photos it shows. Eligibility first, then the limit. */
   sources: ClientListingSource[];
-  /** In the collection but not in a status given to clients. */
+  /** In the collection but not in a status given to clients. Never one its seller has kept from the public. */
   omittedForStatus: number;
   eligible: number;
 };
@@ -246,7 +245,7 @@ type Shown = {
 async function shownBy(found: NonNullable<Awaited<ReturnType<typeof resolve>>>): Promise<Shown> {
   if (found.share.ListingKey) {
     const listing = await getListing(found.share.ListingKey, null);
-    const eligible = listing && isClientCopyStatus(listing.listing.StandardStatus) ? 1 : 0;
+    const eligible = listing && isClientCopyListing(listing.listing) ? 1 : 0;
     return {
       kind: "listing",
       omittedForStatus: 0,
@@ -266,7 +265,8 @@ async function shownBy(found: NonNullable<Awaited<ReturnType<typeof resolve>>>):
   }
   // The collection as its owner has it now. The owner is active: resolve checked.
   const collection = await getCollection(found.owner, found.share.CollectionKey);
-  const rows = collection?.rows ?? [];
+  // A listing its seller has kept from the public is not there at all for whoever holds the link: not shown, and not counted.
+  const rows = (collection?.rows ?? []).filter((r) => isOpenToClients(r.listing));
   const eligible = rows.filter((r) => isClientCopyStatus(r.listing.StandardStatus));
   return {
     kind: "collection",

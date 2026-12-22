@@ -3,6 +3,7 @@
  * wrong; two pages cannot overwrite each other unseen; and no one but the agent
  * who started a draft can find it, anywhere.
  */
+import { EVERYTHING } from "../src/lib/access";
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -241,8 +242,8 @@ describe("whose a draft is", () => {
     const street = `Nowhere Rd ${run}`;
     const key = await started({ ...COMPLETE, StreetName: street, Latitude: "47.5", Longitude: "-122.5" });
     const photo = await addDraftPhoto(agent, key, png, randomUUID(), true);
-    expect((await searchListings({ text: street })).total).toBe(0);
-    expect(await searchPins({ text: street })).toEqual([]);
+    expect((await searchListings({ seenAs: EVERYTHING, text: street })).total).toBe(0);
+    expect(await searchPins({ seenAs: EVERYTHING, text: street })).toEqual([]);
     expect(await getPhoto(photo.PhotoKey)).toBeNull();
     const admin = (await db.select().from(member).where(eq(member.MemberMlsId, "ST0001")))[0];
     const { token } = await createDataConsumer(admin, { feed: "full", name: `Drafts ${run}` });

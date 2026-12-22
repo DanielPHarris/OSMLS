@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { db, type Tx } from "../db";
 import { historyTransactional, member, office, property, savedSearch, type HistoryRow, type Member, type SavedSearch } from "../db/schema";
 import { canUseSavedSearch } from "./access";
+import { withBrokerage } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { retiredIn } from "./listing-fields";
 import { ListingError, MLS_TODAY, areaCondition, fieldConditions } from "./listings";
@@ -105,7 +106,8 @@ export const latestSequence = async (tx: Tx): Promise<number> => {
 export async function listingsWithActivity(tx: Tx, viewer: Member, row: SavedSearch, since: number, through: number, limit: number) {
   const definitions = await listFieldDefinitions(tx);
   const { criteria, ignored } = criteriaFromStored(row.OsmlsCriteria, definitions);
-  const filters = criteriaToFilters(criteria, viewer);
+  // With their brokerage as it is now: it decides which listings filed for a brokerage alone are theirs to be told of.
+  const filters = criteriaToFilters(criteria, await withBrokerage(tx, viewer));
   const h = historyTransactional;
   const firstPrevious = (field: string) =>
     sql<string | null>`(array_agg(${h.PreviousValue} order by ${h.OsmlsSequence}) filter (where ${h.FieldName} = ${field}))[1]`;

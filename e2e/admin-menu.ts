@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-const PAGES = { Members: "/admin/members", Offices: "/admin/offices", Flags: "/admin/flags", Imports: "/admin/imports", "Data access": "/admin/data-access", "Listing expiry": "/admin/expiration", "Status changes": "/admin/status-changes", Assistants: "/admin/assistants", Settings: "/admin/settings", Operations: "/admin/operations" } as const;
+const PAGES = { Members: "/admin/members", Offices: "/admin/offices", Flags: "/admin/flags", Imports: "/admin/imports", "Data access": "/admin/data-access", "Listing expiry": "/admin/expiration", "Status changes": "/admin/status-changes", Assistants: "/admin/assistants", "Who sees a listing": "/admin/listing-visibility", Settings: "/admin/settings", Operations: "/admin/operations" } as const;
 
 /** Goes to an administration page as staff do, through the menu. */
 export async function openAdmin(page: Page, name: keyof typeof PAGES) {

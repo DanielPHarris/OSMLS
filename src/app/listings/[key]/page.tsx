@@ -28,7 +28,7 @@ import { isTerminal } from "@/lib/rules/status";
 import { requireMember } from "@/lib/session";
 import { ActionForm } from "@/components/action-form";
 import { ShareSection } from "@/components/share-section";
-import { isClientCopyStatus } from "@/lib/rules/client-copy";
+import { clientCopyRefusal } from "@/lib/rules/client-copy";
 import { FlagsSection, RelistingLinkSection } from "@/components/flags-section";
 import { assistsWith, authorityOver, isListingAgent, isListingSide } from "@/lib/access";
 import { flagsOnListing, getRelistingLink, listFlags } from "@/lib/compliance";
@@ -99,6 +99,21 @@ export default async function ListingPage({
       )}
       {leftBrokerage && (
         <Message tone="attention" role="note" testId="left-brokerage">{LEFT_BROKERAGE}</Message>
+      )}
+      {listing.OsmlsSeenBy === "Listing brokerage only" ? (
+        <Message tone="attention" role="note" testId="seller-display">
+          Filed for the listing brokerage only, on the seller&apos;s instruction. It is seen by people with the brokerage that holds it and by MLS staff. No other member of this MLS can see it or find it, and it is in no feed, client link or client copy.
+        </Message>
+      ) : listing.OsmlsSeenBy !== "Everyone" ? (
+        <Message tone="attention" role="note" testId="seller-display">
+          The seller has kept this listing from public display. Members of this MLS can see it. It is not on client links, client copies or public sites.
+        </Message>
+      ) : (
+        !listing.InternetAddressDisplayYN && (
+          <Message tone="attention" role="note" testId="seller-display">
+            The seller has withheld the address from public display. Client links, client copies and public sites show this listing without its street address or map position.
+          </Message>
+        )
       )}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -249,11 +264,7 @@ export default async function ListingPage({
       <ShareSection
         viewer={current}
         target={{ listing: listing.ListingKey }}
-        refusal={
-          isClientCopyStatus(listing.StandardStatus)
-            ? undefined
-            : `A ${listing.StandardStatus} listing cannot be shared with a client.`
-        }
+        refusal={clientCopyRefusal(listing) ?? undefined}
       />
 
       {showingVisible && <ShowingDetails listing={listing} />}

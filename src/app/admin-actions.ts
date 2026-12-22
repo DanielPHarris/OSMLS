@@ -11,6 +11,7 @@ import { changeMemberEmail, createMember, moveMember, sendPasswordLink, setCapab
 import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/lib/offices";
 import { getCurrentMember } from "@/lib/session";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
+import { saveVisibilitySettings } from "@/lib/visibility";
 import { saveExpirationSettings } from "@/lib/expiration";
 import { TransferMovedOn, reassignAllOf, reassignListing, transferListing, transferWithOffice } from "@/lib/changing-hands";
 import { appointAssistant, decideAssistant, endAssistant, memberKeyById, nameAssistant, saveAssistantSettings } from "@/lib/assistants";
@@ -263,6 +264,18 @@ export async function saveAssistantSettingsAction(basedOn: number, _previous: Fo
     revalidatePath("/", "layout");
   }
   return { ok: true, message: "Saved. It decides how the next assistant is appointed." };
+}
+
+export async function saveVisibilitySettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await saveVisibilitySettings(current, formData.get("brokerageOnlyAllowed"), basedOn, formData.get("reason"));
+  } catch (err) {
+    return { ...failure(err), startOver: err instanceof SettingsMovedOn };
+  } finally {
+    revalidatePath("/", "layout");
+  }
+  return { ok: true, message: "Saved. It decides how a listing can be filed from now on." };
 }
 
 export async function reassignListingAction(listingKey: string, _previous: FormState, formData: FormData): Promise<FormState> {

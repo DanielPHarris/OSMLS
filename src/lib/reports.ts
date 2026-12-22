@@ -8,7 +8,9 @@ import { getMarketTime } from "./market-time";
 import {
   CLIENT_COPY_STATUSES,
   isClientCopyStatus,
+  isOpenToClients,
   toClientListing,
+  toMemberCopy,
   type ClientListing,
   type ClientListingSource,
 } from "./rules/client-copy";
@@ -60,8 +62,14 @@ export type Disclosure = {
   shown: number;
   /** False for a search that was itself cut off: its matches were not all read. */
   totalIsExact: boolean;
-  /** Left off a client copy because of their status. Counted among what was read. */
+  /** Left off a client copy because of their status. Counted among what was read. Never one its seller has kept from the public. */
   omittedForStatus: number;
+  /**
+   * Left off a client copy because their sellers have kept them from the public.
+   * For the member who asked, on the screen only: it is not among what the copy
+   * says (disclosureLines), and a shared link never has it.
+   */
+  keptFromClients?: number;
 };
 
 type ReportBase = {
@@ -80,8 +88,8 @@ export type AgentReport = ReportBase & {
 };
 export type Report = ClientReport | AgentReport;
 
-/** A client copy was asked for, and this listing's status is not one given to clients. */
-export type Refused = { refused: "status"; status: string };
+/** A client copy was asked for, and this listing is not given to clients: for its status, or because its seller has kept it from the public. */
+export type Refused = { refused: "status"; status: string } | { refused: "kept" };
 
 type Source = ClientListingSource & { marketTime: { daysOnMarket: number; cumulativeDaysOnMarket: number } };
 
@@ -96,7 +104,7 @@ const showingOf = (p: Property): ShowingDetails => ({
 });
 
 const toAgentListing = (source: Source, showing: ShowingDetails | null): AgentListing => ({
-  ...toClientListing(source),
+  ...toMemberCopy(source),
   OriginalListPrice: source.listing.OriginalListPrice,
   CountyOrParish: source.listing.CountyOrParish,
   ParcelNumber: source.listing.ParcelNumber,
@@ -143,14 +151,19 @@ async function listReport(
   sources: Source[],
   title: string,
   totalIsExact: boolean,
+  /** Listings kept from the public that the sources were already read without. */
+  alreadyLeftOut = 0,
 ): Promise<Report> {
-  const eligible = copy === "client" ? sources.filter((s) => isClientCopyStatus(s.listing.StandardStatus)) : sources;
+  // For a client: first without any listing its seller has kept from the public, which the copy gives no sign of; then by status.
+  const open = copy === "client" ? sources.filter((s) => isOpenToClients(s.listing)) : sources;
+  const eligible = copy === "client" ? open.filter((s) => isClientCopyStatus(s.listing.StandardStatus)) : open;
   const shown = eligible.slice(0, MAX_LISTINGS_PER_REPORT);
   const common = await base(viewer, kind, {
     eligible: eligible.length,
     shown: shown.length,
     totalIsExact,
-    omittedForStatus: sources.length - eligible.length,
+    omittedForStatus: open.length - eligible.length,
+    keptFromClients: sources.length - open.length + alreadyLeftOut,
   });
   if (copy === "client") return { ...common, copy, listings: shown.map(toClientListing) };
   const showing = await showingFor(
@@ -174,6 +187,7 @@ export async function listingReport(viewer: Member | null, key: string, copy: Re
   const found = await getListing(key, viewer);
   if (!found) return null;
   const { listing } = found;
+  if (copy === "client" && !isOpenToClients(listing)) return { refused: "kept" };
   if (copy === "client" && !isClientCopyStatus(listing.StandardStatus)) {
     return { refused: "status", status: listing.StandardStatus };
   }
@@ -211,8 +225,13 @@ export async function collectionReport(viewer: Member | null, key: unknown, copy
 /** The search as this member would run it now. */
 export async function searchReport(viewer: Member | null, criteria: SearchCriteria, copy: ReportCopy): Promise<Report | null> {
   if (!isActive(viewer)) return null;
-  const { rows, truncated } = await searchListings(criteriaToFilters(criteria, viewer));
-  return listReport(viewer, copy, "search", withFirstPhoto(rows), describeCriteria(criteria, await listFieldDefinitions()), !truncated);
+  const filters = criteriaToFilters(criteria, await withBrokerage(db, viewer));
+  // A client copy is made from a search that does not find listings kept from the public, so none takes the place of
+  // one a client may have, and what was read and whether it was all of it are as if they were not there.
+  const { rows, truncated, total } = await searchListings(filters, copy === "client" ? { forClients: true } : {});
+  // How many there were, for the member alone.
+  const kept = copy === "client" ? (await searchListings(filters, { limit: 1 })).total - total : 0;
+  return listReport(viewer, copy, "search", withFirstPhoto(rows), describeCriteria(criteria, await listFieldDefinitions()), !truncated, kept);
 }
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;

@@ -2,6 +2,7 @@
  * Runs against the test database. Covers document storage, validation, history,
  * and the rule that restricted content is left out for viewers not allowed it.
  */
+import { EVERYTHING } from "../src/lib/access";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
@@ -435,7 +436,7 @@ describe("who may read documents", () => {
     expect(await getPhoto(doc.MediaKey)).toBeNull();
     await expect(removePhoto(who.listingAgent, doc.MediaKey)).rejects.toThrow(/Photo not found/);
     expect((await getListing(listing.ListingKey, who.listingAgent))!.photos).toEqual([]);
-    const found = await searchListings({ listingId: listing.ListingId });
+    const found = await searchListings({ seenAs: EVERYTHING, listingId: listing.ListingId });
     expect(found.rows[0].firstPhotoKey).toBeNull();
   });
 });
@@ -447,7 +448,7 @@ describe("photo thumbnails in search results", () => {
     const first = await addPhoto(who.listingAgent, withPhoto.ListingKey, png());
     await addPhoto(who.listingAgent, withPhoto.ListingKey, png());
     const theirs = await addPhoto(who.listingAgent, other.ListingKey, png());
-    const { rows } = await searchListings({ address: street });
+    const { rows } = await searchListings({ seenAs: EVERYTHING, address: street });
     const thumbnails = Object.fromEntries(rows.map((r) => [r.listing.ListingKey, r.firstPhotoKey]));
     expect(thumbnails).toEqual({ [withPhoto.ListingKey]: first.MediaKey, [without.ListingKey]: null, [other.ListingKey]: theirs.MediaKey });
   });
@@ -509,7 +510,7 @@ describe("who may read showing instructions", () => {
 
   it("never includes them in search results, even for the listing agent", async () => {
     const listing = await newListing(SHOWING);
-    const { rows } = await searchListings({ listingId: listing.ListingId });
+    const { rows } = await searchListings({ seenAs: EVERYTHING, listingId: listing.ListingId });
     expect(rows).toHaveLength(1);
     const text = JSON.stringify(rows);
     for (const secret of ["dog is friendly", "Pat Seller", "555-0142", "Side gate", "Supra", "Appointment Only"])

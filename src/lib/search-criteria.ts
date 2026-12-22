@@ -6,6 +6,7 @@ import {
   type FieldCriteria,
   type FieldDefinition,
 } from "./listing-fields";
+import { sightOf } from "./access";
 import { CLOSED_WITHIN, SEARCH_SORTS, parseBounds, searchWords, type ClosedWithin, type SearchFilters, type SearchSort } from "./listings";
 import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStatus } from "./lookups";
 import { isCalendarDate, isOwnKey } from "./validation";
@@ -235,8 +236,10 @@ export function criteriaFromStored(stored: unknown, definitions: readonly FieldD
 }
 
 /** The filters the search itself takes, for a particular member. */
-export function criteriaToFilters(c: SearchCriteria, member: { MemberKey: string; OsmlsRole: string }): SearchFilters {
+export function criteriaToFilters(c: SearchCriteria, member: { MemberKey: string; OsmlsRole: string; MemberStatus?: string; OsmlsBrokerageKey?: string | null }): SearchFilters {
   return {
+    // What this member may see of listings filed for a brokerage alone. One whose status or brokerage is not known sees none.
+    seenAs: sightOf(member.MemberStatus == null ? null : { MemberStatus: member.MemberStatus, OsmlsRole: member.OsmlsRole, OsmlsBrokerageKey: member.OsmlsBrokerageKey }),
     text: c.text,
     listingId: c.listingId,
     address: c.address,

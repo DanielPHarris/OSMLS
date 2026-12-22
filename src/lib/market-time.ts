@@ -86,6 +86,8 @@ export type MarketFacts = {
   postalCode: string | null;
   /** The listing office's main office, or the office itself if it is one. */
   brokerageKey: string;
+  /** Filed for its brokerage alone, and seen by no other member. */
+  filedInConfidence?: boolean;
   daysOnMarket: number;
   firstOnMarketDate: string | null;
   /** When the count last stopped. Null while the listing is accumulating days, or if it never has. */
@@ -299,6 +301,7 @@ async function fetchFacts(where: SQL, asOf: Date, settings: MarketTimeSettings):
       p."StreetName" as "streetName", p."UnitNumber" as "unitNumber", p."City" as "city",
       p."PostalCode" as "postalCode",
       p."OsmlsBrokerageKey" as "brokerageKey",
+      p."OsmlsSeenBy" = 'Listing brokerage only' as "filedInConfidence",
       coalesce(mf.dom, 0) as "daysOnMarket",
       mf.first_on::text as "firstOnMarketDate", mf.off_market::text as "offMarketDate", mf.ended::text as "endedDate"
     from "Property" p
@@ -386,7 +389,9 @@ export async function getMarketTime(
     for (const current of frontier) {
       const link = links.get(current.listingKey);
       const predecessor = resolvePredecessor(current, link, link?.predecessorKey ? (named.get(link.predecessorKey) ?? null) : null, candidates, settings);
-      const linked = predecessor && continuesPredecessor(current, predecessor, settings) ? predecessor : null;
+      // A listing filed for its brokerage alone is not counted in another listing's cumulative figure, and so is not
+      // named there: the figure is one figure for everyone, and most who read it may not know that listing exists.
+      const linked = predecessor && !predecessor.filedInConfidence && continuesPredecessor(current, predecessor, settings) ? predecessor : null;
       continuedFrom.set(current.listingKey, linked?.listingKey ?? null);
       if (linked && !facts.has(linked.listingKey)) {
         facts.set(linked.listingKey, linked);

@@ -10,7 +10,7 @@ import { PhotoManager } from "@/components/photo-manager";
 import { listFieldDefinitions } from "@/lib/field-definitions";
 import { formatFileSize, formatFileType } from "@/lib/format";
 import { answerAsInput, answersOf } from "@/lib/listing-fields";
-import { canEdit, getListing } from "@/lib/listings";
+import { brokerageOnlyAllowed, canEdit, getListing } from "@/lib/listings";
 import { buyerAgentChoice, listAgentChoices } from "@/lib/members";
 import {
   DEFAULT_DOCUMENT_PERMISSION,
@@ -41,6 +41,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
   const initial: Record<string, string> = {};
   for (const [k, v] of Object.entries(listing)) {
     if (Array.isArray(v)) initial[k] = v.join("|");
+    else if (typeof v === "boolean") initial[k] = v ? "yes" : "no";
     else if (v != null && typeof v !== "object") initial[k] = String(v);
   }
   for (const [name, answer] of Object.entries(answersOf(listing))) initial[name] = answerAsInput(answer);
@@ -66,6 +67,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
       </div>
       <ListingForm
         withoutExpiration={!canViewExpiration(current, listing)}
+        brokerageOnly={listing.OsmlsSeenBy === "Listing brokerage only" || (await brokerageOnlyAllowed())}
         listingKey={listing.ListingKey}
         initial={initial}
         statusOptions={isStaff ? STANDARD_STATUSES : [status, ...statusesOpenTo((await latestStatusChangeSettings()).rules, status, managesListing(current, listing))]}

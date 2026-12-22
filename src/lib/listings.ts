@@ -13,17 +13,18 @@ import {
   member,
   office,
   property,
+  visibilitySettings,
   type Member,
   type Property,
 } from "../db/schema";
-import { assistsWith, authorityOver, managesListing, canViewDocument, canViewExpiration, canViewShowing, isListingAgent, worksOnListing, type InBrokerage, type Viewer, type WithAssisting, type WithPositions } from "./access";
+import { BROKERAGE_ONLY, assistsWith, authorityOver, managesListing, canViewDocument, canViewExpiration, canViewShowing, isListingAgent, seesListing, sightOf, worksOnListing, type InBrokerage, type Sight, type Viewer, type WithAssisting, type WithPositions } from "./access";
 import { assistsOf, brokerageKeyOf, positionsOf, withBrokerage } from "./brokerage";
 import { listFieldDefinitions } from "./field-definitions";
 import { answerAsText, answersOf, changedAnswers, checkAnswers, fieldsFor, type Answers, type FieldCriteria, type FieldDefinition } from "./listing-fields";
 import { monthlyDuesSql, relationErrors } from "./rules/field-relations";
 import { datesInFuture, money, parseListingInput, type FieldErrors, type ListingInput } from "./listing-input";
 import { expiresByRule, latestExpirationSettings, timeIsUp } from "./expiration-rules";
-import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type StandardStatus } from "./lookups";
+import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type SeenBy, type StandardStatus } from "./lookups";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
 import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from "./market-time";
 import { isCalendarDate, isOwnKey } from "./validation";
@@ -77,10 +78,12 @@ const TRACKED_FIELDS = [
   "OsmlsBuyerRepresentation",
   "BuyerAgentFullName",
   "BuyerOfficeName",
+  "OsmlsSeenBy",
+  "InternetAddressDisplayYN",
 ] as const satisfies readonly (keyof ListingInput)[];
 
 const asText = (v: unknown): string | null =>
-  Array.isArray(v) ? (v.length ? v.join(", ") : null) : v == null ? null : String(v);
+  Array.isArray(v) ? (v.length ? v.join(", ") : null) : v == null ? null : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v);
 
 /** A copy of the listing with its showing details blanked. See canViewShowing in access.ts. */
 export function withoutShowing(listing: Property): Property {
@@ -127,6 +130,8 @@ export function canEdit(actor: Actor, listing: Pick<Property, "ListAgentKey" | "
 export const agreementEnded = (date: string | null) =>
   `This listing's agreement ${date ? `ended on ${date}` : "has ended"}, so the listing is expiring and can no longer be changed. If the agreement was extended, ask MLS staff.`;
 
+/** What anyone is told of a listing that is not there, and of one that is not theirs to see. The two are never told apart. */
+export const LISTING_NOT_FOUND = "Listing not found.";
 export const NOT_YOURS = "Only the listing agent, someone with a position over it at its brokerage, or MLS staff can change this listing.";
 
 export const LEFT_BROKERAGE = "You are no longer with the brokerage that holds this listing. Its responsible broker, a manager there, or MLS staff can change it.";
@@ -150,6 +155,9 @@ export function authorizeChange(actor: Actor, listing: Property, correctionReaso
       });
     return { OsmlsStaffCorrection: true, OsmlsCorrectionReason: reason, ...AS_THEMSELF };
   }
+  // A listing they may not see is, to them, not a listing: the answer is the one a key that is no listing's gets
+  // (lockListing), so that trying to change one filed for another brokerage alone does not show that it is there.
+  if (!seesListing(sightOf(actor), listing)) throw new ListingError(LISTING_NOT_FOUND);
   // Its own agent acts as its agent, whatever else they hold. Anyone else acts by a position of their own that reaches
   // it, or failing that as the assistant of its agent, and the record says which, and for whom.
   const position = isListingAgent(actor, listing) ? null : authorityOver(actor, listing);
@@ -238,7 +246,7 @@ async function statusChangeRules(tx: Tx): Promise<StatusChangeRules> {
 
 export async function lockListing(tx: Tx, listingKey: string): Promise<Property> {
   const [row] = await tx.select().from(property).where(eq(property.ListingKey, listingKey)).for("update");
-  if (!row) throw new ListingError("Listing not found.");
+  if (!row) throw new ListingError(LISTING_NOT_FOUND);
   return row;
 }
 
@@ -318,12 +326,68 @@ export type ListingOrigin = { note: string };
  * A listing's fields as columns of the listing. Two things asked on the form
  * are not: the buyer's agent's member ID, which is a question, and the date the
  * agreement ends, which is kept apart (OsmlsListingAgreement).
+ *
+ * Who sees the listing is the seller's instruction and always has an answer.
+ * Where the form did not say, it stays as the listing has it; a new listing is
+ * seen by everyone, address shown.
  */
-function asColumns(input: ListingInput) {
-  const columns = { ...input };
-  delete columns.BuyerAgentMemberId;
-  delete columns.ExpirationDate;
-  return columns;
+function asColumns(input: ListingInput, current?: Pick<Property, "OsmlsSeenBy" | "InternetAddressDisplayYN">) {
+  const { BuyerAgentMemberId: _id, ExpirationDate: _expires, OsmlsSellerSignedInstruction: _signed, ...columns } = input;
+  void [_id, _expires, _signed];
+  return {
+    ...columns,
+    OsmlsSeenBy: (input.OsmlsSeenBy ?? current?.OsmlsSeenBy ?? "Everyone") as SeenBy,
+    InternetAddressDisplayYN: input.InternetAddressDisplayYN ?? current?.InternetAddressDisplayYN ?? true,
+  };
+}
+
+export const NOT_TAKEN_HERE = "This MLS does not take listings filed for the listing brokerage only.";
+export const CONFIRM_SELLER_SIGNED = "Confirm that the seller has signed the instruction to keep this listing to the listing brokerage only.";
+
+/** Whether this MLS takes listings filed for their brokerage alone, as its setting stands now. */
+export async function brokerageOnlyAllowed(reader: Pick<typeof db, "select"> = db): Promise<boolean> {
+  const [row] = await reader.select().from(visibilitySettings).orderBy(desc(visibilitySettings.Version)).limit(1);
+  if (!row) throw new Error("There are no listing visibility settings. Run the database migrations.");
+  return row.BrokerageOnlyAllowed;
+}
+
+/**
+ * Refuses a listing being filed for its brokerage alone where this MLS does not
+ * take such listings, or without the seller's signed instruction being
+ * confirmed. Asked when a listing is made that way and when one is changed to
+ * it, by anyone, MLS staff included. One already filed so is left as it is.
+ */
+async function checkFiledInConfidence(tx: Tx, input: Pick<ListingInput, "OsmlsSeenBy" | "OsmlsSellerSignedInstruction">, current?: Pick<Property, "OsmlsSeenBy">): Promise<void> {
+  if (input.OsmlsSeenBy !== BROKERAGE_ONLY || current?.OsmlsSeenBy === BROKERAGE_ONLY) return;
+  if (!(await brokerageOnlyAllowed(tx))) throw new ListingError("Some fields need attention.", { OsmlsSeenBy: NOT_TAKEN_HERE });
+  if (!input.OsmlsSellerSignedInstruction) throw new ListingError("Some fields need attention.", { OsmlsSellerSignedInstruction: CONFIRM_SELLER_SIGNED });
+}
+
+/**
+ * Who sees a listing is changed only by someone looking at how it stands. A
+ * save that would change either of the seller's instructions must say what the
+ * form showed when it was opened (OsmlsSeenByWas, InternetAddressDisplayYNWas),
+ * and that must be how the listing stands now. Otherwise nothing is saved and
+ * they look again.
+ *
+ * Without this, a form opened while a listing was public, and saved for some
+ * other reason after someone had filed the listing in confidence, would put it
+ * back before the public without anyone having meant to. A form that does not
+ * say what it showed cannot change who sees a listing at all.
+ */
+function checkDisplayAsOpened(raw: Record<string, unknown>, input: Pick<ListingInput, "OsmlsSeenBy" | "InternetAddressDisplayYN">, current: Pick<Property, "OsmlsSeenBy" | "InternetAddressDisplayYN">): void {
+  const yesNo = (v: boolean) => (v ? "yes" : "no");
+  const showed = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const address = showed(raw.InternetAddressDisplayYNWas).toLowerCase();
+  const stale = {
+    ...(input.OsmlsSeenBy != null && input.OsmlsSeenBy !== current.OsmlsSeenBy && showed(raw.OsmlsSeenByWas) !== current.OsmlsSeenBy
+      ? { OsmlsSeenBy: `Who sees this listing was changed after this form was opened: it is now "${current.OsmlsSeenBy}". Nothing was saved. Open the listing again and make your change there.` }
+      : {}),
+    ...(input.InternetAddressDisplayYN != null && input.InternetAddressDisplayYN !== current.InternetAddressDisplayYN && (address === "true" ? "yes" : address === "false" ? "no" : address) !== yesNo(current.InternetAddressDisplayYN)
+      ? { InternetAddressDisplayYN: `Whether the address is shown publicly was changed after this form was opened: it is now "${current.InternetAddressDisplayYN ? "Yes" : "No"}". Nothing was saved. Open the listing again and make your change there.` }
+      : {}),
+  };
+  if (Object.keys(stale).length > 0) throw new ListingError("Some fields need attention.", stale);
 }
 
 /** The date a listing's agreement ends, or null where none was recorded. Confidential: ask canViewExpiration first. */
@@ -394,6 +458,7 @@ export async function createListingIn(
   // A listing does not begin closed, so it begins with no buyer's side.
   const input = asColumns(made.input);
   if (!listingAgent.OfficeKey) throw new ListingError("Only agents can enter listings.");
+  await checkFiledInConfidence(tx, made.input);
   const [created] = await tx
     .insert(property)
     .values({
@@ -475,7 +540,9 @@ export async function updateListing(
     const late = parsed.ok ? datesInFuture(parsed.data, today) : {};
     if (!parsed.ok || Object.keys(errors).length > 0 || Object.keys(late).length > 0)
       throw new ListingError("Some fields need attention.", { ...errors, ...late, ...(parsed.ok ? {} : parsed.errors) });
-    const input = asColumns(parsed.data);
+    const input = asColumns(parsed.data, current);
+    checkDisplayAsOpened(raw, parsed.data, current);
+    await checkFiledInConfidence(tx, parsed.data, current);
     const buyer = await buyerSideOf(tx, current, parsed.data);
     // What is recorded, so that history compares like with like: for an agent of this MLS, their name and office as stored.
     Object.assign(input, { OsmlsBuyerRepresentation: buyer.OsmlsBuyerRepresentation, BuyerAgentFullName: buyer.BuyerAgentFullName, BuyerOfficeName: buyer.BuyerOfficeName });
@@ -604,7 +671,7 @@ const originalPrice = money("Original list price");
  * ListPrice and status rows).
  */
 export async function correctOriginalListPrice(actor: Actor, listingKey: string, value: unknown, correctionReason: unknown): Promise<Property> {
-  if (!isKey(listingKey)) throw new ListingError("Listing not found.");
+  if (!isKey(listingKey)) throw new ListingError(LISTING_NOT_FOUND);
   const parsed = originalPrice.safeParse(typeof value === "string" ? value.replace(/[$,\s]/g, "") : value);
   const reason = typeof correctionReason === "string" ? correctionReason.trim() : "";
   const errors: FieldErrors = {
@@ -741,7 +808,8 @@ export async function removePhoto(actor: Actor, mediaKey: string, correctionReas
     const listing = await lockListing(tx, pointer.listingKey);
     // Read the photo once the lock is held, so an overlapping removal is seen.
     const [photo] = await tx.select().from(media).where(isThisPhoto).for("update");
-    if (!photo) throw new ListingError("Photo not found.");
+    // A photo of a listing they may not see answers as a photo that is not there.
+    if (!photo || !seesListing(sightOf(actor), listing)) throw new ListingError("Photo not found.");
     const correction = await authorizeChangeNow(tx, actor, listing, correctionReason);
     await tx.delete(media).where(eq(media.MediaKey, mediaKey));
     await tx.insert(historyTransactional).values({
@@ -865,7 +933,26 @@ export type SearchFilters = {
   minClosePrice?: number;
   maxClosePrice?: number;
   sort?: SearchSort;
+  /**
+   * Whose search it is, as what they may see of listings filed for a brokerage
+   * alone (access.ts, sightOf). Not optional: there is no search that is no
+   * one's, and one that forgot to say would show such listings to everyone.
+   */
+  seenAs: Sight;
 };
+
+/**
+ * The one condition that keeps a listing filed for its brokerage alone from
+ * everyone else. Every reading of listings for a member carries it: a search
+ * carries it among its own conditions, so the list, the map, the counts, saved
+ * searches and alerts all do; the other readings add it themselves.
+ */
+export const seenBy = (sight: Sight): SQL =>
+  sight.everything
+    ? sql`true`
+    : sight.brokerageKey != null
+      ? sql`(${property.OsmlsSeenBy} <> ${BROKERAGE_ONLY} or ${property.OsmlsBrokerageKey} = ${sight.brokerageKey})`
+      : sql`${property.OsmlsSeenBy} <> ${BROKERAGE_ONLY}`;
 
 export const SEARCH_SORTS = {
   changed: "Recently changed",
@@ -987,6 +1074,7 @@ function certainConditions(f: SearchFilters, today: SQL, as: { status?: SQL; lis
   const status = as.status ?? sql`${property.StandardStatus}`;
   const listPrice = as.listPrice ?? sql`${property.ListPrice}`;
   return [
+    seenBy(f.seenAs),
     ...textConditions(f.text),
     f.listingId ? ilike(property.ListingId, escapeLike(f.listingId.trim())) : undefined,
     f.address ? ilike(property.UnparsedAddress, `%${escapeLike(f.address.trim())}%`) : undefined,
@@ -1053,6 +1141,12 @@ export type SearchOptions = {
    * question blank instead of the ones that match.
    */
   unanswered?: readonly FieldDefinition[];
+  /**
+   * For a copy made for a client: listings their sellers have kept from the
+   * public are not found at all. They take no place among those read, and are
+   * in no total. A member's own search never sets this.
+   */
+  forClients?: true;
 };
 
 /** What a search looks for, with one moment and one set of settings behind it. */
@@ -1061,12 +1155,13 @@ async function searched(f: SearchFilters, options: SearchOptions) {
   const settings = await currentSettings();
   const today = sql`${localDate(asOf, settings.timeZone)}::date`;
   const blank = options.unanswered ? unansweredConditions(f, today, options.unanswered) : null;
-  const where = options.unanswered ? (blank ? blank.where : sql`false`) : fieldConditions(f, today);
+  const asked = options.unanswered ? (blank ? blank.where : sql`false`) : fieldConditions(f, today);
+  const where = options.forClients ? and(asked, eq(property.OsmlsSeenBy, "Everyone")) : asked;
   return { asOf, settings, where, missing: blank?.missing ?? sql<string | null>`null::text` };
 }
 
-/** Whether this installation has a listing at all, of any kind. */
-export const hasListings = async (): Promise<boolean> => (await db.select({ key: property.ListingKey }).from(property).limit(1)).length > 0;
+/** Whether this installation has a listing at all that this viewer may see, of any kind. */
+export const hasListings = async (sight: Sight): Promise<boolean> => (await db.select({ key: property.ListingKey }).from(property).where(seenBy(sight)).limit(1)).length > 0;
 
 /**
  * Reads up to MAX_SEARCH_RESULTS listings, or the stretch asked for. The total
@@ -1192,7 +1287,8 @@ export async function getListing(listingKey: string, seenBy: Viewer) {
     .innerJoin(member, eq(member.MemberKey, property.ListAgentKey))
     .innerJoin(office, eq(office.OfficeKey, property.ListOfficeKey))
     .where(eq(property.ListingKey, listingKey));
-  if (!row) return null;
+  // One filed for its brokerage alone is, to anyone else, a listing that does not exist.
+  if (!row || !seesListing(sightOf(viewer), row.listing)) return null;
   const allMedia = await db
     .select()
     .from(media)
@@ -1222,7 +1318,22 @@ export async function getHistory(listingKey: string) {
     .orderBy(desc(historyTransactional.ModificationTimestamp), desc(historyTransactional.OsmlsSequence));
 }
 
-/** Photos only. A document's key is never served by the photo route. */
+/** A photo, for a member who may see the listing it is of. Null otherwise, and for anything that is not a photo. */
+export async function getPhotoFor(seenAs: Sight, mediaKey: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(mediaKey)) return null;
+  const [row] = await db
+    .select({ photo: media })
+    .from(media)
+    .innerJoin(property, eq(property.ListingKey, media.ResourceRecordKey))
+    .where(and(eq(media.MediaKey, mediaKey), eq(media.MediaCategory, "Photo"), seenBy(seenAs)));
+  return row?.photo ?? null;
+}
+
+/**
+ * A photo by its key alone, for a caller that has already settled whose it is
+ * to see: a client link asks its own page first (shares.ts). Photos only. A
+ * document's key is never served by the photo route.
+ */
 export async function getPhoto(mediaKey: string) {
   if (!/^[0-9a-f-]{36}$/i.test(mediaKey)) return null;
   const [row] = await db

@@ -389,7 +389,7 @@ by individual staff accounts:
 | --- | --- |
 | Manage members | Add, edit, suspend, reinstate and move agents; change their email; send them password links |
 | Manage offices | Add, edit, deactivate and reactivate offices; group them into brokerages |
-| Manage settings | Change the market-time settings, the expiry rules, who may make each status change, and how assistants are appointed |
+| Manage settings | Change the market-time settings, the expiry rules, who may make each status change, how assistants are appointed, and whether listings may be filed for their brokerage alone |
 | Manage compliance | See and close flags, and say which earlier listing a listing continues (see compliance flags, below) |
 | Manage data access | Add and revoke the outside systems that may read the data exchange feed (see the [data exchange guide](data-exchange.md)) |
 | Import listings | Load new listings from a file on behalf of agents (see [importing new listings](data-exchange.md#importing-new-listings)) |
@@ -448,6 +448,48 @@ at **Administration**, then **Settings**. No redeployment or restart is involved
 Not included: custom roles or groups, staff limited to particular offices,
 permissions for agents or brokers, settings that apply from a date or differ by
 office, and settings for comparables.
+
+## Who sees a listing
+
+A seller can keep a listing's address, or the whole listing, from public display.
+Agents record that on the listing; the
+[agent guide](agent-workflows.md#who-sees-a-listing) says what each choice does.
+Staff have two things to know.
+
+**Whether this MLS takes listings filed for the listing brokerage only.** This
+is the MLS's own policy, set at **Who sees a listing** in the administration
+menu by staff who hold *Manage settings*.
+
+- **As installed, it does not.** Installing or upgrading changes nothing for anyone.
+- **Turning it on** adds the choice to the entry form, the edit page and the
+  import file. Each such listing needs the agent's confirmation that the seller
+  signed the instruction.
+- **Turning it off** stops new listings being filed this way, from the next
+  save. A listing already filed stays exactly as protected as it was until
+  someone with authority over it changes it. An import previewed while the
+  setting was on creates no such listing after it is turned off.
+- **Every change needs a reason** and is kept, with who made it and when. The
+  page shows them all.
+
+**What staff see.** Active MLS staff see every listing, including one filed for
+its brokerage alone, and can correct it with a reason as any other. A staff
+correction that would change who sees a listing is held to the same check as an
+agent's: it is refused if the choice was changed after the page was opened.
+
+- **Other members are told nothing.** A flag cannot be raised on a listing the
+  member cannot see, and it is neither counted nor named in another listing's
+  cumulative days on market for them.
+- **Feeds.** A listing filed for its brokerage alone is in no feed. A listing
+  kept from public display is in the full feed, marked, and not in the public
+  display feed. See [the data exchange guide](data-exchange.md#feeds-and-file-export).
+- **Sites that read the feed.** OSMLS tells a reader when a listing leaves its
+  feed, through the feed's log of changes. Whether a site then removes the
+  listing, its address and the photos it already copied is up to that site.
+  Before relying on a seller's choice in public, check that each site reading
+  the public display feed follows the log.
+
+Not included: rules or time limits on held-back listings, a different policy for
+each brokerage or office, and a brokerage choosing for all its listings at once.
 
 ## Listing expiry
 
