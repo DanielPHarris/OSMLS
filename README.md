@@ -190,10 +190,12 @@ It is **not production-ready**.
   been tried by hand in Safari on a Mac and an iPhone. All people, offices and listings
   in the demo are synthetic.
 - **Not yet used by a real MLS.** It has had no security review. A hosted
-  demonstration runs on Railway with synthetic listings and photos. It runs an earlier
-  version, without the seller's choices of who sees a listing or the feed's log of
-  changes described above. It has been
-  checked for authenticated feed access and persistence across a restart. It has
+  demonstration runs on Railway with synthetic listings and photos. It runs the current
+  version. It has been
+  checked for authenticated feed access and persistence across a restart, and one
+  outside reader supplying a demonstration broker's website has followed a withheld
+  address and withdrawn listings there. A month-long rehearsal with five readers, and a
+  walk through the seller's-choice scenarios by hand, are still to be done. It has
   not been validated for production MLS use.
 - **Not RESO certified.** Only RESO certifies, and OSMLS has not been submitted.
   RESO's own certification tool has been run against a local instance, with the
