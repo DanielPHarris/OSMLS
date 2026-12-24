@@ -1031,6 +1031,9 @@ The maintainer has since added one phase:
     - **Who sees a listing is separate from its status.** Coming Soon stays a status.
     - **A listing kept from the public is not counted, listed or given a place** in
       anything a client sees, and a client link to it stops working.
+    - **A withheld address is withheld from the public, not from members.** It is left
+      out of the public feed and of anything a client sees. Members, and a reader of the
+      full feed, still get the whole address.
     - **A withheld address takes the map position with it,** since the position gives the
       address away. City, state and a five-digit ZIP code stay.
     - **A brokerage-only listing is in no feed,** and outside its brokerage it is not
@@ -1050,16 +1053,18 @@ The maintainer has since added one phase:
     listings and a reader written by the same hand as the feed.
 
     On the hosted demonstration (deployed 2026-12-22), a separate reader, built apart
-    from OSMLS and supplying a demonstration broker's website, took up the feed's new
-    field and log without anyone stepping in. Four changes were then made through the
+    from OSMLS and supplying a demonstration broker's website, accepted the feed's new
+    address field and recognized the log of changes without anyone stepping in. It did
+    not read the log: it went on finding withdrawn listings by comparing the feed with
+    its own copy. Four changes were then made through the
     listing form and checked on that website after the reader next fetched
     (2026-12-23 and 24): with an address withheld, the home stayed listed without its
     address or map position and kept its photos; a withdrawn listing left the website,
     and links to its page and photos saved beforehand stopped working; two withdrawn
     at once left the same way; and with every choice put back, all ten homes returned
-    with the same links and photos as before. That was ten synthetic listings, one
-    reader, and a reader that fetches every six hours, so a change took up to six hours
-    to show.
+    with the same links and photos as before. That was ten synthetic listings and one
+    reader. The reader was set to fetch every six hours, and each change was checked
+    after its next scheduled fetch.
 
     Still to be done: a month-long rehearsal with five readers, and a walk through the
     scenarios by hand. So far a script has driven the real screens.
