@@ -12,7 +12,7 @@ import { ACCOUNT_EVENTS_KEPT_DAYS } from "./rules/local";
  * for the guess limit and recorded nowhere, so the record holds nobody's mistyped address.
  */
 
-export const SIGN_IN_EVENTS = ["Signed in", "Sign-in refused: wrong password", "Sign-in refused: too many tries", "Sign-in refused: access suspended"] as const;
+export const SIGN_IN_EVENTS = ["Signed in", "Sign-in refused: wrong password", "Sign-in refused: too many tries", "Sign-in refused: access suspended", "Sign-in refused: account locked down"] as const;
 export const ACCOUNT_EVENTS = [
   ...SIGN_IN_EVENTS,
   "Password changed",

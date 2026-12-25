@@ -1105,6 +1105,9 @@ export const accountSecurity = pgTable("OsmlsAccountSecurity", {
   // ask for a password link themself: the mailbox it would go to may be in the same hands. It ends when a link
   // sent by staff, who have satisfied themselves of who they are dealing with, is used.
   LockedDown: boolean().notNull().default(false),
+  // The one link that may end the lock-down: the last that staff sent while it stood, by the same hash the link is
+  // kept under. A link from before the lock-down, used late, matches nothing here and ends nothing.
+  RecoveryLink: text(),
   ModificationTimestamp: timestamptz().notNull().defaultNow(),
 });
 

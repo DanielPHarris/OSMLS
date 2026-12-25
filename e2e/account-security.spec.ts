@@ -27,21 +27,27 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-test("staff lock down an account believed stolen, and see what it did", async ({ page, browser }) => {
+/** MLS staff, signed in on `page`, add an agent of their own for one test; the agent is then given a password. Returns the account's id. */
+async function addMember(page: Page, first: string, last: string, email: string, id: string): Promise<string> {
   await signIn(page, "morgan.ellis@osmls.example", process.env.DEMO_PASSWORD!);
   await expect(page).toHaveURL(/\/search/);
   await openAdmin(page, "Members");
   const add = page.getByTestId("add-member");
-  await add.getByLabel("First name").fill("Sto");
-  await add.getByLabel("Last name").fill(`Len${run}`);
-  await add.getByLabel("Email").fill(EMAIL);
-  await add.getByLabel("Member ID").fill(`SL${run}`);
+  await add.getByLabel("First name").fill(first);
+  await add.getByLabel("Last name").fill(last);
+  await add.getByLabel("Email").fill(email);
+  await add.getByLabel("Member ID").fill(id);
   await add.getByLabel("Office (agents and brokerage staff)").selectOption({ label: "Harborview Realty (Demo)" });
   await add.getByRole("button", { name: "Add member" }).click();
-  await expect(add.getByRole("status")).toHaveText(`Sto Len${run} was added.`);
-  const { rows } = await db.query(`select id from "user" where email = $1`, [EMAIL]);
+  await expect(add.getByRole("status")).toHaveText(`${first} ${last} was added.`);
+  const { rows } = await db.query(`select id from "user" where email = $1`, [email]);
   await db.query(`delete from account where "userId" = $1`, [rows[0].id]);
   await db.query(`insert into account (id, "accountId", "providerId", "userId", password, "createdAt", "updatedAt") values ($1, $2, 'credential', $2, $3, now(), now())`, [randomUUID(), rows[0].id, await hashPassword(PASSWORD)]);
+  return rows[0].id;
+}
+
+test("staff lock down an account believed stolen, and see what it did", async ({ page, browser }) => {
+  await addMember(page, "Sto", `Len${run}`, EMAIL, `SL${run}`);
 
   // The member, or whoever has their password, is signed in. A wrong guess came first.
   const theirs = await (await browser.newContext()).newPage();
@@ -83,6 +89,26 @@ test("staff lock down an account believed stolen, and see what it did", async ({
   // And that refusal is on the record too.
   await page.reload();
   await expect(security.getByTestId("member-account-events").locator("tbody tr").first()).toContainText("Sign-in refused: wrong password");
+});
+
+test("an account marked as locked down opens nothing, even through a session that is still there", async ({ page, browser }) => {
+  // Locking an account down ends its sessions. Here one is left standing on purpose, as it would be for a
+  // request already on its way at that moment: the mark alone must be enough.
+  const email = `marked-${run}@osmls.example`;
+  const userId = await addMember(page, "Mar", `Ked${run}`, email, `MK${run}`);
+  const theirs = await (await browser.newContext()).newPage();
+  await signIn(theirs, email, PASSWORD);
+  await expect(theirs).toHaveURL(/\/search/);
+  await db.query(`insert into "OsmlsAccountSecurity" ("UserId", "LockedDown") values ($1, true) on conflict ("UserId") do update set "LockedDown" = true`, [userId]);
+  expect((await db.query(`select count(*)::int as n from session where "userId" = $1`, [userId])).rows[0].n).toBe(1);
+  for (const anywhere of ["/search", "/account", "/saved-searches", "/drafts/new"]) {
+    await theirs.goto(anywhere);
+    await expect(theirs).toHaveURL(/\/sign-in/);
+  }
+  // Nor does the right password sign in, and the answer is the one a wrong password gets.
+  await signIn(theirs, email, PASSWORD);
+  await expect(theirs.getByText("That email and password do not match an account.")).toBeVisible();
+  expect((await db.query(`select count(*)::int as n from session where "userId" = $1`, [userId])).rows[0].n).toBe(1);
 });
 
 test("staff cannot lock down their own account from its page", async ({ page }) => {

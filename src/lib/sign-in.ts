@@ -1,6 +1,6 @@
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accountSecurity, member, signInAttempt, user } from "@/db/schema";
+import { accountSecurity, member, session, signInAttempt, user } from "@/db/schema";
 import { recordAccountEvent, type AccountEventKind, type Source } from "./account-events";
 import { auth } from "./auth";
 import { passwordProblem } from "./password-rules";
@@ -58,10 +58,22 @@ export async function signInWithPassword(email: string, password: string, option
   }
 
   let userId: string;
+  let token: string;
   try {
-    userId = (await auth.api.signInEmail({ body: { email: address, password } })).user.id;
+    const signedIn = await auth.api.signInEmail({ body: { email: address, password } });
+    userId = signedIn.user.id;
+    token = signedIn.token;
   } catch {
     await refused("Sign-in refused: wrong password");
+    return { ok: false, reason: "no-match" };
+  }
+  // An account staff have locked down has no password, so it should not have got this far. If it has one all the
+  // same (a link from before the lock-down, finished late), it opens nothing: the session just made is ended, and
+  // the answer is the one a wrong password gets. The count of tries is left standing.
+  const [security] = await db.select({ locked: accountSecurity.LockedDown }).from(accountSecurity).where(eq(accountSecurity.UserId, userId));
+  if (security?.locked) {
+    await db.delete(session).where(eq(session.token, token));
+    await recordAccountEvent(db, { userId, kind: "Sign-in refused: account locked down", from: options.from });
     return { ok: false, reason: "no-match" };
   }
   // Signed in: the count starts again.

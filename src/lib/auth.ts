@@ -30,9 +30,10 @@ export function createAuth(options: { allowSignUp?: boolean } = {}) {
       // Whoever used the link is the member, so wrong guesses made before it no longer keep them out.
       onPasswordReset: async ({ user }) => {
         await db.delete(schema.signInAttempt).where(eq(schema.signInAttempt.Email, user.email.toLowerCase()));
-        // And the password they chose has just been checked against today's rules. A locked-down account is open
-        // again: while it was locked the only link there could be was one staff sent (src/lib/members.ts).
-        await db.update(schema.accountSecurity).set({ PasswordChangeRequired: false, LockedDown: false, ModificationTimestamp: new Date() }).where(eq(schema.accountSecurity.UserId, user.id));
+        // And the password they chose has just been checked against today's rules. A lock-down is not ended
+        // here: this runs after the link is spent, for any link, and only the link staff sent to end it may
+        // (setPasswordWithLink, src/lib/members.ts).
+        await db.update(schema.accountSecurity).set({ PasswordChangeRequired: false, ModificationTimestamp: new Date() }).where(eq(schema.accountSecurity.UserId, user.id));
       },
     },
     // Password links are kept only as hashes, so one cannot be read back from the database.

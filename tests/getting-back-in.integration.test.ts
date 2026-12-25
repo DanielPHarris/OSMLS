@@ -4,10 +4,10 @@
  * here, and nothing is sent.
  */
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, like } from "drizzle-orm";
+import { desc, and, eq, inArray, like } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, pool } from "../src/db";
-import { account, accountEvent, historyTransactional, member, office, session, signInAttempt, user, verification, type Member } from "../src/db/schema";
+import { account, accountEvent, accountSecurity, historyTransactional, member, office, session, signInAttempt, user, verification, type Member } from "../src/db/schema";
 import type { Mail } from "../src/lib/mail";
 import { changeMemberEmail, createMember, lockDownAccount, restoreAdministrator, sendForgottenPasswordLink, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink } from "../src/lib/members";
 import { FORGOTTEN_LINKS_PER_HOUR, SIGN_IN_FAILURES_ALLOWED } from "../src/lib/rules/local";
@@ -183,6 +183,58 @@ describe("an account staff have locked down", () => {
     expect(await signIn(m, "chosen by its rightful owner")).toBe(true);
     await sendForgottenPasswordLink(m.MemberEmail);
     expect(post.sent.map((sent) => sent.subject)).toEqual(["Reset your OSMLS password"]);
+  });
+
+  it("is not ended by a link from before it that finishes late, and the password such a link sets opens nothing", async () => {
+    const m = await add();
+    await withPassword(m, "the password that was stolen");
+    // A link made before the lock-down: sent by staff then, or asked for by whoever has the mailbox.
+    await sendPasswordLink(staff, m.MemberKey);
+    const early = tokenIn(post.sent.pop()!.text);
+    const [kept] = await links(m);
+    await lockDownAccount(staff, m.MemberKey, "Password found in someone else's hands");
+    expect(await links(m)).toHaveLength(0);
+    // As if that link was already being spent when the account was locked, and so was still there to finish.
+    await db.insert(verification).values(kept);
+    await setPasswordWithLink(early, "set by a link from before");
+
+    // It set a password. The lock-down stands, and that password signs in nowhere.
+    const locked = async () => (await db.select().from(accountSecurity).where(eq(accountSecurity.UserId, m.OsmlsUserId)))[0]!.LockedDown;
+    expect(await locked()).toBe(true);
+    expect(await signInWithPassword(m.MemberEmail, "set by a link from before")).toEqual({ ok: false, reason: "no-match" });
+    expect(await sessions(m)).toBe(0);
+    const [newest] = await db.select().from(accountEvent).where(eq(accountEvent.UserId, m.OsmlsUserId)).orderBy(desc(accountEvent.EventKey)).limit(1);
+    expect(newest.Kind).toBe("Sign-in refused: account locked down");
+    // Being refused for the lock-down does not wipe the count of tries at this address.
+    expect((await db.select().from(signInAttempt).where(eq(signInAttempt.Email, m.MemberEmail))).length).toBeGreaterThan(0);
+    post.sent.length = 0;
+    await sendForgottenPasswordLink(m.MemberEmail);
+    expect(post.sent).toEqual([]);
+
+    // Only the link staff send while it is locked ends it, and replaces whatever password was there.
+    await db.delete(signInAttempt).where(eq(signInAttempt.Email, m.MemberEmail));
+    await sendPasswordLink(staff, m.MemberKey);
+    await setPasswordWithLink(tokenIn(post.sent.pop()!.text), "chosen by its rightful owner");
+    expect(await locked()).toBe(false);
+    expect(await signIn(m, "set by a link from before")).toBe(false);
+    expect(await signIn(m, "chosen by its rightful owner")).toBe(true);
+  });
+
+  it("is ended only by the last link staff sent, not by one they sent before it", async () => {
+    const m = await add();
+    await withPassword(m, "the password that was stolen");
+    await lockDownAccount(staff, m.MemberKey, "test");
+    await sendPasswordLink(staff, m.MemberKey);
+    const first = tokenIn(post.sent.pop()!.text);
+    const [kept] = await links(m);
+    await sendPasswordLink(staff, m.MemberKey);
+    const second = tokenIn(post.sent.pop()!.text);
+    // The first is replaced by the second; were it somehow still to be finished, it would end nothing.
+    await db.insert(verification).values(kept);
+    await setPasswordWithLink(first, "from the link that was replaced");
+    expect(await signIn(m, "from the link that was replaced")).toBe(false);
+    await setPasswordWithLink(second, "from the link that stands");
+    expect(await signIn(m, "from the link that stands")).toBe(true);
   });
 
   it("stays locked down through a change of sign-in address, until the link sent to the new one is used", async () => {

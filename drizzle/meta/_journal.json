@@ -260,6 +260,13 @@
       "when": 1798173503276,
       "tag": "0036_account_locked_down",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798175132978,
+      "tag": "0037_lock_down_recovery_link",
+      "breakpoints": true
     }
   ]
 }

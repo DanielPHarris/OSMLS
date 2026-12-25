@@ -217,15 +217,22 @@ async function issuePasswordLink(
  * second connection while this transaction holds one: enough people asking at
  * once could then take every connection and wait for each other for ever.
  */
+/** What a link is kept under: its hash, as the sign-in library keeps it (src/lib/auth.ts, "hashed"). */
+const linkIdentifier = (token: string) => createHash("sha256").update(`reset-password:${token}`).digest("base64url");
+
 async function replacePasswordLink(tx: Tx, userId: string): Promise<string> {
   const token = randomBytes(32).toString("base64url");
+  const identifier = linkIdentifier(token);
   await tx.delete(verification).where(eq(verification.value, userId));
   await tx.insert(verification).values({
     id: randomUUID(),
     value: userId,
-    identifier: createHash("sha256").update(`reset-password:${token}`).digest("base64url"),
+    identifier,
     expiresAt: new Date(Date.now() + PASSWORD_LINK_HOURS * 60 * 60 * 1000),
   });
+  // On a locked-down account a link is only ever made by staff, or by the operator (a member cannot ask for one:
+  // sendForgottenPasswordLink). So this one, and no earlier one, is the link that may end the lock-down.
+  await tx.update(accountSecurity).set({ RecoveryLink: identifier, ModificationTimestamp: new Date() }).where(and(eq(accountSecurity.UserId, userId), eq(accountSecurity.LockedDown, true)));
   return `${appUrl()}/set-password/${token}`;
 }
 
@@ -690,6 +697,13 @@ export async function setPasswordWithLink(token: unknown, password: unknown, fro
   } catch {
     throw refused;
   }
+  // A lock-down ends here and nowhere else, and only for the link staff sent to end it. A link from before the
+  // lock-down that was already being used when the account was locked can still finish setting a password; it
+  // ends nothing, and that password signs in nowhere while the lock-down stands (src/lib/sign-in.ts).
+  await db
+    .update(accountSecurity)
+    .set({ LockedDown: false, RecoveryLink: null, ModificationTimestamp: new Date() })
+    .where(and(eq(accountSecurity.UserId, held.value), eq(accountSecurity.LockedDown, true), eq(accountSecurity.RecoveryLink, linkIdentifier(token))));
   await recordAccountEvent(db, { userId: held.value, kind: "Password set by link", from });
 }
 
@@ -700,7 +714,9 @@ export async function setPasswordWithLink(token: unknown, password: unknown, fro
  * account nothing while it is locked down, since the mailbox may be in the same hands. The
  * member gets back in only by a link that staff send (sendPasswordLink), having satisfied
  * themselves of who they are dealing with; if the mailbox is in doubt too, they change the
- * sign-in address first. Using that link is what ends the lock-down (src/lib/auth.ts).
+ * sign-in address first. Using that link, and no other, is what ends the lock-down
+ * (setPasswordWithLink). While it stands the account is refused everywhere, whatever
+ * session or password it may somehow hold (src/lib/session.ts, src/lib/sign-in.ts).
  * Their second step at sign-in, where they have one, is left as it is.
  *
  * Not the same as a password that is merely too weak for the rules, which its owner
@@ -724,8 +740,9 @@ export async function lockDownAccount(actor: Member | null, key: unknown, reason
     await tx.delete(verification).where(eq(verification.value, target.OsmlsUserId));
     await tx
       .insert(accountSecurity)
-      .values({ UserId: target.OsmlsUserId, LockedDown: true })
-      .onConflictDoUpdate({ target: accountSecurity.UserId, set: { LockedDown: true, ModificationTimestamp: new Date() } });
+      .values({ UserId: target.OsmlsUserId, LockedDown: true, RecoveryLink: null })
+      // No link from before this moment may end it, whatever becomes of that link.
+      .onConflictDoUpdate({ target: accountSecurity.UserId, set: { LockedDown: true, RecoveryLink: null, ModificationTimestamp: new Date() } });
     await record(tx, by, target, [{ field: "Password", previous: null, next: null, type: "Account Locked Down", reason: why }]);
     // Where the member of staff was when they did it, as for anything else on the record.
     await recordAccountEvent(tx, { userId: target.OsmlsUserId, kind: "Account locked down", by, from });

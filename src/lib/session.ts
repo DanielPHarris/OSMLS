@@ -15,13 +15,17 @@ const signedIn = cache(async (): Promise<{ current: Current; mustChangePassword:
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const [found] = await db
-    .select({ row: member, mustChangePassword: accountSecurity.PasswordChangeRequired })
+    .select({ row: member, mustChangePassword: accountSecurity.PasswordChangeRequired, lockedDown: accountSecurity.LockedDown })
     .from(member)
     .leftJoin(accountSecurity, eq(accountSecurity.UserId, member.OsmlsUserId))
     .where(eq(member.OsmlsUserId, session.user.id));
   const row = found?.row;
   // An inactive member keeps their record but loses access.
   if (!row || row.MemberStatus !== "Active") return null;
+  // An account staff have locked down is nobody, whatever session it holds. Locking it down ends its sessions;
+  // this is asked on every request all the same, so that one begun at that moment, or made since by any route,
+  // opens nothing.
+  if (found.lockedDown === true) return null;
   const current = await withBrokerage(row);
   return { current, mustChangePassword: found.mustChangePassword === true };
 });
