@@ -530,6 +530,15 @@ describe("a device the member trusts", () => {
     await setPasswordWithLink(tokenOf(await sendPasswordLink(staff, m.MemberKey)), "chosen after the lock-down");
     expect(await asksForCode(m, cookie, "chosen after the lock-down")).toBe(true);
 
+    // A password link is sent, a device is trusted after that, and then the link is used. That device was trusted
+    // under the old password, and is not under the new.
+    ({ m, key } = await withSecondStep());
+    const link = tokenOf(await sendPasswordLink(staff, m.MemberKey));
+    cookie = await trusting(m, key);
+    expect(await signIn(m, cookie)).toMatchObject({ ok: true });
+    await setPasswordWithLink(link, "set by the link, after the trust");
+    expect(await asksForCode(m, cookie, "set by the link, after the trust")).toBe(true);
+
     // The member says so, from their account page.
     ({ m, key } = await withSecondStep());
     cookie = await trusting(m, key);

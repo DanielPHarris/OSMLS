@@ -2,7 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins/two-factor";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db } from "../db";
 import * as schema from "../db/schema";
 import { MIN_PASSWORD_LENGTH } from "./rules/local";
@@ -31,6 +31,15 @@ export function createAuth(options: { allowSignUp?: boolean } = {}) {
       // Whoever used the link is the member, so wrong guesses made before it no longer keep them out.
       onPasswordReset: async ({ user }) => {
         await db.delete(schema.signInAttempt).where(eq(schema.signInAttempt.Email, user.email.toLowerCase()));
+        // A device trusted under the old password is trusted no longer. Sending the link already forgot those there
+        // were; this forgets one trusted since, between the link being sent and being used. (The library keeps a
+        // trusted device as a row naming the account: forgetTrustedDevices, src/lib/members.ts, says what else goes.)
+        // One row is spared: on a locked-down account, the link staff sent to end the lock-down. A link from before
+        // the lock-down that finishes late must not take that one away with it.
+        const [security] = await db.select({ recovery: schema.accountSecurity.RecoveryLink }).from(schema.accountSecurity).where(eq(schema.accountSecurity.UserId, user.id));
+        await db
+          .delete(schema.verification)
+          .where(security?.recovery ? and(eq(schema.verification.value, user.id), ne(schema.verification.identifier, security.recovery)) : eq(schema.verification.value, user.id));
         // And the password they chose has just been checked against today's rules. A lock-down is not ended
         // here: this runs after the link is spent, for any link, and only the link staff sent to end it may
         // (setPasswordWithLink, src/lib/members.ts).
