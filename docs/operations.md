@@ -39,6 +39,9 @@ It prints a link with which they choose a new password. It works once, for 24 ho
 
 - **Everything that could get into the account before stops working at once:** the old
   password, any earlier link, and everywhere it was signed in.
+- **Their second step at sign-in goes too,** with any device they trusted: an administrator
+  who has lost their authenticator has nobody else to reset it. Where the MLS requires a
+  second step of staff, they set a new one up on their way in.
 - **Only someone who is an administrator now:** active staff who hold "Manage staff". It
   makes no one an administrator, and reinstates no one who is suspended. Given anyone
   else, or no address, it changes nothing and lists the administrators there are.

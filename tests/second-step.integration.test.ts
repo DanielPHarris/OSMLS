@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { db, pool } from "../src/db";
-import { accountEvent, accountSecurity, member, session, signInAttempt, twoFactor, user, verification, type Member } from "../src/db/schema";
+import { accountEvent, accountSecurity, member, session, signInAttempt, twoFactor, user, type Member } from "../src/db/schema";
 import { changeOwnPassword } from "../src/lib/account";
 import { getAccountEvents, secondStepOf } from "../src/lib/account-events";
 import { auth } from "../src/lib/auth";

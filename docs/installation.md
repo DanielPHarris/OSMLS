@@ -81,6 +81,10 @@ nothing before or after each value:
 Keep a copy of `.env` somewhere private that is not this computer. It is not in the
 backups, and you need it to restore one.
 
+**Do not change `BETTER_AUTH_SECRET` once people are using OSMLS.** It signs everyone out,
+and every member who has set up two-step sign-in would have to have it reset by MLS staff:
+their authenticators' secrets are kept encrypted with it.
+
 ### 3. Start it
 
 ```bash
@@ -163,6 +167,10 @@ In this order, all under **Administration**:
    A new member of staff can administer nothing until you give them capabilities on their
    page. Give at least one other person **Manage staff**, so that you are not the only one
    who can let people back in.
+4. **Sign-in security.** Set up two-step sign-in for yourself, from your name at the top of
+   the page, and have the other staff do the same. Then require it of MLS staff here. It is
+   asked of nobody until you do. The [administration guide](administration.md#two-step-sign-in)
+   says what to do when someone loses their phone.
 
 Agents can then sign in and choose **New listing**. The
 [administration guide](administration.md) covers the rest, and
@@ -172,6 +180,15 @@ The map opens on the whole United States. To open it on your area, set `MAP_DEFA
 `.env` and run `docker compose up -d`.
 
 ## Keep it safe
+
+**Keep the server's clock right.** The codes for two-step sign-in depend on the time. A
+server about a minute out, or more, refuses them: a code is accepted for the half minute it
+is shown and the half minute either side. Most systems keep time by
+themselves; `date -u` shows what yours thinks it is.
+
+**Once your address is `https://`, browsers are told to keep to it for a year.** Someone
+who has visited will not be let back over plain `http://` at that address, so do not turn
+HTTPS off afterwards.
 
 OSMLS backs up the database, photos and documents together when it starts and once a day, and
 keeps the last 14. **They stay on the same computer.** If its disk is lost, they are lost with
@@ -231,6 +248,12 @@ docker compose up -d --build
 
 The database is brought up to date by itself as it starts. Your members, listings, files
 and settings stay where they are.
+
+If you are coming from a version before two-step sign-in: nothing is asked of anyone until
+you choose to. One thing does change by itself. A password must now be at least 15
+characters and not a commonly used one, so a member whose password is shorter is taken,
+at their next sign-in, to choose a new one before anything else opens. Nobody is locked
+out. It is worth telling people before you upgrade.
 
 **5. Check it yourself, at once, before telling anyone it is back.** `docker compose ps`
 should again show four services, with `app` and `db` `(healthy)`. Sign in, open a listing

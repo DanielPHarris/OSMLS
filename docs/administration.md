@@ -27,6 +27,18 @@ a member's details and role, and suspend or reinstate a member's access, at
   Staff can have a new link sent; it is always a new link and ends the earlier
   one. Using a link ends the member's other sessions. With email off, the link is
   shown once to the staff member to pass on.
+- **What a password must be.** At least 15 characters and at most 128, each
+  character counted once. It may not be one that is commonly used or has appeared in
+  a data breach, nor the member's own name or email address. Nothing is asked about
+  capitals, digits or symbols, and nobody is made to change one on a schedule.
+  - The list of refused passwords ships with OSMLS: nothing a member types is sent
+    anywhere to be checked. It holds about 141,000 long passwords from a public
+    collection made in 2015, so it knows nothing chosen since. It is a floor, and is
+    replaced with a release ([scripts/build-password-list.ts](../scripts/build-password-list.ts)
+    says how).
+  - A password accepted under older rules still signs its owner in, as far as the
+    page where they choose another. Nothing else opens until they have. Nobody is
+    locked out by an upgrade.
 - **"Forgot password?"** On the sign-in page, a member asks for a link to be emailed
   to the address they sign in with.
   - The answer is the same for any address, and is given before anything is looked
@@ -47,7 +59,10 @@ a member's details and role, and suspend or reinstate a member's access, at
 - **Guessing a password.** After five wrong passwords for one email address within
   15 minutes, further sign-in attempts on that address are refused, the right
   password included, until the earliest of them is 15 minutes old. A successful
-  sign-in starts the count again. The count is kept for any address, whether or
+  sign-in starts the count again. A wrong code at the second step, and a wrong
+  current password typed by a signed-in member, count as tries too; and for an
+  account with a second step the right password alone does not start the count
+  again, only a finished sign-in. The count is kept for any address, whether or
   not it has an account, so the answer does not reveal whether one exists. Both
   numbers are in [src/lib/rules/local.ts](../src/lib/rules/local.ts). What this
   does not do:
@@ -87,6 +102,99 @@ a member's details and role, and suspend or reinstate a member's access, at
   on the member's page. Passwords and password links are never written to it.
 - **No deletion.** A member is suspended, never removed, because history refers to
   them.
+
+### Sign-ins and account security
+
+On a member's page, for staff who may act on that account: "Manage staff" for a
+staff account, "Manage members" for anyone else. Someone who holds only "Manage
+members" sees none of this for a staff account.
+
+- **The record.** Each sign-in and each refusal, each password change, and each
+  thing staff do to the account's security, with when, the network address it came
+  from, the browser, and who did it.
+  - Nothing is recorded for a try at an address that is not an account.
+  - The address and browser are as reported to the installation. Whoever sends a
+    request can make them up unless something in front of the installation
+    replaces them, so they are a help in looking, not proof.
+  - A network address is personal information. An entry cannot be changed, and the
+    database refuses to delete one younger than 365 days; the scheduled command
+    removes older ones.
+  - A member sees their own recent sign-ins and refusals on their account page.
+- **An account believed stolen: lock it down.** With a reason. At once the member
+  is signed out everywhere, their password is removed, and any link to set a
+  password or a second step stops working. Their second step is left as it is.
+  - While it is locked down the account opens nothing, whatever session or
+    password it may hold, and "Forgot password?" sends it nothing: the mailbox may
+    be in the same hands. Whoever asks is told nothing different.
+  - The member gets back in only by a password link that staff send from the same
+    page. Send it when you are sure of who you are dealing with. If their mailbox
+    may be in the wrong hands too, change their sign-in address first.
+  - This is not the same as a password that is merely too short for the rules,
+    which its owner replaces at their next sign-in. A stolen password must not be
+    allowed to reach the page that chooses its replacement, and here it cannot.
+  - Nobody locks down their own account.
+
+### Two-step sign-in
+
+A member may add a second step to their sign-in: after the password, a six-digit
+code from an authenticator app on their phone. The right password alone then signs
+nobody in. Members set it up, replace it and turn it off themselves
+([your account](agent-workflows.md#your-account)).
+
+- **Who must have one** is this MLS's choice, under Administration, **Sign-in
+  security**: nobody (as installed), MLS staff, or everyone. It is changed by
+  whoever holds "Manage staff", with a reason, and every change is kept.
+  - Anyone it covers who has none is taken to set one up before they can do
+    anything else: at their next sign-in, or at their next click if signed in.
+    That includes whoever saves the setting.
+  - Nobody it covers can turn theirs off.
+  - Requiring it of MLS staff is the first thing to do: a staff account can change
+    everyone else's access.
+- **Trusted devices.** At the code, a member may tick "Trust this device". That
+  browser then signs in with their password alone until 30 days after the account
+  last gave a code, however often it signs in; then it is asked for a code once.
+  The same page switches this off for the whole MLS, and a device trusted before is
+  then asked for a code from that moment. Trust ends when the member changes or
+  resets their password, replaces their authenticator, or asks; and when staff
+  reset their second step or lock the account down. A wrong password is refused on
+  a trusted device as anywhere.
+- **Who has it on** is shown on the Members list and on each member's page, to
+  staff who may act on that account.
+- **A member who has lost their phone** signs in with their password and one of the
+  ten recovery codes they were given at set-up. Each works once.
+- **A member who has lost their phone and their recovery codes** needs you. On
+  their page, **Reset their second step**, with a reason and a tick that you have
+  confirmed who you are dealing with.
+  - **Confirm it by a way set up beforehand,** such as calling a telephone number
+    already on file. Not by replying to the email or message that asked. OSMLS
+    cannot make this check for you, and it is the only thing between the account
+    and someone who has the member's password and mailbox.
+  - The reset signs them out everywhere and cancels the old authenticator, its
+    recovery codes and any trusted device. They are emailed a link that works once,
+    for 24 hours. With that link and their password they are let in only as far as
+    setting up a new authenticator. The password alone opens nothing, and neither
+    does the link.
+  - With email off, the link is shown once to you to pass on. If their mailbox may
+    be in the wrong hands, change their sign-in address first: that ends a link
+    already sent.
+  - Someone who uses the link and does not finish needs you to reset again.
+  - Nobody resets their own.
+- **A member who has lost their password and their authenticator** can set a new
+  password with "Forgot password?", and it will sign them in nowhere until you
+  have reset their second step as above.
+- **An administrator with nobody to reset theirs** is restored by whoever runs the
+  server ([operations](operations.md#restoring-an-administrator)), which clears
+  their second step with their password.
+- **Limits on guessing codes.** Besides the count kept with passwords, five wrong
+  codes end a sign-in half done, so the password is asked for again, and ten wrong
+  in a row lock that account's second step for 15 minutes.
+- **What is not offered:** codes by text message or email, passkeys or biometrics,
+  single sign-on, a list of a member's trusted devices (they can only all be
+  forgotten together), and a way to make new recovery codes without replacing the
+  authenticator.
+- **Software, not people.** A feed's token is not asked for a code under any
+  setting: it is issued by staff, limited in what it can read, and revoked on the
+  [data access](data-exchange.md) page.
 
 
 ## Offices and brokerages
@@ -387,21 +495,21 @@ by individual staff accounts:
 
 | Capability | Allows |
 | --- | --- |
-| Manage members | Add, edit, suspend, reinstate and move agents; change their email; send them password links |
+| Manage members | Add, edit, suspend, reinstate and move agents; change their email; send them password links; see their sign-ins, lock down their account and reset their second step |
 | Manage offices | Add, edit, deactivate and reactivate offices; group them into brokerages |
 | Manage settings | Change the market-time settings, the expiry rules, who may make each status change, how assistants are appointed, and whether listings may be filed for their brokerage alone |
 | Manage compliance | See and close flags, and say which earlier listing a listing continues (see compliance flags, below) |
 | Manage data access | Add and revoke the outside systems that may read the data exchange feed (see the [data exchange guide](data-exchange.md)) |
 | Import listings | Load new listings from a file on behalf of agents (see [importing new listings](data-exchange.md#importing-new-listings)) |
-| Manage staff | Add staff accounts, change a role to or from staff, grant and revoke capabilities, and do any member action to a staff account |
+| Manage staff | Add staff accounts, change a role to or from staff, grant and revoke capabilities, do any member action to a staff account, and set who must have a second step at sign-in |
 
 - **They divide administration and nothing else.** Every active staff account can
   still correct any listing and see all documents and showing instructions, as
   before.
 - **Managing members is not managing staff.** Someone who holds only "Manage
   members" cannot add a staff account, change a role to or from staff, or edit,
-  suspend, change the email of, or send a password link to a staff account. So
-  they cannot take one over.
+  suspend, change the email of, send a password link to, lock down, or reset the
+  second step of a staff account, or see its sign-ins. So they cannot take one over.
 - **Granting.** Only a holder of "Manage staff" grants or revokes, on the staff
   member's page, with a reason, and it is written to that member's change record.
   A new staff account starts with none. Making staff an agent takes theirs away.

@@ -145,6 +145,8 @@ Details: [agent workflows](docs/agent-workflows.md).
   your MLS.
 - **Add listing fields without programming.** An operator can describe a new field in a
   small file and load it while OSMLS runs. There is no screen for this yet.
+- **Protect accounts.** See each account's sign-ins, lock down one believed stolen,
+  reset a lost second step, and decide who must use two-step sign-in.
 - **Divide administration between staff.** Seven separate permissions decide what
   each staff account may do.
 - **Set when listings expire** for your MLS, by status, and how much warning agents get.
@@ -201,7 +203,7 @@ It is **not production-ready**.
   RESO's own certification tool has been run against a local instance, with the
   results and limits given in the [data exchange guide](docs/data-exchange.md). A
   local run is not a certification.
-- **Not built.** Client accounts and scheduled email to clients, two-step sign-in, migrating an existing MLS's historical
+- **Not built.** Client accounts and scheduled email to clients, sign-in with passkeys or through another organization's sign-in, migrating an existing MLS's historical
   records, and fair-housing checks on remarks.
 
 [CHARTER.md](CHARTER.md) records the project's purpose, its decisions and scope, and
