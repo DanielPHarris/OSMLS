@@ -4,11 +4,11 @@ import { appointAssistantAction, endAssistantAction } from "@/app/admin-actions"
 import { inAnOffice, roleLabel } from "@/lib/lookups";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
-import { FieldError, SaysWhatWent } from "@/components/messages";
+import { FieldError, Message, SaysWhatWent } from "@/components/messages";
 import { PasswordLinkButton } from "@/components/password-link-button";
 import { mlsTimes } from "@/lib/market-time";
 import { can, capabilityOver } from "@/lib/access";
-import { browserInBrief, getAccountEvents } from "@/lib/account-events";
+import { browserInBrief, getAccountEvents, isLockedDown } from "@/lib/account-events";
 import { fieldLabel } from "@/lib/format";
 import { CAPABILITIES, CAPABILITY_LABELS } from "@/lib/lookups";
 import { mailEnabled } from "@/lib/mail";
@@ -37,6 +37,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
   const mayChange = can(current, capabilityOver(m));
   // Null unless this member of staff may act on this account.
   const events = await getAccountEvents(current, m);
+  const lockedDown = events ? await isLockedDown(m.OsmlsUserId) : false;
   // To or from MLS staff is managing staff. Between agent and brokerage staff is managing members.
   const mayChangeRole = can(current, "staff") || (can(current, "members") && !isStaffAccount);
   const kinds = (["agent", "brokerage", "staff"] as const).filter((k) => k !== "staff" || can(current, "staff"));
@@ -313,15 +314,25 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
           <h2 id="security-heading" className="text-base font-semibold">
             Sign-ins and account security
           </h2>
+          {lockedDown && (
+            <Message tone="attention" role="note" testId="member-locked-down">
+              <p className="font-medium">This account is locked down.</p>
+              <p className="mt-1">
+                It has no password, and &ldquo;Forgot password?&rdquo; sends it nothing. When you are sure of who you are dealing with, send a password link
+                above: using it lets them back in and ends the lock-down. If their mailbox may be in the wrong hands, change their sign-in address
+                first.
+              </p>
+            </Message>
+          )}
           {self ? (
             <p className="text-sm">You cannot lock down your own account. Another member of staff can.</p>
           ) : (
             <>
               <p className="text-sm text-muted">
                 If this account may be in someone else&rsquo;s hands, lock it down. At once they are signed out everywhere, their password stops
-                working, and any link to set one stops working. They get back in only with a new password link, sent to the address they sign in with:
-                send one above when you are sure of who you are dealing with. If their mailbox may be in the wrong hands too, change their sign-in
-                address first.
+                working, and any link to set one stops working. From then on &ldquo;Forgot password?&rdquo; sends them nothing: they get back in only
+                with a password link that you send, above, when you are sure of who you are dealing with. If their mailbox may be in the wrong hands
+                too, change their sign-in address first.
               </p>
               <ActionForm action={lockDownAccountAction.bind(null, m.MemberKey)} className="space-y-3">
                 <label className="label block">

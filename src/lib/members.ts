@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "../db";
-import { account, historyTransactional, member, office, session, signInAttempt, user, verification, type Member, type Property } from "../db/schema";
+import { account, accountSecurity, historyTransactional, member, office, session, signInAttempt, user, verification, type Member, type Property } from "../db/schema";
 import { can, canSeeMembers, capabilityOver } from "./access";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
@@ -249,6 +249,11 @@ export async function sendForgottenPasswordLink(input: unknown, options: { now?:
     const { emailedTo } = await issuePasswordLink(found.key, "forgotten", async (tx, target) => {
       // Read again in the turn: they may have been suspended, or have changed their address, since.
       if (target.MemberStatus !== "Active" || target.MemberEmail !== email) throw new NoLink();
+      // A locked-down account is not let back in by its mailbox alone, which may be in the same hands as its
+      // password was. Staff send the link, once they are satisfied of who they are dealing with. Whoever asked
+      // here is told nothing different.
+      const [security] = await tx.select({ locked: accountSecurity.LockedDown }).from(accountSecurity).where(eq(accountSecurity.UserId, target.OsmlsUserId));
+      if (security?.locked) throw new NoLink();
       const [{ sent }] = await tx
         .select({ sent: sql<number>`count(*)::int` })
         .from(historyTransactional)
@@ -691,9 +696,12 @@ export async function setPasswordWithLink(token: unknown, password: unknown, fro
 /**
  * For an account believed to be in someone else's hands. At once: every session ends, the
  * password stops working, and any link to set one stops working, so that whoever holds the
- * old password, or an old link, holds nothing. The member gets back in only by a new link
- * sent to the address they sign in with; if that mailbox is in doubt too, staff change the
- * address first. Their second step at sign-in, where they have one, is left as it is.
+ * old password, or an old link, holds nothing. And it stays so: "Forgot password?" sends this
+ * account nothing while it is locked down, since the mailbox may be in the same hands. The
+ * member gets back in only by a link that staff send (sendPasswordLink), having satisfied
+ * themselves of who they are dealing with; if the mailbox is in doubt too, they change the
+ * sign-in address first. Using that link is what ends the lock-down (src/lib/auth.ts).
+ * Their second step at sign-in, where they have one, is left as it is.
  *
  * Not the same as a password that is merely too weak for the rules, which its owner
  * replaces at their next sign-in (src/lib/sign-in.ts): there the old password is trusted to
@@ -702,7 +710,7 @@ export async function setPasswordWithLink(token: unknown, password: unknown, fro
  * The same staff may do it as may do anything else to that account: "Manage staff" for a
  * staff account, "Manage members" for anyone else. Nobody locks down their own.
  */
-export async function lockDownAccount(actor: Member | null, key: unknown, reason: unknown): Promise<void> {
+export async function lockDownAccount(actor: Member | null, key: unknown, reason: unknown, from?: Source): Promise<void> {
   if (!canSeeMembers(actor) || !isKey(key)) throw notFound();
   const why = checkedReason(reason);
   await db.transaction(async (tx) => {
@@ -714,7 +722,12 @@ export async function lockDownAccount(actor: Member | null, key: unknown, reason
     await tx.delete(session).where(eq(session.userId, target.OsmlsUserId));
     await tx.delete(account).where(eq(account.userId, target.OsmlsUserId));
     await tx.delete(verification).where(eq(verification.value, target.OsmlsUserId));
+    await tx
+      .insert(accountSecurity)
+      .values({ UserId: target.OsmlsUserId, LockedDown: true })
+      .onConflictDoUpdate({ target: accountSecurity.UserId, set: { LockedDown: true, ModificationTimestamp: new Date() } });
     await record(tx, by, target, [{ field: "Password", previous: null, next: null, type: "Account Locked Down", reason: why }]);
-    await recordAccountEvent(tx, { userId: target.OsmlsUserId, kind: "Account locked down", by });
+    // Where the member of staff was when they did it, as for anything else on the record.
+    await recordAccountEvent(tx, { userId: target.OsmlsUserId, kind: "Account locked down", by, from });
   });
 }

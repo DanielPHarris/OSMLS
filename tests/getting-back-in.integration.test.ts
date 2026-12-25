@@ -7,9 +7,9 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray, like } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, pool } from "../src/db";
-import { account, historyTransactional, member, office, session, signInAttempt, user, verification, type Member } from "../src/db/schema";
+import { account, accountEvent, historyTransactional, member, office, session, signInAttempt, user, verification, type Member } from "../src/db/schema";
 import type { Mail } from "../src/lib/mail";
-import { changeMemberEmail, createMember, restoreAdministrator, sendForgottenPasswordLink, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink } from "../src/lib/members";
+import { changeMemberEmail, createMember, lockDownAccount, restoreAdministrator, sendForgottenPasswordLink, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink } from "../src/lib/members";
 import { FORGOTTEN_LINKS_PER_HOUR, SIGN_IN_FAILURES_ALLOWED } from "../src/lib/rules/local";
 import { signInWithPassword } from "../src/lib/sign-in";
 
@@ -146,6 +146,59 @@ describe("a member who forgot their password", () => {
     expect(log).toHaveBeenCalledTimes(1);
     expect(JSON.parse(log.mock.calls[0][0])).toEqual({ level: "error", event: "password-link-not-emailed", at: expect.any(String) });
     log.mockRestore();
+  });
+});
+
+
+describe("an account staff have locked down", () => {
+  const from = { ip: "192.0.2.44", userAgent: "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0" };
+
+  it("is not let back in by “Forgot password?”, only by a link staff send, and says nothing different to whoever asks", async () => {
+    const m = await add();
+    await withPassword(m, "the password that was stolen");
+    await lockDownAccount(staff, m.MemberKey, "Password found in someone else's hands", from);
+    // The lock-down is on the record with where the member of staff was.
+    const [locked] = await db.select().from(accountEvent).where(and(eq(accountEvent.UserId, m.OsmlsUserId), eq(accountEvent.Kind, "Account locked down")));
+    expect([locked.IpAddress, locked.UserAgent, locked.ByMemberKey]).toEqual([from.ip, from.userAgent, staff.MemberKey]);
+
+    // Whoever holds the mailbox asks, as often as they like: nothing is sent, made or recorded, and the answer is the same as for anyone.
+    post.sent.length = 0;
+    expect(await sendForgottenPasswordLink(m.MemberEmail)).toBe(await sendForgottenPasswordLink(`nobody-${run}@osmls.example`));
+    await sendForgottenPasswordLink(m.MemberEmail);
+    expect(post.sent).toEqual([]);
+    expect(await links(m)).toHaveLength(0);
+    expect(await record(m, "Password Link Requested")).toBe(0);
+    expect(await signIn(m, "the password that was stolen")).toBe(false);
+
+    // Staff, sure of who they are dealing with, send a link. Asking on the sign-in page still does nothing, and does not replace it.
+    await sendPasswordLink(staff, m.MemberKey);
+    const staffLink = tokenIn(post.sent.pop()!.text);
+    const [held] = await links(m);
+    await sendForgottenPasswordLink(m.MemberEmail);
+    expect(post.sent).toEqual([]);
+    expect(await links(m)).toEqual([held]);
+
+    // Using the link staff sent lets them in and ends the lock-down: from then on they can help themselves again.
+    await setPasswordWithLink(staffLink, "chosen by its rightful owner");
+    expect(await signIn(m, "chosen by its rightful owner")).toBe(true);
+    await sendForgottenPasswordLink(m.MemberEmail);
+    expect(post.sent.map((sent) => sent.subject)).toEqual(["Reset your OSMLS password"]);
+  });
+
+  it("stays locked down through a change of sign-in address, until the link sent to the new one is used", async () => {
+    const m = await add();
+    await withPassword(m, "the password that was stolen");
+    await lockDownAccount(staff, m.MemberKey, "Mailbox taken over as well");
+    const moved = `back-${run}-moved@osmls.example`;
+    await changeMemberEmail(staff, m.MemberKey, moved);
+    post.sent.length = 0;
+    await sendForgottenPasswordLink(moved);
+    await sendForgottenPasswordLink(m.MemberEmail);
+    expect(post.sent).toEqual([]);
+    await sendPasswordLink(staff, m.MemberKey);
+    expect(post.sent.map((sent) => sent.to)).toEqual([moved]);
+    await setPasswordWithLink(tokenIn(post.sent.pop()!.text), "chosen at the new address");
+    expect((await signInWithPassword(moved, "chosen at the new address")).ok).toBe(true);
   });
 });
 

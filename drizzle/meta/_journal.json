@@ -253,6 +253,13 @@
       "when": 1798172488502,
       "tag": "0035_account_events",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798173503276,
+      "tag": "0036_account_locked_down",
+      "breakpoints": true
     }
   ]
 }

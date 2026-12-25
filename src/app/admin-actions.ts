@@ -79,12 +79,12 @@ export async function setMemberStatusAction(key: string, status: "Active" | "Ina
 export async function lockDownAccountAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {
   const current = await getCurrentMember();
   try {
-    await lockDownAccount(current, key, formData.get("reason"));
+    await lockDownAccount(current, key, formData.get("reason"), sourceOf(await headers()));
   } catch (err) {
     return failure(err);
   }
   revalidatePath("/", "layout");
-  return { ok: true, message: "Locked down. They are signed out everywhere, and their password and any password link no longer work." };
+  return { ok: true, message: "Locked down. They are signed out everywhere, their password and any password link no longer work, and “Forgot password?” will send them nothing until a link you send is used." };
 }
 
 export async function updateMemberAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {

@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { db, type Tx } from "../db";
-import { accountEvent, member, type Member } from "../db/schema";
+import { accountEvent, accountSecurity, member, type Member } from "../db/schema";
 import { can, capabilityOver } from "./access";
 import { ACCOUNT_EVENTS_KEPT_DAYS } from "./rules/local";
 
@@ -49,6 +49,12 @@ export async function getAccountEvents(actor: Member | null, target: Pick<Member
     .where(eq(accountEvent.UserId, target.OsmlsUserId))
     .orderBy(desc(accountEvent.EventKey))
     .limit(limit);
+}
+
+/** Whether staff have locked this account down, and it has not yet been let back in. */
+export async function isLockedDown(userId: string): Promise<boolean> {
+  const [row] = await db.select({ locked: accountSecurity.LockedDown }).from(accountSecurity).where(eq(accountSecurity.UserId, userId));
+  return row?.locked === true;
 }
 
 /** A member's own recent sign-ins and refusals, newest first, so that they can spot one that was not theirs. */

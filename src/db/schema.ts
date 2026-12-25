@@ -1101,6 +1101,10 @@ export const accountSecurity = pgTable("OsmlsAccountSecurity", {
     .references(() => user.id, { onDelete: "cascade" }),
   // The password last typed at sign-in no longer meets the rules: a new one must be chosen before anything else.
   PasswordChangeRequired: boolean().notNull().default(false),
+  // Staff locked the account down, believing it to be in someone else's hands. While this stands the member cannot
+  // ask for a password link themself: the mailbox it would go to may be in the same hands. It ends when a link
+  // sent by staff, who have satisfied themselves of who they are dealing with, is used.
+  LockedDown: boolean().notNull().default(false),
   ModificationTimestamp: timestamptz().notNull().defaultNow(),
 });
 

@@ -68,6 +68,10 @@ test("staff lock down an account believed stolen, and see what it did", async ({
   await expect(security.getByTestId("member-account-events").locator("tbody tr").first()).toContainText("Morgan Ellis");
   await expect(page.getByTestId("member-history")).toContainText("Account Locked Down");
   await expect(page.getByTestId("member-history")).toContainText("Reported their laptop stolen");
+  // The page says the account is locked down, and how it is let back in.
+  await page.reload();
+  await expect(page.getByTestId("member-locked-down")).toContainText("This account is locked down.");
+  await expect(page.getByTestId("member-locked-down")).toContainText("“Forgot password?” sends it nothing");
 
   // The open browser is signed out at its next click, and the old password signs in nowhere.
   await theirs.goto("/search");
