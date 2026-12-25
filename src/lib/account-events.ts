@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { db, type Tx } from "../db";
-import { accountEvent, accountSecurity, member, type Member } from "../db/schema";
+import { accountEvent, accountSecurity, member, twoFactor, user, type Member } from "../db/schema";
 import { can, capabilityOver } from "./access";
 import { ACCOUNT_EVENTS_KEPT_DAYS } from "./rules/local";
 
@@ -12,9 +12,14 @@ import { ACCOUNT_EVENTS_KEPT_DAYS } from "./rules/local";
  * for the guess limit and recorded nowhere, so the record holds nobody's mistyped address.
  */
 
-export const SIGN_IN_EVENTS = ["Signed in", "Sign-in refused: wrong password", "Sign-in refused: too many tries", "Sign-in refused: access suspended", "Sign-in refused: account locked down"] as const;
+export const SIGN_IN_EVENTS = ["Signed in", "Sign-in refused: wrong password", "Sign-in refused: too many tries", "Sign-in refused: access suspended", "Sign-in refused: account locked down", "Sign-in refused: wrong code", "Sign-in refused: second step locked for a while", "Sign-in refused: second step not set up", "Signed in with a recovery code", "Signed in with a set-up link"] as const;
 export const ACCOUNT_EVENTS = [
   ...SIGN_IN_EVENTS,
+  "Second step turned on",
+  "Second step turned off",
+  "Authenticator replaced",
+  "New recovery codes made",
+  "Second step reset by staff",
   "Password changed",
   "Password change refused: wrong current password",
   "Password set by link",
@@ -55,6 +60,19 @@ export async function getAccountEvents(actor: Member | null, target: Pick<Member
 export async function isLockedDown(userId: string): Promise<boolean> {
   const [row] = await db.select({ locked: accountSecurity.LockedDown }).from(accountSecurity).where(eq(accountSecurity.UserId, userId));
   return row?.locked === true;
+}
+
+/** How an account stands for a second step: on and working, reset by staff and waiting to be set up again, or off. */
+export async function secondStepOf(userId: string): Promise<"on" | "waiting" | "off"> {
+  const [row] = await db
+    .select({ marked: user.twoFactorEnabled, proved: twoFactor.verified, pending: accountSecurity.SecondStepSetupPending })
+    .from(user)
+    .leftJoin(twoFactor, eq(twoFactor.userId, user.id))
+    .leftJoin(accountSecurity, eq(accountSecurity.UserId, user.id))
+    .where(eq(user.id, userId));
+  if (row?.pending) return "waiting";
+  if (row?.marked) return row.proved ? "on" : "waiting";
+  return "off";
 }
 
 /** A member's own recent sign-ins and refusals, newest first, so that they can spot one that was not theirs. */

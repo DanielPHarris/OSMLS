@@ -95,10 +95,11 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
               <th className="p-3">Role</th>
               <th className="p-3">Office</th>
               <th className="p-3">Access</th>
+              <th className="p-3">Two-step sign-in</th>
             </tr>
           </thead>
           <tbody>
-            {members.map(({ member: m, officeName }) => (
+            {members.map(({ member: m, officeName, secondStep }) => (
               <tr key={m.MemberKey} className="border-b border-line last:border-0">
                 <td className="p-3">
                   <Link href={`/admin/members/${m.MemberKey}`} className="font-medium text-brand underline">
@@ -110,6 +111,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
                 <td className="p-3">{roleLabel(m.OsmlsRole)}</td>
                 <td className="p-3">{officeName ?? "—"}</td>
                 <td className="p-3">{m.MemberStatus === "Active" ? "Active" : "Suspended"}</td>
+                <td className="p-3">{secondStep === null ? "—" : secondStep ? "On" : "Off"}</td>
               </tr>
             ))}
           </tbody>

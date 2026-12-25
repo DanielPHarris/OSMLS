@@ -604,6 +604,21 @@ export const user = pgTable("user", {
   image: text(),
   createdAt: timestamp().notNull().defaultNow(),
   updatedAt: timestamp().notNull().defaultNow(),
+  // The sign-in library's own mark that this account has a second step at sign-in.
+  twoFactorEnabled: boolean().default(false),
+});
+
+/** The sign-in library's table for a second step: the authenticator's secret and the recovery codes, both encrypted. */
+export const twoFactor = pgTable("twoFactor", {
+  id: text().primaryKey(),
+  secret: text().notNull(),
+  backupCodes: text().notNull(),
+  userId: text()
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  verified: boolean().default(true),
+  failedVerificationCount: integer().default(0),
+  lockedUntil: timestamp(),
 });
 
 export const session = pgTable("session", {
@@ -927,6 +942,18 @@ export const visibilitySettings = pgTable("OsmlsVisibilitySettings", {
 });
 
 /**
+ * Who must have a second step at sign-in: this MLS's policy, kept like the others. A row for
+ * each change, never edited. Version 1, as installed, asks it of nobody.
+ */
+export const signInSettings = pgTable("OsmlsSignInSettings", {
+  Version: integer().primaryKey(),
+  SecondStepRequiredFor: text().notNull(),
+  ChangedByMemberKey: uuid().references(() => member.MemberKey),
+  Reason: text(),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
+
+/**
  * Who may make each change of a listing's status: this MLS's policy, kept like
  * the expiry rules. A row for each change staff make, never edited, so that
  * what the rule was on any day can be read back. Version 1 is what OSMLS did
@@ -1108,6 +1135,11 @@ export const accountSecurity = pgTable("OsmlsAccountSecurity", {
   // The one link that may end the lock-down: the last that staff sent while it stood, by the same hash the link is
   // kept under. A link from before the lock-down, used late, matches nothing here and ends nothing.
   RecoveryLink: text(),
+  // Staff reset this account's second step. Until a new one is set up, its password alone signs in nowhere: only
+  // together with the one-time link below, kept by its hash, and only as far as setting one up.
+  SecondStepSetupPending: boolean().notNull().default(false),
+  SecondStepSetupLink: text(),
+  SecondStepSetupLinkExpires: timestamptz(),
   ModificationTimestamp: timestamptz().notNull().defaultNow(),
 });
 

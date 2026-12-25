@@ -14,6 +14,7 @@ import { withOneSettingsVersion } from "@/lib/market-time";
 import { sendForgottenPasswordLink } from "@/lib/members";
 import { getCurrentMember } from "@/lib/session";
 import { changeOwnPassword, sourceOf } from "@/lib/account";
+import { completeSecondStep, confirmSecondStep, signInWithSetUpLink, startSecondStep, turnOffSecondStep, type SecondStepSetUp } from "@/lib/second-step";
 import { signInWithPassword } from "@/lib/sign-in";
 
 export type FormState = {
@@ -24,12 +25,17 @@ export type FormState = {
   values?: Record<string, string>;
   /** Refused because what it was typed over has changed: the form goes back to what is there now. */
   startOver?: boolean;
+  /** The password was right and the account has a second step: the sign-in form asks for it. */
+  secondStep?: boolean;
+  /** A new authenticator, begun: what the member needs to finish setting it up. Shown this once. */
+  setUp?: SecondStepSetUp;
 };
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const result = await signInWithPassword(email, password, { from: sourceOf(await headers()) });
+  if (!result.ok && result.reason === "second-step") return { secondStep: true, values: { email } };
   if (!result.ok)
     return {
       message:
@@ -41,6 +47,73 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
       values: { email },
     };
   redirect(result.mustChangePassword ? "/account" : "/search");
+}
+
+/** The second step of a sign-in: a code from the member's authenticator, or a recovery code. */
+export async function finishSignIn(_prev: FormState, formData: FormData): Promise<FormState> {
+  const recovery = formData.get("kind") === "recovery";
+  const result = await completeSecondStep(formData.get("code"), recovery ? "recovery" : "code");
+  if (result.ok) redirect(result.mustChangePassword ? "/account" : "/search");
+  const minutes = result.reason === "too-many" ? result.retryInMinutes : 0;
+  if (result.reason === "start-over") return { message: "That sign-in has run out, or had too many wrong codes. Sign in again from the start." };
+  return {
+    secondStep: true,
+    values: { kind: recovery ? "recovery" : "code" },
+    message:
+      result.reason === "too-many"
+        ? `Too many sign-in attempts for this account. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`
+        : result.reason === "locked-for-a-while"
+          ? "Too many wrong codes in a row. The second step is locked for 15 minutes; then sign in again."
+          : result.reason === "no-access"
+            ? "Your access is suspended, so you cannot use the MLS. Contact MLS staff."
+            : recovery
+              ? "That recovery code is not right, or has been used already."
+              : "That code is not right. Wait for the next one and try again.",
+  };
+}
+
+/** A member begins setting up an authenticator, with their password. What comes back is shown once. */
+export async function beginSecondStep(_prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    return { setUp: await startSecondStep(formData.get("password")) };
+  } catch (err) {
+    if (err instanceof ListingError) return { message: err.message, errors: err.fieldErrors };
+    throw err;
+  }
+}
+
+/** A member proves their new authenticator with a code from it. */
+export async function proveSecondStep(setUp: SecondStepSetUp, _prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    await confirmSecondStep(formData.get("code"));
+  } catch (err) {
+    // What they were shown stays on the page: it cannot be fetched again.
+    if (err instanceof ListingError) return { message: err.message, errors: err.fieldErrors, setUp };
+    throw err;
+  }
+  // Turning it on begins a new session, so the page is asked for afresh (as after a password change).
+  redirect("/account?changed=second-step");
+}
+
+export async function endSecondStep(_prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    await turnOffSecondStep(formData.get("password"), formData.get("code"));
+  } catch (err) {
+    if (err instanceof ListingError) return { message: err.message, errors: err.fieldErrors };
+    throw err;
+  }
+  redirect("/account?changed=second-step-off");
+}
+
+/** After staff reset a second step: the link they sent, and the member's password, let the member in to set a new one up. */
+export async function openWithSetUpLink(token: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  try {
+    await signInWithSetUpLink(token, formData.get("password"), { from: sourceOf(await headers()) });
+  } catch (err) {
+    if (err instanceof ListingError) return { message: err.message };
+    throw err;
+  }
+  redirect("/account/second-step");
 }
 
 /** A member changes their own password. Everywhere else they were signed in is signed out. */

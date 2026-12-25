@@ -8,14 +8,15 @@ import { FieldError, Message, SaysWhatWent } from "@/components/messages";
 import { PasswordLinkButton } from "@/components/password-link-button";
 import { mlsTimes } from "@/lib/market-time";
 import { can, capabilityOver } from "@/lib/access";
-import { browserInBrief, getAccountEvents, isLockedDown } from "@/lib/account-events";
+import { browserInBrief, getAccountEvents, isLockedDown, secondStepOf } from "@/lib/account-events";
+import { ResetSecondStep } from "@/components/reset-second-step";
 import { fieldLabel } from "@/lib/format";
 import { CAPABILITIES, CAPABILITY_LABELS } from "@/lib/lookups";
 import { mailEnabled } from "@/lib/mail";
 import { getMemberForAdmin, getMemberHistory, listOffices } from "@/lib/members";
 import { ACCOUNT_EVENTS_KEPT_DAYS, PASSWORD_LINK_HOURS } from "@/lib/rules/local";
 import { requireMember } from "@/lib/session";
-import { changeMemberEmailAction, lockDownAccountAction, moveMemberAction, sendPasswordLinkAction, setCapabilitiesAction, setMemberStatusAction, updateMemberAction } from "../../../admin-actions";
+import { changeMemberEmailAction, lockDownAccountAction, resetSecondStepAction, moveMemberAction, sendPasswordLinkAction, setCapabilitiesAction, setMemberStatusAction, updateMemberAction } from "../../../admin-actions";
 
 export default async function MemberPage({ params }: { params: Promise<{ key: string }> }) {
   const formatDateTime = await mlsTimes();
@@ -38,6 +39,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
   // Null unless this member of staff may act on this account.
   const events = await getAccountEvents(current, m);
   const lockedDown = events ? await isLockedDown(m.OsmlsUserId) : false;
+  const secondStep = events ? await secondStepOf(m.OsmlsUserId) : null;
   // To or from MLS staff is managing staff. Between agent and brokerage staff is managing members.
   const mayChangeRole = can(current, "staff") || (can(current, "members") && !isStaffAccount);
   const kinds = (["agent", "brokerage", "staff"] as const).filter((k) => k !== "staff" || can(current, "staff"));
@@ -346,6 +348,25 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
               </ActionForm>
             </>
           )}
+          <div className="space-y-2 border-t border-line pt-3" data-testid="member-second-step">
+            <h3 className="text-sm font-semibold">
+              Two-step sign-in: <span data-testid="member-second-step-state">{secondStep === "on" ? "On" : secondStep === "waiting" ? "Reset, waiting to be set up again" : "Off"}</span>
+            </h3>
+            {secondStep === "off" ? (
+              <p className="text-sm text-muted">They sign in with their password alone. There is nothing to reset.</p>
+            ) : self ? (
+              <p className="text-sm">You cannot reset your own second step. Another member of staff can.</p>
+            ) : (
+              <>
+                <p className="text-sm text-muted">
+                  For someone who has lost their phone and their recovery codes. Resetting ends their sessions and cancels the old authenticator and
+                  codes. They are sent a link that works once: with it and their password they set up a new authenticator. Their password alone, or
+                  the link alone, opens nothing. If their mailbox may be in the wrong hands, change their sign-in address first.
+                </p>
+                <ResetSecondStep action={resetSecondStepAction.bind(null, m.MemberKey)} />
+              </>
+            )}
+          </div>
           {events.length === 0 ? (
             <p className="text-sm text-muted">Nothing is recorded for this account yet.</p>
           ) : (

@@ -267,6 +267,13 @@
       "when": 1798175132978,
       "tag": "0037_lock_down_recovery_link",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798176012830,
+      "tag": "0038_second_step",
+      "breakpoints": true
     }
   ]
 }

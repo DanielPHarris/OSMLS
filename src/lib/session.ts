@@ -3,21 +3,41 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "../db";
-import { accountSecurity, member, type Member } from "../db/schema";
+import { accountSecurity, member, twoFactor, user, type Member } from "../db/schema";
 import type { InBrokerage, WithAssisting, WithPositions } from "./access";
 import { auth } from "./auth";
 import { assistsOf, brokerageKeyOf, positionsOf } from "./brokerage";
+import { latestSignInSettings, secondStepAskedOf } from "./sign-in-settings";
 
 type Current = Member & InBrokerage & WithPositions & WithAssisting;
 
-/** Who holds this request's session, and whether they must choose a new password before anything else. */
-const signedIn = cache(async (): Promise<{ current: Current; mustChangePassword: boolean } | null> => {
+type SignedIn = {
+  current: Current;
+  /** Their password no longer meets the rules: only the page for choosing another is open to them. */
+  mustChangePassword: boolean;
+  /** They must set up a second step before anything else: only the page for that is open to them. */
+  mustSetUpSecondStep: boolean;
+  /** They have a second step, proved and working. */
+  hasSecondStep: boolean;
+};
+
+/** Who holds this request's session, and what they must do before anything else. */
+const signedIn = cache(async (): Promise<SignedIn | null> => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) return null;
   const [found] = await db
-    .select({ row: member, mustChangePassword: accountSecurity.PasswordChangeRequired, lockedDown: accountSecurity.LockedDown })
+    .select({
+      row: member,
+      mustChangePassword: accountSecurity.PasswordChangeRequired,
+      lockedDown: accountSecurity.LockedDown,
+      setUpPending: accountSecurity.SecondStepSetupPending,
+      marked: user.twoFactorEnabled,
+      proved: twoFactor.verified,
+    })
     .from(member)
+    .innerJoin(user, eq(user.id, member.OsmlsUserId))
     .leftJoin(accountSecurity, eq(accountSecurity.UserId, member.OsmlsUserId))
+    .leftJoin(twoFactor, eq(twoFactor.userId, member.OsmlsUserId))
     .where(eq(member.OsmlsUserId, session.user.id));
   const row = found?.row;
   // An inactive member keeps their record but loses access.
@@ -27,7 +47,11 @@ const signedIn = cache(async (): Promise<{ current: Current; mustChangePassword:
   // opens nothing.
   if (found.lockedDown === true) return null;
   const current = await withBrokerage(row);
-  return { current, mustChangePassword: found.mustChangePassword === true };
+  const hasSecondStep = found.marked === true && found.proved === true;
+  // Three ways to owe one: staff reset theirs and they came in by the link; they began replacing theirs and have
+  // not proved the new one; or this MLS asks one of them and they have none.
+  const mustSetUpSecondStep = found.setUpPending === true || (found.marked === true && !hasSecondStep) || (!hasSecondStep && secondStepAskedOf(row, await latestSignInSettings()));
+  return { current, mustChangePassword: found.mustChangePassword === true, mustSetUpSecondStep, hasSecondStep };
 });
 
 /**
@@ -37,13 +61,24 @@ const signedIn = cache(async (): Promise<{ current: Current; mustChangePassword:
  */
 export const getCurrentMember = cache(async (): Promise<Current | null> => {
   const who = await signedIn();
-  return who && !who.mustChangePassword ? who.current : null;
+  return who && !who.mustChangePassword && !who.mustSetUpSecondStep ? who.current : null;
 });
 
 /** For the account page alone: the member, even one who must choose a new password, and whether they must. */
-export async function getMemberChoosingPassword(): Promise<{ current: Current; mustChangePassword: boolean }> {
+export async function getMemberChoosingPassword(): Promise<SignedIn> {
   const who = await signedIn();
   if (!who) redirect("/sign-in");
+  return who;
+}
+
+/**
+ * For the page that sets up a second step, and what it does: the member, even one who must set one
+ * up before anything else. A password that must be changed comes first.
+ */
+export async function getMemberSettingUp(): Promise<SignedIn> {
+  const who = await signedIn();
+  if (!who) redirect("/sign-in");
+  if (who.mustChangePassword) redirect("/account");
   return who;
 }
 
@@ -54,6 +89,7 @@ async function withBrokerage(row: Member): Promise<Current> {
 export async function requireMember(): Promise<Current> {
   const who = await signedIn();
   if (who?.mustChangePassword) redirect("/account");
+  if (who?.mustSetUpSecondStep) redirect("/account/second-step");
   if (!who) redirect("/sign-in");
   return who.current;
 }

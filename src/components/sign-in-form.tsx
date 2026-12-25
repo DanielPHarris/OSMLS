@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { Outcome } from "@/components/messages";
 import { useActionState } from "react";
-import { signIn, type FormState } from "@/app/actions";
+import { finishSignIn, signIn, type FormState } from "@/app/actions";
 
 export function SignInForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(signIn, {});
+  // The password was right and the account has a second step: nobody is signed in until it is given.
+  if (state.secondStep) return <SecondStep />;
   return (
     <form action={action} className="mt-4 space-y-4">
       <Outcome state={state} />
@@ -26,6 +29,53 @@ export function SignInForm() {
           Forgot password?
         </Link>
       </p>
+    </form>
+  );
+}
+
+/** The second step: a code from the member's authenticator app, or one of their recovery codes. */
+function SecondStep() {
+  const [state, action, pending] = useActionState<FormState, FormData>(finishSignIn, { secondStep: true });
+  const [recovery, setRecovery] = useState(false);
+  // Run out, or ended by too many wrong codes: there is nothing left to finish.
+  if (!state.secondStep)
+    return (
+      <div className="mt-4 space-y-4" data-testid="second-step-over">
+        <Outcome state={state} />
+        {/* A whole new page, so that this form starts again from the password. */}
+        <a href="/sign-in" className="btn block w-full text-center">
+          Sign in again
+        </a>
+      </div>
+    );
+  return (
+    <form action={action} className="mt-4 space-y-4" data-testid="second-step">
+      <p className="text-sm">
+        {recovery ? "Enter one of the recovery codes you saved when you set up two-step sign-in. Each works once." : "Your password is right. Now enter the six-digit code from your authenticator app."}
+      </p>
+      <Outcome state={state} />
+      <input type="hidden" name="kind" value={recovery ? "recovery" : "code"} />
+      <label className="label">
+        {recovery ? "Recovery code" : "Code"}
+        <input
+          key={recovery ? "recovery" : "code"}
+          name="code"
+          required
+          autoFocus
+          autoComplete="one-time-code"
+          inputMode={recovery ? "text" : "numeric"}
+          className="field font-mono tracking-widest"
+        />
+      </label>
+      <button className="btn w-full" disabled={pending}>
+        {pending ? "Checking…" : "Finish signing in"}
+      </button>
+      <p className="text-center text-sm">
+        <button type="button" className="text-brand underline" onClick={() => setRecovery(!recovery)}>
+          {recovery ? "Use a code from my authenticator app" : "I have lost my phone: use a recovery code"}
+        </button>
+      </p>
+      <p className="text-center text-sm text-muted">Lost your phone and your recovery codes? Ask MLS staff to reset your second step.</p>
     </form>
   );
 }

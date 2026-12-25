@@ -7,6 +7,9 @@ import { otherSessions } from "@/lib/account";
 import { browserInBrief, ownRecentSignIns } from "@/lib/account-events";
 import { mlsTimes } from "@/lib/market-time";
 import { getMemberChoosingPassword } from "@/lib/session";
+import { latestSignInSettings, secondStepAskedOf } from "@/lib/sign-in-settings";
+import { TurnOffSecondStep } from "@/components/turn-off-second-step";
+import { redirect } from "next/navigation";
 
 /*
  * A member's own account. It is also the one page open to a member whose password no longer
@@ -17,8 +20,12 @@ import { getMemberChoosingPassword } from "@/lib/session";
 export const metadata: Metadata = { title: "Your account" };
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ changed?: string }> }) {
-  const { current, mustChangePassword } = await getMemberChoosingPassword();
-  const changed = (await searchParams).changed === "password" && !mustChangePassword;
+  const { current, mustChangePassword, mustSetUpSecondStep, hasSecondStep } = await getMemberChoosingPassword();
+  // A new password comes first; then, for whoever owes one, a second step.
+  if (!mustChangePassword && mustSetUpSecondStep) redirect("/account/second-step");
+  const what = (await searchParams).changed;
+  const changed = what === "password" && !mustChangePassword;
+  const secondStepAsked = secondStepAskedOf(current, await latestSignInSettings());
   const elsewhere = await otherSessions(current.OsmlsUserId);
   const signIns = mustChangePassword ? [] : await ownRecentSignIns(current.OsmlsUserId);
   const formatDateTime = await mlsTimes();
@@ -53,6 +60,36 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <h2 className="text-lg font-semibold">Change your password</h2>
         <ChangePassword elsewhere={elsewhere} />
       </section>
+      {!mustChangePassword && (
+        <section className="card space-y-3" aria-labelledby="second-step-heading" data-testid="own-second-step">
+          <h2 id="second-step-heading" className="text-lg font-semibold">
+            Two-step sign-in: <span data-testid="second-step-state">{hasSecondStep ? "On" : "Off"}</span>
+          </h2>
+          {what === "second-step" && hasSecondStep && (
+            <Message tone="done" testId="second-step-done">
+              Two-step sign-in is on. From now on signing in takes your password and a code from your authenticator app. Keep your recovery codes
+              somewhere safe, away from your phone.
+            </Message>
+          )}
+          {what === "second-step-off" && !hasSecondStep && (
+            <Message tone="done" testId="second-step-done">
+              Two-step sign-in is off. Your password alone now signs you in.
+            </Message>
+          )}
+          <p className="text-sm text-muted">
+            {hasSecondStep
+              ? "Signing in takes your password and then a six-digit code from your authenticator app. If you lose your phone, your password and one of your recovery codes sign you in."
+              : "With it on, signing in takes your password and then a six-digit code from an authenticator app on your phone, so someone who learns your password still cannot get in."}
+            {secondStepAsked && " This MLS requires it for your account."}
+          </p>
+          <p>
+            <Link href="/account/second-step" className={hasSecondStep ? "text-sm text-brand underline" : "btn"}>
+              {hasSecondStep ? "New phone, or recovery codes used up? Set up a new authenticator" : "Set up two-step sign-in"}
+            </Link>
+          </p>
+          {hasSecondStep && !secondStepAsked && <TurnOffSecondStep />}
+        </section>
+      )}
       {!mustChangePassword && (
         <section className="card space-y-3" aria-labelledby="sign-ins-heading" data-testid="own-sign-ins">
           <h2 id="sign-ins-heading" className="text-lg font-semibold">

@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
     ];
     return [
       { source: "/set-password/:path*", headers: secret },
+      { source: "/second-step/set-up/:path*", headers: secret },
       {
         source: "/share/:path*",
         headers: [

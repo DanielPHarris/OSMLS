@@ -34,12 +34,26 @@ const MINUTE = 60 * 1000;
 const WINDOW = SIGN_IN_WINDOW_MINUTES * MINUTE;
 const KEPT = 24 * 60 * MINUTE;
 
-export type SignInResult = { ok: true; mustChangePassword: boolean } | { ok: false; reason: "no-access" } | { ok: false; reason: "no-match" } | { ok: false; reason: "too-many"; retryInMinutes: number };
+export type SignInResult =
+  | { ok: true; mustChangePassword: boolean }
+  | { ok: false; reason: "no-access" }
+  | { ok: false; reason: "no-match" }
+  | { ok: false; reason: "too-many"; retryInMinutes: number }
+  /** The password was right, and this account has a second step: nobody is signed in until it is given (src/lib/second-step.ts). */
+  | { ok: false; reason: "second-step"; marker: string };
+
+/** The cookies a response set, as a request would send them back. */
+export const cookiesSet = (headers: Headers) => headers.getSetCookie().map((cookie) => cookie.split(";")[0]).filter((cookie) => !cookie.endsWith("=")).join("; ");
 
 /**
  * Signs a member in with their email and password. After too many wrong
  * passwords for an address within the window, no password is checked for it,
  * the right one included, until the earliest of them is older than the window.
+ *
+ * Where the account has a second step, the right password signs nobody in: the
+ * sign-in library makes no session, and gives the browser only a marker of a
+ * sign-in half done, good for ten minutes. The count of tries is not started
+ * again until the second step is given too.
  */
 export async function signInWithPassword(email: string, password: string, options: { now?: Date; from?: Source } = {}): Promise<SignInResult> {
   const now = options.now ?? new Date();
@@ -57,42 +71,60 @@ export async function signInWithPassword(email: string, password: string, option
     return { ok: false, reason: "too-many", retryInMinutes: admitted.retryInMinutes };
   }
 
-  let userId: string;
-  let token: string;
+  let answer: { twoFactorRedirect?: boolean; token?: string };
+  let marker: string;
   try {
-    const signedIn = await auth.api.signInEmail({ body: { email: address, password } });
-    userId = signedIn.user.id;
-    token = signedIn.token;
+    const signedIn = await auth.api.signInEmail({ body: { email: address, password }, returnHeaders: true });
+    answer = signedIn.response as typeof answer;
+    marker = cookiesSet(signedIn.headers);
   } catch {
     await refused("Sign-in refused: wrong password");
     return { ok: false, reason: "no-match" };
   }
+  // The password was right. Whose it is, and what stands against the account.
+  const [whose] = await db
+    .select({ id: user.id, status: member.MemberStatus, name: member.MemberFullName, locked: accountSecurity.LockedDown, setupPending: accountSecurity.SecondStepSetupPending })
+    .from(user)
+    .leftJoin(member, eq(member.OsmlsUserId, user.id))
+    .leftJoin(accountSecurity, eq(accountSecurity.UserId, user.id))
+    .where(eq(user.email, address));
+  const userId = whose!.id;
+  const endSession = async () => void (answer.token && (await db.delete(session).where(eq(session.token, answer.token))));
+
   // An account staff have locked down has no password, so it should not have got this far. If it has one all the
-  // same (a link from before the lock-down, finished late), it opens nothing: the session just made is ended, and
+  // same (a link from before the lock-down, finished late), it opens nothing: any session just made is ended, and
   // the answer is the one a wrong password gets. The count of tries is left standing.
-  const [security] = await db.select({ locked: accountSecurity.LockedDown }).from(accountSecurity).where(eq(accountSecurity.UserId, userId));
-  if (security?.locked) {
-    await db.delete(session).where(eq(session.token, token));
+  if (whose!.locked) {
+    await endSession();
     await recordAccountEvent(db, { userId, kind: "Sign-in refused: account locked down", from: options.from });
     return { ok: false, reason: "no-match" };
   }
-  // Signed in: the count starts again.
-  await forgetAttempts(address);
+  // Staff reset this account's second step, and a new one has not been set up. Its password alone opens nothing:
+  // only together with the link staff sent (signInWithSetUpLink, src/lib/second-step.ts). Answered as a wrong password.
+  if (whose!.setupPending && !answer.twoFactorRedirect) {
+    await endSession();
+    await recordAccountEvent(db, { userId, kind: "Sign-in refused: second step not set up", from: options.from });
+    return { ok: false, reason: "no-match" };
+  }
   // A suspended member's password still works, and they are then refused everything (src/lib/session.ts). They are
   // told so here, having proved who they are, and not sent back to an empty form.
-  const [who] = await db.select({ status: member.MemberStatus, name: member.MemberFullName }).from(member).where(eq(member.OsmlsUserId, userId));
-  if (who?.status !== "Active") {
+  if (whose!.status !== "Active") {
+    if (!answer.twoFactorRedirect) await forgetAttempts(address);
     await recordAccountEvent(db, { userId, kind: "Sign-in refused: access suspended", from: options.from });
     return { ok: false, reason: "no-access" };
   }
-  await recordAccountEvent(db, { userId, kind: "Signed in", from: options.from });
   // Only now, with the password in hand, can it be held against today's rules: what is stored cannot be read back.
   // One accepted under older rules still signs its owner in, as far as choosing another (src/lib/session.ts).
-  const mustChangePassword = passwordProblem(password, { email: address, name: who.name }) !== null;
+  const mustChangePassword = passwordProblem(password, { email: address, name: whose!.name }) !== null;
   await db
     .insert(accountSecurity)
     .values({ UserId: userId, PasswordChangeRequired: mustChangePassword })
     .onConflictDoUpdate({ target: accountSecurity.UserId, set: { PasswordChangeRequired: mustChangePassword, ModificationTimestamp: new Date() } });
+  // Half done: the count of tries stands, so that a right password does not wipe out wrong guesses made before it.
+  if (answer.twoFactorRedirect) return { ok: false, reason: "second-step", marker };
+  // Signed in: the count starts again.
+  await forgetAttempts(address);
+  await recordAccountEvent(db, { userId, kind: "Signed in", from: options.from });
   return { ok: true, mustChangePassword };
 }
 

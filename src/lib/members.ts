@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "../db";
-import { account, accountSecurity, historyTransactional, member, office, session, signInAttempt, user, verification, type Member, type Property } from "../db/schema";
+import { account, accountSecurity, historyTransactional, member, office, session, signInAttempt, twoFactor, user, verification, type Member, type Property } from "../db/schema";
 import { can, canSeeMembers, capabilityOver } from "./access";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
@@ -312,6 +312,14 @@ export async function restoreAdministrator(input: unknown): Promise<{ member: Me
     await tx.delete(session).where(eq(session.userId, target.OsmlsUserId));
     await tx.delete(account).where(eq(account.userId, target.OsmlsUserId));
     await tx.delete(signInAttempt).where(eq(signInAttempt.Email, email));
+    // Their second step goes too: whoever runs this is on the server itself, and an administrator who has lost
+    // their authenticator has nobody else to reset it. Where the MLS asks one of staff, they set one up on the way in.
+    await tx.delete(twoFactor).where(eq(twoFactor.userId, target.OsmlsUserId));
+    await tx.update(user).set({ twoFactorEnabled: false }).where(eq(user.id, target.OsmlsUserId));
+    await tx
+      .update(accountSecurity)
+      .set({ SecondStepSetupPending: false, SecondStepSetupLink: null, SecondStepSetupLinkExpires: null, ModificationTimestamp: new Date() })
+      .where(eq(accountSecurity.UserId, target.OsmlsUserId));
     await record(tx, target, target, [{ field: "Password", previous: null, next: null, type: "Access Restored", reason: "By the operator's command, on the server." }]);
     return { member: target, link };
   });
@@ -393,9 +401,11 @@ export async function listMembers(actor: Member | null, filters: MemberFilters =
   if (!canSeeMembers(actor)) return null;
   const q = filters.q?.trim();
   const like = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : null;
-  return db
-    .select({ member, officeName: office.OfficeName })
+  const rows = await db
+    .select({ member, officeName: office.OfficeName, marked: user.twoFactorEnabled, proved: twoFactor.verified })
     .from(member)
+    .innerJoin(user, eq(user.id, member.OsmlsUserId))
+    .leftJoin(twoFactor, eq(twoFactor.userId, member.OsmlsUserId))
     .leftJoin(office, eq(office.OfficeKey, member.OfficeKey))
     .where(
       and(
@@ -406,6 +416,8 @@ export async function listMembers(actor: Member | null, filters: MemberFilters =
       ),
     )
     .orderBy(asc(member.MemberLastName), asc(member.MemberFirstName));
+  // Whether an account has a second step is part of its security, shown to whoever may act on that account: null for the rest.
+  return rows.map(({ marked, proved, ...row }) => ({ ...row, secondStep: can(actor, capabilityOver(row.member)) ? marked === true && proved === true : null }));
 }
 
 /** A member's administrative change record, newest first. Null for anyone who may not administer. */
@@ -705,6 +717,82 @@ export async function setPasswordWithLink(token: unknown, password: unknown, fro
     .set({ LockedDown: false, RecoveryLink: null, ModificationTimestamp: new Date() })
     .where(and(eq(accountSecurity.UserId, held.value), eq(accountSecurity.LockedDown, true), eq(accountSecurity.RecoveryLink, linkIdentifier(token))));
   await recordAccountEvent(db, { userId: held.value, kind: "Password set by link", from });
+}
+
+/** What a link to set up a second step is kept under: its hash. The link itself is nowhere. */
+export const setUpLinkIdentifier = (token: string) => createHash("sha256").update(`second-step-set-up:${token}`).digest("base64url");
+
+export type SetUpLink = { emailedTo: string | null; link: string | null };
+
+/**
+ * For a member who has lost their authenticator and their recovery codes. Staff, having confirmed
+ * who they are dealing with, reset the second step:
+ *
+ * - the old authenticator and every old recovery code stop working, and every session ends;
+ * - from then on the account's password alone signs in nowhere;
+ * - a link is sent to the address the member signs in with, and works once, for as long as a
+ *   password link does. With that link AND their password they are let in, only as far as setting
+ *   a new authenticator up (signInWithSetUpLink, src/lib/second-step.ts).
+ *
+ * So neither the old password alone nor the mailbox alone can put a new phone on the account.
+ * Someone holding both can: that is who staff's check of identity is there to tell from the member,
+ * and OSMLS cannot make that check for them.
+ *
+ * The same staff may do it as may do anything else to that account, and nobody resets their own.
+ */
+export async function resetSecondStep(actor: Member | null, key: unknown, reason: unknown, confirmed: unknown, from?: Source): Promise<SetUpLink> {
+  if (!canSeeMembers(actor) || !isKey(key)) throw notFound();
+  const why = checkedReason(reason);
+  if (confirmed !== "yes") throw new ListingError("Confirm that you have checked who you are dealing with.", { confirmed: "Tick this to go on." });
+  const token = randomBytes(32).toString("base64url");
+  const target = await db.transaction(async (tx) => {
+    await takeAuthorityTurn(tx);
+    const [row] = await tx.select().from(member).where(eq(member.MemberKey, key)).for("update");
+    if (!row) throw notFound();
+    const by = await actingOver(tx, actor, row);
+    if (row.MemberKey === by.MemberKey) throw new ListingError("You cannot reset your own second step. Another member of staff can.");
+    const [has] = await tx
+      .select({ marked: user.twoFactorEnabled, pending: accountSecurity.SecondStepSetupPending })
+      .from(user)
+      .leftJoin(accountSecurity, eq(accountSecurity.UserId, user.id))
+      .where(eq(user.id, row.OsmlsUserId));
+    if (!has?.marked && !has?.pending) throw new ListingError("They have no second step to reset.");
+    await tx.delete(session).where(eq(session.userId, row.OsmlsUserId));
+    // The secret and the codes go. The library's mark on the account stays, so that until the link is used
+    // sign-in asks this account for a code that nothing can give.
+    await tx.delete(twoFactor).where(eq(twoFactor.userId, row.OsmlsUserId));
+    await tx.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, row.OsmlsUserId));
+    const waiting = { SecondStepSetupPending: true, SecondStepSetupLink: setUpLinkIdentifier(token), SecondStepSetupLinkExpires: new Date(Date.now() + PASSWORD_LINK_HOURS * 60 * 60 * 1000) };
+    await tx
+      .insert(accountSecurity)
+      .values({ UserId: row.OsmlsUserId, ...waiting })
+      .onConflictDoUpdate({ target: accountSecurity.UserId, set: { ...waiting, ModificationTimestamp: new Date() } });
+    await record(tx, by, row, [{ field: "SecondStep", previous: null, next: null, type: "Second Step Reset", reason: why }]);
+    await recordAccountEvent(tx, { userId: row.OsmlsUserId, kind: "Second step reset by staff", by, from });
+    return row;
+  });
+  const link = `${appUrl()}/second-step/set-up/${token}`;
+  if (!mailEnabled()) return { emailedTo: null, link };
+  try {
+    await sendMail({
+      to: target.MemberEmail,
+      subject: "Set up two-step sign-in for OSMLS again",
+      text: [
+        `${target.MemberFullName}, MLS staff have reset the second step of your OSMLS sign-in. Your old authenticator and recovery codes no longer work.`,
+        "",
+        "To set up a new authenticator, open this link and enter your password:",
+        "",
+        link,
+        "",
+        `The link works once, for ${PASSWORD_LINK_HOURS} hours. If you did not ask for this, tell MLS staff at once: someone may be trying to get into your account.`,
+      ].join("\n"),
+    });
+  } catch (err) {
+    if (!(err instanceof MailError)) throw err;
+    // Whether or not it was delivered, staff are handed the link to pass on.
+    return { emailedTo: null, link };
+  }
+  return { emailedTo: target.MemberEmail, link: null };
 }
 
 /**

@@ -9,7 +9,8 @@ import { commitImport, previewImport } from "@/lib/imports";
 import { ListingError } from "@/lib/listings";
 import { mailEnabled } from "@/lib/mail";
 import { sourceOf } from "@/lib/account";
-import { lockDownAccount, changeMemberEmail, createMember, moveMember, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink, updateMember } from "@/lib/members";
+import { saveSignInSettings } from "@/lib/sign-in-settings";
+import { lockDownAccount, resetSecondStep, changeMemberEmail, createMember, moveMember, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink, updateMember } from "@/lib/members";
 import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/lib/offices";
 import { getCurrentMember } from "@/lib/session";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
@@ -85,6 +86,36 @@ export async function lockDownAccountAction(key: string, _previous: FormState, f
   }
   revalidatePath("/", "layout");
   return { ok: true, message: "Locked down. They are signed out everywhere, their password and any password link no longer work, and “Forgot password?” will send them nothing until a link you send is used." };
+}
+
+export async function resetSecondStepAction(key: string, _previous: MemberFormState, formData: FormData): Promise<MemberFormState> {
+  const current = await getCurrentMember();
+  let sent: Awaited<ReturnType<typeof resetSecondStep>>;
+  try {
+    sent = await resetSecondStep(current, key, formData.get("reason"), formData.get("confirmed"), sourceOf(await headers()));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    link: sent.link ?? undefined,
+    message: sent.emailedTo
+      ? `Reset. Their old authenticator and recovery codes no longer work, they are signed out everywhere, and a link to set up a new one was emailed to ${sent.emailedTo}.`
+      : `Reset. Their old authenticator and recovery codes no longer work, and they are signed out everywhere. ${mailEnabled() ? "The link to set up a new one could not be emailed." : ""} Pass the link below to them by a way you are sure reaches them.`,
+  };
+}
+
+export async function saveSignInSettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await saveSignInSettings(current, formData.get("secondStepRequiredFor"), basedOn, formData.get("reason"));
+  } catch (err) {
+    return { ...failure(err), startOver: err instanceof SettingsMovedOn };
+  } finally {
+    revalidatePath("/", "layout");
+  }
+  return { ok: true, message: "Saved. Anyone it now covers who has no second step sets one up at their next sign-in, or at their next click if they are signed in." };
 }
 
 export async function updateMemberAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {

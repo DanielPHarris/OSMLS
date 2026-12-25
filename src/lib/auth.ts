@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
+import { twoFactor } from "better-auth/plugins/two-factor";
 import { eq } from "drizzle-orm";
 import { db } from "../db";
 import * as schema from "../db/schema";
@@ -39,7 +40,10 @@ export function createAuth(options: { allowSignUp?: boolean } = {}) {
     // Password links are kept only as hashes, so one cannot be read back from the database.
     verification: { storeIdentifier: "hashed" },
     // nextCookies must be last: it writes the session cookie from server actions.
-    plugins: [nextCookies()],
+    // A second step at sign-in: a code from an authenticator app, and recovery codes. "Remember this device" is in
+    // the library and is never offered. OSMLS does not expose the library's own web addresses, so every use of
+    // this goes through OSMLS's pages, and its limit on guesses (src/lib/second-step.ts).
+    plugins: [twoFactor({ issuer: "OSMLS" }), nextCookies()],
   });
 }
 
