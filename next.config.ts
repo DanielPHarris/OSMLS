@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
     return [
       { source: "/set-password/:path*", headers: secret },
       { source: "/second-step/set-up/:path*", headers: secret },
+      // Where a member is shown their authenticator's secret, as a key and as a code to scan: never stored.
+      { source: "/account/second-step", headers: secret },
       {
         source: "/share/:path*",
         headers: [

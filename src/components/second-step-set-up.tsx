@@ -49,7 +49,18 @@ function Prove({ setUp }: { setUp: NonNullable<FormState["setUp"]> }) {
       <ol className="list-decimal space-y-4 pl-5 text-sm">
         <li>
           <p className="font-medium">Add OSMLS to an authenticator app on your phone.</p>
-          <p className="mt-1">In the app, choose to add an account and to enter a setup key. The key is:</p>
+          <p className="mt-1">In the app, choose to add an account, and scan this code:</p>
+          {/* Drawn by this installation and sent with this page alone. It is not an address anything else can fetch. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`data:image/svg+xml;utf8,${encodeURIComponent(setUp.qr)}`}
+            alt="A QR code that sets OSMLS up in your authenticator app"
+            width={220}
+            height={220}
+            className="mt-2 rounded-md border border-line bg-white p-2"
+            data-testid="second-step-qr"
+          />
+          <p className="mt-3">Cannot scan it? Choose to enter a setup key in the app, and type this:</p>
           <p className="mt-2 break-all rounded-md border border-line bg-white p-3 font-mono text-base tracking-wider" data-testid="second-step-key">
             {setUp.key}
           </p>
@@ -58,7 +69,7 @@ function Prove({ setUp }: { setUp: NonNullable<FormState["setUp"]> }) {
             <a href={setUp.uri} className="text-brand underline">
               Open it in your authenticator app
             </a>
-            . The key is shown only this once.
+            . The code and the key are shown only this once.
           </p>
         </li>
         <li>

@@ -52,6 +52,33 @@ async function setUp(page: Page) {
   await card.getByLabel("Your password").fill(PASSWORD);
   await card.getByRole("button", { name: /^Set up/ }).click();
   const key = (await card.getByTestId("second-step-key").innerText()).trim();
+  // The code to scan is on the page, as a picture this page carries with it and nothing fetches.
+  const qr = card.getByTestId("second-step-qr");
+  await expect(qr).toBeVisible();
+  expect(await qr.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+  await expect.poll(() => qr.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  // Where this browser has the operating system's own reader of such codes, the picture is read with it: a
+  // reader that shares nothing with what drew it. It must give the set-up address, with this very key in it.
+  const read = await qr.evaluate(async (img: HTMLImageElement) => {
+    const Detector = (window as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => { detect(i: ImageBitmapSource): Promise<{ rawValue: string }[]> } }).BarcodeDetector;
+    if (!Detector) return null;
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 660;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, 660, 660);
+      ctx.drawImage(img, 30, 30, 600, 600);
+      return (await new Detector({ formats: ["qr_code"] }).detect(canvas))[0]?.rawValue ?? "nothing read";
+    } catch {
+      return null;
+    }
+  });
+  if (read !== null) {
+    expect(read).toMatch(/^otpauth:\/\/totp\//);
+    expect(new URL(read).searchParams.get("secret")).toBe(key);
+  }
+  test.info().annotations.push({ type: "qr", description: read === null ? "no independent reader in this browser" : "read by the browser's own reader" });
   const codes = await card.getByTestId("recovery-codes").getByRole("listitem").allInnerTexts();
   expect(codes).toHaveLength(10);
   // A wrong code leaves what was shown on the page: it cannot be fetched again.

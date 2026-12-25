@@ -1,5 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { headers } from "next/headers";
+import encodeQR from "qr";
 import { db } from "@/db";
 import { account, accountSecurity, member, session, twoFactor, user } from "@/db/schema";
 import { sourceOf } from "./account";
@@ -121,7 +122,12 @@ async function tryAtPassword(userId: string): Promise<string> {
   return address;
 }
 
-export type SecondStepSetUp = { uri: string; key: string; recoveryCodes: string[]; replacing: boolean };
+/**
+ * What a member needs to finish setting up, shown once. `qr` is the same address as `uri`, drawn as a
+ * picture for an authenticator app to scan. It holds the authenticator's secret: it is drawn here, on
+ * this installation, sent only in answer to the member's own request, and written nowhere.
+ */
+export type SecondStepSetUp = { uri: string; qr: string; key: string; recoveryCodes: string[]; replacing: boolean };
 
 const NEEDS_PROOF = "To replace your authenticator, give a current code from it, or one of your recovery codes. If you have neither, ask MLS staff to reset your second step.";
 
@@ -160,7 +166,7 @@ export async function startSecondStep(password: unknown, proof?: unknown): Promi
   const cancelled = await db.update(twoFactor).set({ verified: false }).where(eq(twoFactor.userId, current.OsmlsUserId)).returning({ id: twoFactor.id });
   const made = await auth.api.enableTwoFactor({ body: { password }, headers: asked });
   if (made.method !== "totp") throw new Error("The sign-in library did not set up an authenticator.");
-  return { uri: made.totpURI, key: new URL(made.totpURI).searchParams.get("secret")!, recoveryCodes: made.backupCodes, replacing: cancelled.length > 0 };
+  return { uri: made.totpURI, qr: encodeQR(made.totpURI, "svg"), key: new URL(made.totpURI).searchParams.get("secret")!, recoveryCodes: made.backupCodes, replacing: cancelled.length > 0 };
 }
 
 /** Proves the new authenticator with a code from it, which is what turns the second step on. */

@@ -8,6 +8,8 @@
  */
 import { createHmac } from "node:crypto";
 import { and, desc, eq, like } from "drizzle-orm";
+import encodeQR from "qr";
+import decodeQR from "qr/decode.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const request = { cookie: "" };
@@ -52,6 +54,18 @@ function codeFor(key: string, at = Date.now()) {
   return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }
 const wrongCodeFor = (key: string) => String((Number(codeFor(key)) + 1) % 1_000_000).padStart(6, "0");
+
+/** What a reader makes of a code drawn for this text: drawn as dots, enlarged to a picture, and read back. */
+function readQR(text: string): string {
+  const dots = encodeQR(text, "raw");
+  const scale = 4;
+  const size = dots.length * scale;
+  const data = new Uint8Array(size * size * 4).fill(255);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++)
+      if (dots[Math.floor(y / scale)]![Math.floor(x / scale)]) data.set([0, 0, 0, 255], (y * size + x) * 4);
+  return decodeQR({ width: size, height: size, data });
+}
 
 const fresh = async (m: Member) => (await db.select().from(member).where(eq(member.MemberKey, m.MemberKey)))[0]!;
 const tokenOf = (link: { link: string | null }) => link.link!.split("/").pop()!;
@@ -119,6 +133,13 @@ describe("turning the second step on", () => {
     const setUp = await startSecondStep(PASSWORD);
     expect(await tries(m)).toBe(0);
     expect([setUp.recoveryCodes.length, setUp.replacing, setUp.key.length > 15]).toEqual([10, false, true]);
+    // The code to scan is the set-up address and nothing else: read back, it is the same, to the letter. (Read with
+    // the reader that comes with the library that drew it. A phone's own reader is tried by hand.)
+    expect(setUp.qr.startsWith("<svg")).toBe(true);
+    expect(setUp.qr).toBe(encodeQR(setUp.uri, "svg"));
+    expect(readQR(setUp.uri)).toBe(setUp.uri);
+    expect(new URL(setUp.uri).protocol).toBe("otpauth:");
+    expect(decodeURIComponent(new URL(setUp.uri).pathname)).toContain(m.MemberEmail);
     // Asked for, not proved: the password alone still signs in, and they are not yet held to anything.
     expect(await secondStepOf(m.OsmlsUserId)).toBe("off");
     expect(await signInWithPassword(m.MemberEmail, PASSWORD)).toEqual({ ok: true, mustChangePassword: false });
