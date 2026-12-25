@@ -29,8 +29,7 @@ const nextConfig: NextConfig = {
       { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
       // What these pages never use, they may not be made to use.
       { key: "Permissions-Policy", value: "camera=(), microphone=(), payment=(), usb=()" },
-      // For an installation whose own address is HTTPS: a browser that has been here keeps to HTTPS for a year.
-      ...((process.env.BETTER_AUTH_URL ?? "").startsWith("https://") ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
+      // Keeping to HTTPS is not here: these are fixed when OSMLS is built, before it knows its own address. See src/proxy.ts.
     ];
     return [
       { source: "/:path*", headers: everywhere },
