@@ -10,6 +10,7 @@ import { CAPABILITIES, MEMBER_STATUSES, ROLES, inAnOffice, type Capability } fro
 import { MailError, appUrl, mailEnabled, sendMail } from "./mail";
 import { endAssistantsInvolving } from "./assistants";
 import { endPositionsNoLongerHeld, mayStillHold } from "./positions";
+import { recordAccountEvent, type Source } from "./account-events";
 import { asStored, passwordProblem } from "./password-rules";
 import { FORGOTTEN_LINKS_PER_HOUR, PASSWORD_LINK_HOURS } from "./rules/local";
 
@@ -666,7 +667,7 @@ export async function setCapabilities(actor: Member | null, key: unknown, capabi
  * Sets a password with a one-time link. The sign-in library checks the link,
  * spends it, and ends the member's other sessions. Every refusal reads alike.
  */
-export async function setPasswordWithLink(token: unknown, password: unknown): Promise<void> {
+export async function setPasswordWithLink(token: unknown, password: unknown, from?: Source): Promise<void> {
   const refused = new ListingError("This link does not work. It may have been used, replaced, or expired. Ask for a new one with “Forgot password?” on the sign-in page.");
   // What is wrong with the password is said first, link or no link: it says nothing about the link.
   const general = passwordProblem(password);
@@ -684,4 +685,36 @@ export async function setPasswordWithLink(token: unknown, password: unknown): Pr
   } catch {
     throw refused;
   }
+  await recordAccountEvent(db, { userId: held.value, kind: "Password set by link", from });
+}
+
+/**
+ * For an account believed to be in someone else's hands. At once: every session ends, the
+ * password stops working, and any link to set one stops working, so that whoever holds the
+ * old password, or an old link, holds nothing. The member gets back in only by a new link
+ * sent to the address they sign in with; if that mailbox is in doubt too, staff change the
+ * address first. Their second step at sign-in, where they have one, is left as it is.
+ *
+ * Not the same as a password that is merely too weak for the rules, which its owner
+ * replaces at their next sign-in (src/lib/sign-in.ts): there the old password is trusted to
+ * reach the page that replaces it, and here it must not be.
+ *
+ * The same staff may do it as may do anything else to that account: "Manage staff" for a
+ * staff account, "Manage members" for anyone else. Nobody locks down their own.
+ */
+export async function lockDownAccount(actor: Member | null, key: unknown, reason: unknown): Promise<void> {
+  if (!canSeeMembers(actor) || !isKey(key)) throw notFound();
+  const why = checkedReason(reason);
+  await db.transaction(async (tx) => {
+    await takeAuthorityTurn(tx);
+    const [target] = await tx.select().from(member).where(eq(member.MemberKey, key)).for("update");
+    if (!target) throw notFound();
+    const by = await actingOver(tx, actor, target);
+    if (target.MemberKey === by.MemberKey) throw new ListingError("You cannot lock down your own account. Another member of staff can.");
+    await tx.delete(session).where(eq(session.userId, target.OsmlsUserId));
+    await tx.delete(account).where(eq(account.userId, target.OsmlsUserId));
+    await tx.delete(verification).where(eq(verification.value, target.OsmlsUserId));
+    await record(tx, by, target, [{ field: "Password", previous: null, next: null, type: "Account Locked Down", reason: why }]);
+    await recordAccountEvent(tx, { userId: target.OsmlsUserId, kind: "Account locked down", by });
+  });
 }

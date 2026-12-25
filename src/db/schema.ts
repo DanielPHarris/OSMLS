@@ -1104,6 +1104,30 @@ export const accountSecurity = pgTable("OsmlsAccountSecurity", {
   ModificationTimestamp: timestamptz().notNull().defaultNow(),
 });
 
+/**
+ * What has happened to an account: each sign-in and refusal, and each change to how it is
+ * protected. Kept so that staff can say when an account signed in and from where, and so
+ * that a member can spot a sign-in that was not theirs. A row is never changed, and can be
+ * removed only once it is older than it is kept for (a migration's trigger holds both).
+ */
+export const accountEvent = pgTable(
+  "OsmlsAccountEvent",
+  {
+    EventKey: bigserial({ mode: "number" }).primaryKey(),
+    UserId: text()
+      .notNull()
+      .references(() => user.id),
+    Kind: text().notNull(),
+    At: timestamptz().notNull().defaultNow(),
+    // As whatever stands in front of the installation reported them. Personal information: kept only as long as the row.
+    IpAddress: text(),
+    UserAgent: text(),
+    // The staff member who did it, where it was done to the account and not by its owner.
+    ByMemberKey: uuid().references(() => member.MemberKey),
+  },
+  (t) => [index("OsmlsAccountEvent_user").on(t.UserId, t.At), index("OsmlsAccountEvent_age").on(t.At)],
+);
+
 export const signInAttempt = pgTable(
   "OsmlsSignInAttempt",
   {

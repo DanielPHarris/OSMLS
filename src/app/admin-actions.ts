@@ -1,5 +1,6 @@
 "use server";
 
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { FormState } from "@/app/actions";
@@ -7,7 +8,8 @@ import { createDataConsumer, revokeDataConsumer } from "@/lib/data-exchange";
 import { commitImport, previewImport } from "@/lib/imports";
 import { ListingError } from "@/lib/listings";
 import { mailEnabled } from "@/lib/mail";
-import { changeMemberEmail, createMember, moveMember, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink, updateMember } from "@/lib/members";
+import { sourceOf } from "@/lib/account";
+import { lockDownAccount, changeMemberEmail, createMember, moveMember, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink, updateMember } from "@/lib/members";
 import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/lib/offices";
 import { getCurrentMember } from "@/lib/session";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
@@ -72,6 +74,17 @@ export async function setMemberStatusAction(key: string, status: "Active" | "Ina
   }
   revalidatePath("/", "layout");
   return { ok: true, message: status === "Inactive" ? "Access suspended." : "Access reinstated." };
+}
+
+export async function lockDownAccountAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await lockDownAccount(current, key, formData.get("reason"));
+  } catch (err) {
+    return failure(err);
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Locked down. They are signed out everywhere, and their password and any password link no longer work." };
 }
 
 export async function updateMemberAction(key: string, _previous: FormState, formData: FormData): Promise<FormState> {
@@ -480,7 +493,7 @@ export async function setPasswordAction(token: string, _previous: FormState, for
   const password = formData.get("password");
   if (password !== formData.get("confirm")) return { message: "The two passwords do not match.", errors: { confirm: "The two passwords do not match." } };
   try {
-    await setPasswordWithLink(token, password);
+    await setPasswordWithLink(token, password, sourceOf(await headers()));
   } catch (err) {
     if (err instanceof ListingError) return { message: err.message, errors: err.fieldErrors };
     throw err;

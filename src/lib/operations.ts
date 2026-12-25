@@ -1,3 +1,4 @@
+import { cleanUpAccountEvents } from "./account-events";
 import { access, constants, mkdir } from "node:fs/promises";
 import { and, desc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { Client } from "pg";
@@ -247,6 +248,10 @@ export const SCHEDULED_TASKS: ScheduledTask[] = [
       const links = await cleanUpShares();
       return { detail: `${links.addressesDeleted} expired addresses deleted, ${links.recordsDeleted} old records deleted` };
     },
+  },
+  {
+    name: "Tidy sign-in records",
+    run: async (now) => ({ detail: `${(await cleanUpAccountEvents(now)).deleted} records past keeping deleted` }),
   },
   {
     name: "Tidy import previews",

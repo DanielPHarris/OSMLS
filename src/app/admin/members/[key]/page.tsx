@@ -8,13 +8,14 @@ import { FieldError, SaysWhatWent } from "@/components/messages";
 import { PasswordLinkButton } from "@/components/password-link-button";
 import { mlsTimes } from "@/lib/market-time";
 import { can, capabilityOver } from "@/lib/access";
+import { browserInBrief, getAccountEvents } from "@/lib/account-events";
 import { fieldLabel } from "@/lib/format";
 import { CAPABILITIES, CAPABILITY_LABELS } from "@/lib/lookups";
 import { mailEnabled } from "@/lib/mail";
 import { getMemberForAdmin, getMemberHistory, listOffices } from "@/lib/members";
-import { PASSWORD_LINK_HOURS } from "@/lib/rules/local";
+import { ACCOUNT_EVENTS_KEPT_DAYS, PASSWORD_LINK_HOURS } from "@/lib/rules/local";
 import { requireMember } from "@/lib/session";
-import { changeMemberEmailAction, moveMemberAction, sendPasswordLinkAction, setCapabilitiesAction, setMemberStatusAction, updateMemberAction } from "../../../admin-actions";
+import { changeMemberEmailAction, lockDownAccountAction, moveMemberAction, sendPasswordLinkAction, setCapabilitiesAction, setMemberStatusAction, updateMemberAction } from "../../../admin-actions";
 
 export default async function MemberPage({ params }: { params: Promise<{ key: string }> }) {
   const formatDateTime = await mlsTimes();
@@ -34,6 +35,8 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
   const isStaffAccount = m.OsmlsRole === "staff";
   // An agent is changed by whoever manages members, a staff account by whoever manages staff.
   const mayChange = can(current, capabilityOver(m));
+  // Null unless this member of staff may act on this account.
+  const events = await getAccountEvents(current, m);
   // To or from MLS staff is managing staff. Between agent and brokerage staff is managing members.
   const mayChangeRole = can(current, "staff") || (can(current, "members") && !isStaffAccount);
   const kinds = (["agent", "brokerage", "staff"] as const).filter((k) => k !== "staff" || can(current, "staff"));
@@ -304,6 +307,68 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
           </ActionForm>
         )}
       </section>
+
+      {events && (
+        <section className="card space-y-3 overflow-x-auto" aria-labelledby="security-heading" data-testid="member-security">
+          <h2 id="security-heading" className="text-base font-semibold">
+            Sign-ins and account security
+          </h2>
+          {self ? (
+            <p className="text-sm">You cannot lock down your own account. Another member of staff can.</p>
+          ) : (
+            <>
+              <p className="text-sm text-muted">
+                If this account may be in someone else&rsquo;s hands, lock it down. At once they are signed out everywhere, their password stops
+                working, and any link to set one stops working. They get back in only with a new password link, sent to the address they sign in with:
+                send one above when you are sure of who you are dealing with. If their mailbox may be in the wrong hands too, change their sign-in
+                address first.
+              </p>
+              <ActionForm action={lockDownAccountAction.bind(null, m.MemberKey)} className="space-y-3">
+                <label className="label block">
+                  Reason
+                  <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
+                  <FieldError name="reason" />
+                </label>
+                <div className="flex justify-end">
+                  <button className="btn">Lock down this account</button>
+                </div>
+              </ActionForm>
+            </>
+          )}
+          {events.length === 0 ? (
+            <p className="text-sm text-muted">Nothing is recorded for this account yet.</p>
+          ) : (
+            <table className="w-full border-collapse text-sm" data-testid="member-account-events">
+              <thead>
+                <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-muted">
+                  <th className="py-2 pr-3">When</th>
+                  <th className="py-2 pr-3">What</th>
+                  <th className="py-2 pr-3">From address</th>
+                  <th className="py-2 pr-3">Browser</th>
+                  <th className="py-2">By</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((e) => (
+                  <tr key={e.EventKey} className="border-b border-line last:border-0">
+                    <td className="py-2 pr-3 whitespace-nowrap">{formatDateTime(e.At)}</td>
+                    <td className="py-2 pr-3">{e.Kind}</td>
+                    <td className="py-2 pr-3">{e.IpAddress ?? "Not reported"}</td>
+                    <td className="py-2 pr-3" title={e.UserAgent ?? undefined}>
+                      {browserInBrief(e.UserAgent)}
+                    </td>
+                    <td className="py-2">{e.ByName ?? "The member"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="text-xs text-muted">
+            The last {events.length === 100 ? "100 entries" : "entries"}, newest first. Kept for {ACCOUNT_EVENTS_KEPT_DAYS} days. The address and browser are as reported to
+            this installation, and can be made up by whoever sends a request.
+          </p>
+        </section>
+      )}
 
       <section className="card overflow-x-auto" aria-labelledby="record-heading">
         <h2 id="record-heading" className="mb-3 text-base font-semibold">

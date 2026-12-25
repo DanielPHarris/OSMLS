@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { headers } from "next/headers";
 import { db } from "@/db";
 import { accountSecurity, session, user } from "@/db/schema";
+import { recordAccountEvent, type Source } from "./account-events";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
 import { asStored, passwordProblem } from "./password-rules";
@@ -32,15 +33,29 @@ export async function changeOwnPassword(currentPassword: unknown, newPassword: u
     const minutes = admitted.retryInMinutes;
     throw new ListingError(`Too many tries at this password. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
   }
+  const asked = await headers();
+  const from = sourceOf(asked);
   try {
     // The library checks the current password, stores the new one, ends every session and starts a fresh one here.
-    await auth.api.changePassword({ body: { currentPassword, newPassword: asStored(newPassword as string), revokeOtherSessions: true }, headers: await headers() });
+    await auth.api.changePassword({ body: { currentPassword, newPassword: asStored(newPassword as string), revokeOtherSessions: true }, headers: asked });
   } catch {
+    await recordAccountEvent(db, { userId: current.OsmlsUserId, kind: "Password change refused: wrong current password", from });
     throw new ListingError("That is not your current password.", { current: "That is not your current password." });
   }
+  await recordAccountEvent(db, { userId: current.OsmlsUserId, kind: "Password changed", from });
   await forgetAttempts(address);
   await db.update(accountSecurity).set({ PasswordChangeRequired: false, ModificationTimestamp: new Date() }).where(eq(accountSecurity.UserId, current.OsmlsUserId));
 }
+
+/**
+ * Where a request came from, as whatever stands in front of the installation reports it: the first
+ * address it passes on, and the browser's own description. Either can be made up by whoever sends
+ * the request, unless something in front replaces them, so they are a help in looking, not proof.
+ */
+export const sourceOf = (asked: Headers): Source => ({
+  ip: asked.get("x-forwarded-for")?.split(",")[0]?.trim() || asked.get("x-real-ip") || null,
+  userAgent: asked.get("user-agent"),
+});
 
 /** How many other places this member is signed in, for the account page to say what changing a password will end. */
 export async function otherSessions(userId: string): Promise<number> {

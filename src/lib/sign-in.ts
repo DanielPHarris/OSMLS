@@ -1,6 +1,7 @@
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accountSecurity, member, signInAttempt } from "@/db/schema";
+import { accountSecurity, member, signInAttempt, user } from "@/db/schema";
+import { recordAccountEvent, type AccountEventKind, type Source } from "./account-events";
 import { auth } from "./auth";
 import { passwordProblem } from "./password-rules";
 import { SIGN_IN_FAILURES_ALLOWED, SIGN_IN_WINDOW_MINUTES } from "./rules/local";
@@ -40,18 +41,27 @@ export type SignInResult = { ok: true; mustChangePassword: boolean } | { ok: fal
  * passwords for an address within the window, no password is checked for it,
  * the right one included, until the earliest of them is older than the window.
  */
-export async function signInWithPassword(email: string, password: string, options: { now?: Date } = {}): Promise<SignInResult> {
+export async function signInWithPassword(email: string, password: string, options: { now?: Date; from?: Source } = {}): Promise<SignInResult> {
   const now = options.now ?? new Date();
   // The address as an account is found by: without the spaces and capitals a person may type.
   const address = email.trim().toLowerCase().slice(0, 320);
+  // Written to the account's record, where the address is an account. Nothing is kept of a try at one that is not.
+  const refused = async (kind: AccountEventKind) => {
+    const [whose] = await db.select({ id: user.id }).from(user).where(eq(user.email, address));
+    if (whose) await recordAccountEvent(db, { userId: whose.id, kind, from: options.from });
+  };
 
   const admitted = await admitAttempt(address, now);
-  if (admitted !== true) return { ok: false, reason: "too-many", retryInMinutes: admitted.retryInMinutes };
+  if (admitted !== true) {
+    await refused("Sign-in refused: too many tries");
+    return { ok: false, reason: "too-many", retryInMinutes: admitted.retryInMinutes };
+  }
 
   let userId: string;
   try {
     userId = (await auth.api.signInEmail({ body: { email: address, password } })).user.id;
   } catch {
+    await refused("Sign-in refused: wrong password");
     return { ok: false, reason: "no-match" };
   }
   // Signed in: the count starts again.
@@ -59,7 +69,11 @@ export async function signInWithPassword(email: string, password: string, option
   // A suspended member's password still works, and they are then refused everything (src/lib/session.ts). They are
   // told so here, having proved who they are, and not sent back to an empty form.
   const [who] = await db.select({ status: member.MemberStatus, name: member.MemberFullName }).from(member).where(eq(member.OsmlsUserId, userId));
-  if (who?.status !== "Active") return { ok: false, reason: "no-access" };
+  if (who?.status !== "Active") {
+    await recordAccountEvent(db, { userId, kind: "Sign-in refused: access suspended", from: options.from });
+    return { ok: false, reason: "no-access" };
+  }
+  await recordAccountEvent(db, { userId, kind: "Signed in", from: options.from });
   // Only now, with the password in hand, can it be held against today's rules: what is stored cannot be read back.
   // One accepted under older rules still signs its owner in, as far as choosing another (src/lib/session.ts).
   const mustChangePassword = passwordProblem(password, { email: address, name: who.name }) !== null;

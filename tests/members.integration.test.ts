@@ -7,12 +7,13 @@
  * Email is switched off for most of these tests, so a password link comes back
  * to the caller as it would to staff on a system without email.
  */
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db, pool } from "../src/db";
-import { account, historyTransactional, member, office, property, savedSearch, session, share, user, verification, type Member } from "../src/db/schema";
+import { account, accountEvent, historyTransactional, member, office, property, savedSearch, session, share, signInAttempt, user, verification, type Member } from "../src/db/schema";
 import { resumeAlert, sendDueAlerts, setAlertFrequency } from "../src/lib/alerts";
+import { browserInBrief, cleanUpAccountEvents, getAccountEvents, ownRecentSignIns } from "../src/lib/account-events";
 import { auth } from "../src/lib/auth";
 import { addPhoto, createListing, updateListing } from "../src/lib/listings";
 import { CAPABILITIES } from "../src/lib/lookups";
@@ -23,6 +24,7 @@ import {
   getMemberForAdmin,
   getMemberHistory,
   listMembers,
+  lockDownAccount,
   sendPasswordLink,
   setCapabilities,
   setMemberStatus,
@@ -266,6 +268,136 @@ describe("what a password set by link must be", () => {
     // The same password however its letters were typed: as one character each, or as letter and accent.
     await setPasswordWithLink(link, accented.repeat(15));
     expect(await signInWithPassword(address, "\u00e9".repeat(15))).toEqual({ ok: true, mustChangePassword: false });
+  });
+});
+
+describe("the record of an account", () => {
+  const kinds = async (m: Member) => (await db.select().from(accountEvent).where(eq(accountEvent.UserId, m.OsmlsUserId)).orderBy(accountEvent.EventKey)).map((e) => e.Kind);
+  const email = async (m: Member) => (await db.select().from(user).where(eq(user.id, m.OsmlsUserId)))[0]!.email;
+  const withPassword = async (password = "a password for the record") => {
+    const { member: made, token } = await add();
+    await setPasswordWithLink(token, password, { ip: "203.0.113.7", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15" });
+    return { made, address: await email(made), password };
+  };
+
+  it("holds each sign-in and each refusal, with where it came from, and nothing for an address that is no account", async () => {
+    const { made, address, password } = await withPassword();
+    const from = { ip: "198.51.100.23", userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36" };
+    const before = (await db.select().from(accountEvent)).length;
+    expect(await signInWithPassword(`nobody-${run}@osmls.example`, password, { from })).toEqual({ ok: false, reason: "no-match" });
+    expect((await db.select().from(accountEvent)).length).toBe(before);
+
+    await signInWithPassword(address, "not the password at all", { from });
+    await signInWithPassword(address, password, { from });
+    await setMemberStatus(staff, made.MemberKey, "Inactive", "test");
+    await signInWithPassword(address, password, { from });
+    await setMemberStatus(staff, made.MemberKey, "Active", "test");
+    for (let i = 0; i < 6; i++) await signInWithPassword(address, `wrong guess number ${i}`, { from });
+    expect(await kinds(made)).toEqual([
+      "Password set by link",
+      "Sign-in refused: wrong password",
+      "Signed in",
+      "Sign-in refused: access suspended",
+      ...Array.from({ length: 5 }, () => "Sign-in refused: wrong password"),
+      "Sign-in refused: too many tries",
+    ]);
+    await db.delete(signInAttempt).where(eq(signInAttempt.Email, address));
+    const shown = (await getAccountEvents(staff, made))!;
+    expect(shown[0]!.Kind).toBe("Sign-in refused: too many tries");
+    const signedIn = shown.find((e) => e.Kind === "Signed in")!;
+    expect([signedIn.IpAddress, browserInBrief(signedIn.UserAgent), signedIn.ByName]).toEqual(["198.51.100.23", "Chrome on Windows", null]);
+    expect(browserInBrief(shown.at(-1)!.UserAgent)).toBe("Safari on Mac");
+    expect((await ownRecentSignIns(made.OsmlsUserId)).map((e) => e.Kind)).not.toContain("Password set by link");
+  });
+
+  it("is shown only to staff who may act on that account", async () => {
+    const { made } = await withPassword();
+    const managesMembers = (await add({ role: "staff", officeKey: "" })).member;
+    await setCapabilities(staff, managesMembers.MemberKey, ["members"], "test");
+    const them = await fresh(managesMembers);
+    expect(await getAccountEvents(them, made)).not.toBeNull();
+    // A staff account's record takes "Manage staff".
+    expect(await getAccountEvents(them, staff)).toBeNull();
+    expect(await getAccountEvents(staff, them)).not.toBeNull();
+    expect(await getAccountEvents(agent, made)).toBeNull();
+    expect(await getAccountEvents(null, made)).toBeNull();
+  });
+
+  it("cannot be changed, or thinned out before it is old enough to go", async () => {
+    const { made } = await withPassword();
+    const [row] = await db.select().from(accountEvent).where(eq(accountEvent.UserId, made.OsmlsUserId));
+    // The driver wraps what the database said; the database's own words are underneath.
+    const refusal = (run: Promise<unknown>) => run.then(() => "allowed", (error) => String((error as { cause?: Error }).cause?.message ?? error));
+    expect(await refusal(db.update(accountEvent).set({ Kind: "Signed in" }).where(eq(accountEvent.EventKey, row!.EventKey)))).toContain("are not changed");
+    expect(await refusal(db.delete(accountEvent).where(eq(accountEvent.EventKey, row!.EventKey)))).toContain("kept for 365 days");
+    expect(await refusal(db.execute(sql`truncate "OsmlsAccountEvent"`))).toContain("are not changed");
+    // What is past keeping goes with the scheduled command, and nothing younger does.
+    const day = 24 * 60 * 60 * 1000;
+    await db.insert(accountEvent).values([
+      { UserId: made.OsmlsUserId, Kind: "Signed in", At: new Date(Date.now() - 366 * day) },
+      { UserId: made.OsmlsUserId, Kind: "Signed in", At: new Date(Date.now() - 364 * day) },
+    ]);
+    expect(await cleanUpAccountEvents()).toEqual({ deleted: 1 });
+    expect((await db.select().from(accountEvent).where(eq(accountEvent.UserId, made.OsmlsUserId))).length).toBe(2);
+  });
+});
+
+describe("an account believed stolen", () => {
+  const email = async (m: Member) => (await db.select().from(user).where(eq(user.id, m.OsmlsUserId)))[0]!.email;
+  const sessionsOf = async (m: Member) => (await db.select().from(session).where(eq(session.userId, m.OsmlsUserId))).length;
+
+  it("is locked down at once: signed out everywhere, the password dead, and any link dead, until a new link is used", async () => {
+    const { member: made, token } = await add();
+    const stolen = "the password a thief now holds";
+    await setPasswordWithLink(token, stolen);
+    const address = await email(made);
+    expect(await signInWithPassword(address, stolen)).toEqual({ ok: true, mustChangePassword: false });
+    expect(await signInWithPassword(address, stolen)).toEqual({ ok: true, mustChangePassword: false });
+    expect(await sessionsOf(made)).toBe(2);
+    // A link asked for beforehand, by the member or by whoever has their mailbox.
+    const outstanding = tokenOf(await sendPasswordLink(staff, made.MemberKey));
+
+    await expect(lockDownAccount(staff, made.MemberKey, "")).rejects.toThrow("Give a reason.");
+    await lockDownAccount(staff, made.MemberKey, "Reported their laptop stolen");
+    expect(await sessionsOf(made)).toBe(0);
+    // The old password signs in nowhere: not even as far as choosing another.
+    expect(await signInWithPassword(address, stolen)).toEqual({ ok: false, reason: "no-match" });
+    expect(await sessionsOf(made)).toBe(0);
+    await expect(setPasswordWithLink(outstanding, "chosen by whoever held the link")).rejects.toThrow(REFUSED_LINK);
+    expect(await passwordHash(made)).toBeNull();
+    // The member is untouched otherwise, and it is on the record with who did it and why.
+    expect((await fresh(made)).MemberStatus).toBe("Active");
+    expect((await recordOf(made)).at(-1)).toBe("Account Locked Down Password:  →  (Reported their laptop stolen)");
+    // The newest entry is the old password being refused just now; the lock-down is under it, with who did it.
+    const events = (await getAccountEvents(staff, made))!;
+    expect(events.slice(0, 2).map((e) => [e.Kind, e.ByName])).toEqual([["Sign-in refused: wrong password", null], ["Account locked down", staff.MemberFullName]]);
+
+    // Back in only by a new link, and with a new password.
+    await db.delete(signInAttempt).where(eq(signInAttempt.Email, address));
+    await setPasswordWithLink(tokenOf(await sendPasswordLink(staff, made.MemberKey)), "chosen by its rightful owner");
+    expect(await signInWithPassword(address, stolen)).toEqual({ ok: false, reason: "no-match" });
+    expect(await signInWithPassword(address, "chosen by its rightful owner")).toEqual({ ok: true, mustChangePassword: false });
+  });
+
+  it("can be locked down only by staff who may act on that account, and never by its owner", async () => {
+    const target = (await add()).member;
+    const managesMembers = (await add({ role: "staff", officeKey: "" })).member;
+    await setCapabilities(staff, managesMembers.MemberKey, ["members"], "test");
+    const them = await fresh(managesMembers);
+    const managesStaff = (await add({ role: "staff", officeKey: "" })).member;
+    await setCapabilities(staff, managesStaff.MemberKey, ["staff"], "test");
+    const other = await fresh(managesStaff);
+
+    // Someone who manages members may lock down an agent, and can do nothing to a staff account.
+    await lockDownAccount(them, target.MemberKey, "test");
+    await expect(lockDownAccount(them, other.MemberKey, "test")).rejects.toThrow("Not found.");
+    await expect(lockDownAccount(them, staff.MemberKey, "test")).rejects.toThrow("Not found.");
+    // Someone who manages staff may lock down a staff account, and not their own.
+    await lockDownAccount(other, them.MemberKey, "test");
+    await expect(lockDownAccount(other, other.MemberKey, "test")).rejects.toThrow("You cannot lock down your own account.");
+    // Nobody else at all.
+    for (const viewer of [agent, suspendedStaff, null]) await expect(lockDownAccount(viewer, target.MemberKey, "test")).rejects.toThrow("Not found.");
+    await expect(lockDownAccount(staff, "nonsense", "test")).rejects.toThrow("Not found.");
   });
 });
 
