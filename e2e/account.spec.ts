@@ -77,6 +77,10 @@ test("a member with a password from older rules chooses a new one, and is signed
   // Known from data breaches: refused, and why.
   await choose(OLDER, "passwordpassword");
   await expect(form.getByRole("alert")).toContainText("known from data breaches");
+  // Their own name, however it is capitalised. (Each refusal here differs from the one before it, so
+  // that seeing it means this try was answered, and not that the last answer is still showing.)
+  await choose(OLDER, `older password${run}`);
+  await expect(form.getByRole("alert")).toContainText("Do not use your own name or email address");
   // The two do not match.
   await choose(OLDER, NEW, "four plain words there");
   await expect(form.getByRole("alert")).toContainText("The two new passwords do not match.");
@@ -85,10 +89,6 @@ test("a member with a password from older rules chooses a new one, and is signed
   await expect(form.getByRole("alert")).toContainText("That is not your current password.");
   // Their own email address.
   await choose(OLDER, EMAIL);
-  await expect(form.getByRole("alert")).toContainText("Do not use your own name or email address");
-
-  // Nor their own name.
-  await choose(OLDER, `older password${run}`);
   await expect(form.getByRole("alert")).toContainText("Do not use your own name or email address");
 
   await choose(OLDER, NEW);
