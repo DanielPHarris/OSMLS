@@ -14,8 +14,9 @@ RESO certified.
 Roadmap items 1 to 11 (section 10) are delivered. Item 12 is implemented, tested
 and running on the hosted demonstration, and two of its proofs are still to be done: a
 month-long rehearsal with five readers, and a walk through its scenarios by hand. Item 13,
-account security, is implemented and tested, is not yet on the hosted demonstration, and
-has not yet been walked through by hand. What follows is a
+account security, is implemented and tested, and is not yet on the hosted demonstration.
+Its passwords and two-step sign-in were walked through by hand, and its staff screens
+by automated tests only. What follows is a
 record in the order things were built, and each entry was true when it was written. The
 first five are about version 0.1 as it was released on 2026-11-18. Since then OSMLS has
 gained a Web API endpoint and runs of RESO's certification tool, phone layouts for the
@@ -178,9 +179,12 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
   chooses who must have a second step. Staff see each account's sign-ins, lock down an
   account believed stolen, and reset a second step its owner has lost. It has been
   tested by automated tests through the real screens, and a code drawn for an
-  authenticator was read back by one independent reader. It has not been walked through
-  by a person, no real phone has scanned a code, it is not on the hosted demonstration,
-  and it has had no independent security review.
+  authenticator was read back by one independent reader. The maintainer walked through
+  passwords and two-step sign-in by hand in Safari on 2026-12-25 and scanned a code with
+  an iPhone; lock-down, the staff reset and the MLS's rule were tried by automated tests
+  only. Setting up an authenticator worked, and was judged more than most agents should
+  be asked to do. It is not on the hosted demonstration, and it has had no independent
+  security review.
 
 ## 1. Purpose
 
@@ -1104,7 +1108,7 @@ The maintainer has since added one phase:
     | 1 | What a password must be: 15 characters, not commonly used or breached, not the member's own name or address. A member changes their own. A password from older rules that does not meet these is replaced at its owner's next sign-in; one that does is left alone | Built 2026-12-25 and reviewed |
     | 2 | A record of each account's sign-ins and security changes, which cannot be altered. Locking down an account believed stolen | Built 2026-12-25 and reviewed |
     | 3 | A second step at sign-in: an authenticator app, recovery codes, a trusted device, replacing and turning off, a reset by staff, and the MLS's rule about who must have one | Built 2026-12-25 and reviewed |
-    | 4 | Instructions to the browser on every answer, guides for members, staff and installers, and the proofs | Headers and guides built 2026-12-25 and reviewed. Still to do: a walk through by hand, including a code scanned by a real phone |
+    | 4 | Instructions to the browser on every answer, guides for members, staff and installers, and the proofs | Headers and guides built 2026-12-25 and reviewed. Passwords and two-step sign-in walked through by hand in Safari on 2026-12-25, with a code scanned by an iPhone; lock-down, the staff reset and the MLS's rule by automated tests only |
 
     Rules across the phase:
     - **A password is checked inside the installation, and is never sent to an outside
@@ -1149,8 +1153,19 @@ The maintainer has since added one phase:
     instant: a link from before a lock-down finishing after it, a second step replaced
     part-way, and a device trusted between a password link being sent and used. The
     code drawn for an authenticator was read back by the library that drew it and, once,
-    by the operating system's own reader on a Mac. No one has yet walked through it by
-    hand or scanned a code with a phone.
+    by the operating system's own reader on a Mac.
+
+    The walk through. On 2026-12-25 the maintainer walked through passwords and two-step
+    sign-in by hand in Safari on a Mac, and scanned a code with an iPhone, which keeps
+    the authenticator in its own Passwords. Lock-down, the reset by staff and the MLS's
+    rule were not walked through by hand: they were run once more as automated tests in
+    Chromium, at the maintainer's request. Three faults were found by hand and fixed:
+    Safari put the member's email address in the box for a code; the set-up screen said
+    nothing of what an iPhone asks; and a refused recovery code was answered in words
+    meant for an authenticator's code. One finding is not a fault and is not fixed: a
+    member can set up an authenticator, and it takes more care than most agents should
+    be asked for. Several will not save their recovery codes. No MLS should require a
+    second step of its agents on the strength of this phase alone.
 
     A change from what was approved, accepted by the maintainer: an account has one
     authenticator, kept as the sign-in library keeps it, and not a list of methods.
