@@ -87,6 +87,10 @@ test("a member with a password from older rules chooses a new one, and is signed
   await choose(OLDER, EMAIL);
   await expect(form.getByRole("alert")).toContainText("Do not use your own name or email address");
 
+  // Nor their own name.
+  await choose(OLDER, `older password${run}`);
+  await expect(form.getByRole("alert")).toContainText("Do not use your own name or email address");
+
   await choose(OLDER, NEW);
   await expect(form.getByRole("heading", { name: "Your password is changed" })).toBeVisible();
   await expect(form.getByRole("textbox")).toHaveCount(0);

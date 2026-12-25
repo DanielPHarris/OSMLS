@@ -15,11 +15,22 @@ export const MAX_PASSWORD_LENGTH = 128;
 const mark = (password: string) => createHash("sha256").update(password.normalize("NFKC").toLowerCase()).digest("hex").slice(0, 16);
 
 /**
- * How long a password is, as a person counts it: each character once. A string's own `length`
- * counts many characters twice (an emoji, and letters of several scripts), which would let a
- * password of eight such characters pass as sixteen. NIST SP 800-63B-4 asks for one each.
+ * A password as it is handed to the sign-in library, wherever one is set: in the form (NFC) its
+ * length is counted in. The library measures what it is given by a string's own `length`, which is
+ * never less than the count below for the same NFC text, so it cannot refuse for length what these
+ * rules allow; its longest is set to twice theirs for the same reason (src/lib/auth.ts). It stores
+ * every password in a further folded form (NFKC), so the same password signs in however it is typed.
  */
-export const passwordLength = (password: string) => [...password.normalize("NFKC")].length;
+export const asStored = (password: string) => password.normalize("NFC");
+
+/**
+ * How long a password is: each character once, after the text is put in one form (NFC), so a letter
+ * typed as a letter and an accent counts as the one letter it is. A string's own `length` counts
+ * an emoji, and letters of several scripts, twice, which would pass eight of them as sixteen. The
+ * wider folding (NFKC) is not used for counting: it turns some single characters into many, and
+ * would pass one such character as a whole password.
+ */
+export const passwordLength = (password: string) => [...asStored(password)].length;
 
 /** Why this password cannot be used, in words for the person choosing it, or null if it can. */
 export function passwordProblem(password: unknown, about: { email?: string | null; name?: string | null } = {}): string | null {

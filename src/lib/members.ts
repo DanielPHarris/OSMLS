@@ -10,7 +10,7 @@ import { CAPABILITIES, MEMBER_STATUSES, ROLES, inAnOffice, type Capability } fro
 import { MailError, appUrl, mailEnabled, sendMail } from "./mail";
 import { endAssistantsInvolving } from "./assistants";
 import { endPositionsNoLongerHeld, mayStillHold } from "./positions";
-import { passwordProblem } from "./password-rules";
+import { asStored, passwordProblem } from "./password-rules";
 import { FORGOTTEN_LINKS_PER_HOUR, PASSWORD_LINK_HOURS } from "./rules/local";
 
 /*
@@ -667,13 +667,20 @@ export async function setCapabilities(actor: Member | null, key: unknown, capabi
  * spends it, and ends the member's other sessions. Every refusal reads alike.
  */
 export async function setPasswordWithLink(token: unknown, password: unknown): Promise<void> {
-  // Whose link it is is not known until it is spent, so the check that needs their name is left to where a member changes their own.
-  const problem = passwordProblem(password);
-  if (problem) throw new ListingError(problem, { password: problem });
   const refused = new ListingError("This link does not work. It may have been used, replaced, or expired. Ask for a new one with “Forgot password?” on the sign-in page.");
+  // What is wrong with the password is said first, link or no link: it says nothing about the link.
+  const general = passwordProblem(password);
+  if (general) throw new ListingError(general, { password: general });
   if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw refused;
+  // The same rules as where a member changes their own, so the ones that need to know whose password it
+  // is are applied here too. Looking the link up does not spend it.
+  const held = await (await auth.$context).internalAdapter.findVerificationValue(`reset-password:${token}`);
+  if (!held || held.expiresAt < new Date()) throw refused;
+  const [whose] = await db.select({ email: user.email, name: member.MemberFullName }).from(user).leftJoin(member, eq(member.OsmlsUserId, user.id)).where(eq(user.id, held.value));
+  const own = passwordProblem(password, { email: whose?.email, name: whose?.name });
+  if (own) throw new ListingError(own, { password: own });
   try {
-    await auth.api.resetPassword({ body: { newPassword: password as string, token } });
+    await auth.api.resetPassword({ body: { newPassword: asStored(password as string), token } });
   } catch {
     throw refused;
   }

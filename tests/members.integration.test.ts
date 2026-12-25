@@ -30,6 +30,7 @@ import {
   updateMember,
 } from "../src/lib/members";
 import { createSavedSearch } from "../src/lib/saved-work";
+import { signInWithPassword } from "../src/lib/sign-in";
 import { DEFAULT_CRITERIA } from "../src/lib/search-criteria";
 import { createShare, getSharedPage, getSharedPhoto } from "../src/lib/shares";
 
@@ -219,6 +220,52 @@ describe("password links", () => {
     } finally {
       delete process.env.SMTP_URL;
     }
+  });
+});
+
+describe("what a password set by link must be", () => {
+  const SHORT = "Use at least 15 characters.";
+  const OWN = "Do not use your own name or email address as your password.";
+  const again = async (m: Member) => tokenOf(await sendPasswordLink(staff, m.MemberKey));
+  const email = async (m: Member) => (await db.select().from(user).where(eq(user.id, m.OsmlsUserId)))[0]!.email;
+
+  it("is held to the same rules as one a member changes themselves, their own name and address included", async () => {
+    const { member: made, token } = await add({ firstName: "Maximiliana", lastName: `Featherstone${run}` });
+    expect(made.MemberFullName.length).toBeGreaterThanOrEqual(15);
+    await expect(setPasswordWithLink(token, made.MemberFullName)).rejects.toThrow(OWN);
+    await expect(setPasswordWithLink(token, made.MemberFullName.toUpperCase())).rejects.toThrow(OWN);
+    await expect(setPasswordWithLink(token, await email(made))).rejects.toThrow(OWN);
+    await expect(setPasswordWithLink(token, "passwordpassword")).rejects.toThrow("known from data breaches");
+    // None of those spent the link, and another member's name is nothing to this one.
+    expect(await passwordHash(made)).toBeNull();
+    await setPasswordWithLink(token, "Somebody Else Entirely");
+    // So a password a link accepts is never one that sign-in then says must be replaced.
+    expect(await signInWithPassword(await email(made), "Somebody Else Entirely")).toEqual({ ok: true, mustChangePassword: false });
+  });
+
+  it("is counted one character each, and what the rules allow the sign-in library never refuses", async () => {
+    const { member: made, token } = await add();
+    const address = await email(made);
+    const house = "🏠"; // two to a string's own count, one to a person
+    const blessing = "\uFDFA"; // one character that the wider folding (NFKC) turns into eighteen
+    const accented = "e\u0301"; // a letter typed as a letter and an accent: one letter
+    const split = "\u0958"; // one character that the counting form (NFC) writes as two
+    for (const tooShort of [house.repeat(14), blessing, blessing.repeat(14), accented.repeat(14), "fourteen-chars", split.repeat(7)])
+      await expect(setPasswordWithLink(token, tooShort)).rejects.toThrow(SHORT);
+    await expect(setPasswordWithLink(token, house.repeat(129))).rejects.toThrow("Use 128 characters or fewer.");
+    expect(await passwordHash(made)).toBeNull();
+
+    // At each boundary the link sets it, and it then signs in without being asked to change it.
+    const accepted = [house.repeat(15), house.repeat(128), blessing.repeat(15), accented.repeat(15), split.repeat(8), "x".repeat(128), "fifteen-chars-x"];
+    let link = token;
+    for (const password of accepted) {
+      await setPasswordWithLink(link, password);
+      expect([[...password].length, await signInWithPassword(address, password)]).toEqual([[...password].length, { ok: true, mustChangePassword: false }]);
+      link = await again(made);
+    }
+    // The same password however its letters were typed: as one character each, or as letter and accent.
+    await setPasswordWithLink(link, accented.repeat(15));
+    expect(await signInWithPassword(address, "\u00e9".repeat(15))).toEqual({ ok: true, mustChangePassword: false });
   });
 });
 

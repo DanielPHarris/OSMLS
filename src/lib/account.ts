@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { accountSecurity, session, user } from "@/db/schema";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
-import { passwordProblem } from "./password-rules";
+import { asStored, passwordProblem } from "./password-rules";
 import { getMemberChoosingPassword } from "./session";
 import { admitAttempt, forgetAttempts } from "./sign-in";
 
@@ -34,7 +34,7 @@ export async function changeOwnPassword(currentPassword: unknown, newPassword: u
   }
   try {
     // The library checks the current password, stores the new one, ends every session and starts a fresh one here.
-    await auth.api.changePassword({ body: { currentPassword, newPassword: newPassword as string, revokeOtherSessions: true }, headers: await headers() });
+    await auth.api.changePassword({ body: { currentPassword, newPassword: asStored(newPassword as string), revokeOtherSessions: true }, headers: await headers() });
   } catch {
     throw new ListingError("That is not your current password.", { current: "That is not your current password." });
   }

@@ -45,6 +45,9 @@ describe("what a password must be", () => {
     // And the longest allowed is 128 of them, not 64.
     expect(passwordProblem("🏠".repeat(128))).toBeNull();
     expect(passwordProblem("🏠".repeat(129))).toBe("Use 128 characters or fewer.");
+    // One character that a wider folding of the text would turn into eighteen is still one.
+    expect(passwordProblem("\uFDFA")).toBe("Use at least 15 characters.");
+    expect(passwordProblem("\uFDFA".repeat(15))).toBeNull();
     // A letter typed as two marks is the same password as the letter typed as one.
     expect(passwordProblem("e\u0301".repeat(15))).toBeNull();
     expect(passwordProblem("e\u0301".repeat(14))).toBe("Use at least 15 characters.");
