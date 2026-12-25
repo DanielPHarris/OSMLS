@@ -68,7 +68,8 @@ function SecondStep({ trustAllowed }: { trustAllowed: boolean }) {
           name="code"
           required
           autoFocus
-          autoComplete="one-time-code"
+          // A recovery code is not in any authenticator: the browser is not asked to offer one there.
+          autoComplete={recovery ? "off" : "one-time-code"}
           inputMode={recovery ? "text" : "numeric"}
           className="field font-mono tracking-widest"
         />
