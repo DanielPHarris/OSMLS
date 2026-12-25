@@ -14,7 +14,7 @@ import { getMemberSettingUp } from "@/lib/session";
 export const metadata: Metadata = { title: "Two-step sign-in" };
 
 export default async function SecondStepPage() {
-  const { mustSetUpSecondStep, hasSecondStep } = await getMemberSettingUp();
+  const { current, mustSetUpSecondStep, hasSecondStep } = await getMemberSettingUp();
   return (
     <div className="mx-auto max-w-lg space-y-4">
       <h1 className="text-2xl font-semibold">Two-step sign-in</h1>
@@ -29,7 +29,7 @@ export default async function SecondStepPage() {
         </Message>
       )}
       <section className="card space-y-3" data-testid="second-step-set-up">
-        <SecondStepSetUp replacing={hasSecondStep} />
+        <SecondStepSetUp replacing={hasSecondStep} email={current.MemberEmail} />
       </section>
       {mustSetUpSecondStep ? (
         <form action={signOut} className="flex justify-end">

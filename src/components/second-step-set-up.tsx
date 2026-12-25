@@ -2,14 +2,14 @@
 
 import { useActionState } from "react";
 import { beginSecondStep, proveSecondStep, type FormState } from "@/app/actions";
-import { Message, Outcome } from "@/components/messages";
+import { Message, Outcome, WhosePassword } from "@/components/messages";
 
 /**
  * Setting up an authenticator: the member's password, then what to put into the app and the
  * recovery codes to save, then a code from the app to prove it. What is shown in the middle is
  * shown once: it cannot be fetched again.
  */
-export function SecondStepSetUp({ replacing }: { replacing: boolean }) {
+export function SecondStepSetUp({ replacing, email }: { replacing: boolean; email: string }) {
   const [begun, begin, beginning] = useActionState<FormState, FormData>(beginSecondStep, {});
   if (!begun.setUp)
     return (
@@ -21,6 +21,7 @@ export function SecondStepSetUp({ replacing }: { replacing: boolean }) {
           </Message>
         )}
         <Outcome state={begun} />
+        <WhosePassword email={email} />
         <label className="label block">
           Your password
           <input name="password" type="password" required autoComplete="current-password" className="field w-full" />
@@ -50,6 +51,12 @@ function Prove({ setUp }: { setUp: NonNullable<FormState["setUp"]> }) {
         <li>
           <p className="font-medium">Add OSMLS to an authenticator app on your phone.</p>
           <p className="mt-1">In the app, choose to add an account, and scan this code:</p>
+          <p className="mt-1 text-muted">
+            <strong className="font-medium">On an iPhone</strong> you need no app: point the Camera at the code. Passwords opens and says
+            &ldquo;Choose a password to add this verification code&rdquo;. Choose the password you saved for this site. If it is not in the list, tap
+            <strong className="font-medium"> +</strong> at the top to add it. Your iPhone then shows the code under that password, and can fill it
+            in for you.
+          </p>
           {/* Drawn by this installation and sent with this page alone. It is not an address anything else can fetch. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img

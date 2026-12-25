@@ -672,6 +672,13 @@ Your name at the top of every page opens your account.
     the code on the screen with the app (or type the key shown under it), save the
     ten recovery codes somewhere away from your phone, and enter the code the app
     shows. The scan code, the key and the recovery codes are shown only once.
+  - **On an iPhone** you need no app. Point the Camera at the code on the screen.
+    Passwords opens and says "Choose a password to add this verification code".
+    Choose the password you saved for your MLS. If it is not in the list, tap **+**
+    to add it. Your iPhone then shows the code under that password, and Safari can
+    fill it in for you when you sign in.
+  - **This takes a few minutes and some care the first time.** If your MLS does not
+    require it, it is your choice.
   - **Trust this device.** On a computer or phone that is yours alone, tick this
     when you enter a code. That device then signs in with your password alone.
     Thirty days after you last entered a code, on any of your devices, it asks for

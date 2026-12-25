@@ -49,9 +49,12 @@ async function signOut(page: Page) {
 /** On the set-up page: the member's password, then what is shown once, then a code to prove it. Returns the key and the recovery codes. */
 async function setUp(page: Page) {
   const card = page.getByTestId("second-step-set-up");
+  await expect(card.locator('input[name="username"]')).toHaveAttribute("autocomplete", "username");
   await card.getByLabel("Your password").fill(PASSWORD);
   await card.getByRole("button", { name: /^Set up/ }).click();
   const key = (await card.getByTestId("second-step-key").innerText()).trim();
+  // What an iPhone asks when it scans the code is said here, in its own words.
+  await expect(card).toContainText("Choose a password to add this verification code");
   // The code to scan is on the page, as a picture this page carries with it and nothing fetches.
   const qr = card.getByTestId("second-step-qr");
   await expect(qr).toBeVisible();

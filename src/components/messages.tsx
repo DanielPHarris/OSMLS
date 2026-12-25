@@ -31,6 +31,15 @@ const Icon = ({ tone, className }: { tone: Tone; className: string }) => (
   </svg>
 );
 
+/**
+ * Tells a browser's password manager whose password a form is asking for, where the form does not ask for
+ * the address itself. Without it the manager takes the nearest other box for the address, and fills a
+ * member's email into a box meant for a code. Not shown, not read out, and not something to tab to.
+ */
+export function WhosePassword({ email }: { email: string }) {
+  return <input type="email" name="username" autoComplete="username" value={email} readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />;
+}
+
 /** One message. Read out at once when something was refused, and at the next pause otherwise. */
 export function Message({ tone, children, className = "", role = tone === "refused" ? "alert" : "status", testId }: { tone: Tone; children: React.ReactNode; className?: string; role?: "alert" | "status" | "note"; testId?: string }) {
   return (

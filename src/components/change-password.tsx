@@ -2,11 +2,11 @@
 
 import { useActionState } from "react";
 import { changePassword, type FormState } from "@/app/actions";
-import { Outcome } from "@/components/messages";
+import { Outcome, WhosePassword } from "@/components/messages";
 import { MIN_PASSWORD_LENGTH } from "@/lib/rules/local";
 
 /** A member changing their own password. When it has worked the page is drawn again without this form (src/app/account/page.tsx). */
-export function ChangePassword({ elsewhere }: { elsewhere: number }) {
+export function ChangePassword({ elsewhere, email }: { elsewhere: number; email: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(changePassword, {});
   return (
     <>
@@ -16,6 +16,7 @@ export function ChangePassword({ elsewhere }: { elsewhere: number }) {
       </p>
       <Outcome state={state} />
       <form action={action} className="space-y-3">
+        <WhosePassword email={email} />
         <label className="label block">
           Current password
           <input name="current" type="password" required autoComplete="current-password" className="field w-full" aria-invalid={!!state.errors?.current} />

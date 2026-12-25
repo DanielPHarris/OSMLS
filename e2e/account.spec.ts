@@ -116,6 +116,12 @@ test("any member reaches their account from their name, and changes their passwo
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your account");
   await expect(page.getByTestId("must-change-password")).toHaveCount(0);
   await expect(page.getByTestId("account-who")).toContainText("priya.nair@osmls.example");
+  // A browser's password manager is told whose password the form asks for, so that it does not fill their address
+  // into some other box. The telling is not shown, and is not something to tab to.
+  const whose = page.getByTestId("change-password").locator('input[name="username"]');
+  await expect(whose).toHaveValue("priya.nair@osmls.example");
+  await expect(whose).toHaveAttribute("autocomplete", "username");
+  await expect(whose).toHaveAttribute("tabindex", "-1");
   // The menu is still there: nothing is asked of them.
   await expect(page.getByRole("link", { name: "Search", exact: true }).first()).toBeVisible();
 });

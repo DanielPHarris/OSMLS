@@ -60,7 +60,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       )}
       <section className="card space-y-3" data-testid="change-password">
         <h2 className="text-lg font-semibold">Change your password</h2>
-        <ChangePassword elsewhere={elsewhere} />
+        <ChangePassword elsewhere={elsewhere} email={current.MemberEmail} />
       </section>
       {!mustChangePassword && (
         <section className="card space-y-3" aria-labelledby="second-step-heading" data-testid="own-second-step">
@@ -90,7 +90,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             </Link>
           </p>
           {hasSecondStep && signInRule.trustedDevicesAllowed && <ForgetDevices />}
-          {hasSecondStep && !secondStepAsked && <TurnOffSecondStep />}
+          {hasSecondStep && !secondStepAsked && <TurnOffSecondStep email={current.MemberEmail} />}
         </section>
       )}
       {!mustChangePassword && (
