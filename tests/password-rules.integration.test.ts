@@ -7,12 +7,14 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
 import { account, accountSecurity, signInAttempt, user } from "../src/db/schema";
 import { auth } from "../src/lib/auth";
+import { readFileSync } from "node:fs";
+import { ADDED_BY_HAND } from "../src/lib/breached-passwords";
 import { passwordProblem } from "../src/lib/password-rules";
 import { signInWithPassword } from "../src/lib/sign-in";
 
 const SAM = "sam.whitfield@osmls.example";
 const seeded = process.env.DEMO_PASSWORD!;
-const BREACHED = "That password is on a list of passwords known from data breaches, so someone could guess it. Choose another.";
+const BREACHED = "This password is commonly used or has appeared in a data breach. Please choose a different password.";
 
 /** Stores a password as it would have been stored when the rules allowed it. */
 async function storeAsIfOlder(email: string, password: string) {
@@ -64,10 +66,26 @@ describe("what a password must be", () => {
     expect(passwordProblem("four plain words here")).toBeNull();
   });
 
-  it("is not one known from data breaches, however it is capitalised", () => {
+  it("is not one commonly used or breached, however it is capitalised", () => {
     expect(passwordProblem("passwordpassword")).toBe(BREACHED);
     expect(passwordProblem("PasswordPassword")).toBe(BREACHED);
     expect(passwordProblem("123456789012345")).toBe(BREACHED);
+  });
+
+  it("refuses what the shipped list holds, and each of the obvious ones added by hand", () => {
+    // From the published collection.
+    for (const known of ["thisismypassword", "iloveyouforever", "qwertyuiop12345", "abcdefghijklmnopqrstuvwxyz", "Welcometothejungle"]) expect([known, passwordProblem(known)]).toEqual([known, BREACHED]);
+    for (const added of ADDED_BY_HAND) expect([added, passwordProblem(added)]).toEqual([added, BREACHED]);
+    // And leaves alone what a person might sensibly choose.
+    for (const fine of ["four plain words here", "the heron stood very still", "Kestrel-over-the-marsh-27", "a longer sentence, with a comma"]) expect([fine, passwordProblem(fine)]).toEqual([fine, null]);
+  });
+
+  it("ships that list as marks, sorted, with no password in it", () => {
+    const file = readFileSync("src/lib/password-marks.bin");
+    expect(file.length % 8).toBe(0);
+    expect(file.length / 8).toBeGreaterThan(140_000);
+    for (let at = 8; at < file.length; at += 8) if (file.compare(file, at - 8, at, at, at + 8) <= 0) throw  /* this entry against the one before it */ new Error(`not sorted, or repeated, at entry ${at / 8}`);
+    expect(file.includes("passwordpassword")).toBe(false);
   });
 
   it("is not the member's own name or email address", () => {

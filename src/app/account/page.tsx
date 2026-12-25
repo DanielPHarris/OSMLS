@@ -40,8 +40,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         <Message tone="attention" testId="must-change-password">
           <p className="font-medium">Choose a new password to carry on.</p>
           <p className="mt-1">
-            The password you signed in with no longer meets this MLS&rsquo;s rules: it is too short, or it is on a list of passwords known from data
-            breaches. Nothing else can be opened until you have chosen another.
+            The password you signed in with no longer meets this MLS&rsquo;s rules: it is too short, or it is commonly used or has appeared in a data
+            breach. Nothing else can be opened until you have chosen another.
           </p>
         </Message>
       )}

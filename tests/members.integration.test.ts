@@ -235,7 +235,7 @@ describe("what a password set by link must be", () => {
     await expect(setPasswordWithLink(token, made.MemberFullName)).rejects.toThrow(OWN);
     await expect(setPasswordWithLink(token, made.MemberFullName.toUpperCase())).rejects.toThrow(OWN);
     await expect(setPasswordWithLink(token, await email(made))).rejects.toThrow(OWN);
-    await expect(setPasswordWithLink(token, "passwordpassword")).rejects.toThrow("known from data breaches");
+    await expect(setPasswordWithLink(token, "passwordpassword")).rejects.toThrow("This password is commonly used or has appeared in a data breach.");
     // None of those spent the link, and another member's name is nothing to this one.
     expect(await passwordHash(made)).toBeNull();
     await setPasswordWithLink(token, "Somebody Else Entirely");

@@ -1,34 +1,45 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 /*
- * Passwords known from data breaches, or too obvious to allow, that are long
+ * Passwords that are commonly used, or have appeared in a data breach, and are long
  * enough to pass the length rule.
  *
- * Nothing a member types is sent anywhere to be checked: the list ships with
- * OSMLS. It holds the first 16 hex characters of the SHA-256 of each password
- * in lower case, not the passwords.
+ * Nothing a member types is sent anywhere to be checked: the list ships with OSMLS,
+ * in src/lib/password-marks.bin. It holds no passwords, only the first eight bytes of
+ * the SHA-256 of each, sorted. Where it came from, how old it is and how to replace it
+ * are written in scripts/build-password-list.ts, which builds it.
  *
- * NOT YET THE REAL LIST. These few were written by hand so the check can be
- * built and tested. The published list that replaces them is chosen, and
- * fetched, only with the owner's approval.
+ * It is a floor. A password's length, the limit on guesses and the second step at
+ * sign-in do the rest.
  */
-export const BREACHED_PASSWORD_MARKS: ReadonlySet<string> = new Set([
-  "2e2b24f8ee40bb84",
-  "139102cfdc7c9359",
-  "e27a7686b8028cfe",
-  "7a51d064a1a216a6",
-  "c91286e1aa92ccbb",
-  "ed0d153323609350",
-  "ef2df0b539c6c23d",
-  "d3447652bb8a5fbb",
-  "565881db2cc09de0",
-  "4b7eda6c75f62f94",
-  "f39dac6cbaba535e",
-  "41c7760c50efde99",
-  "aafeeba6959ebeeb",
-  "cbe6beb26479b568",
-  "14bdcd6fd64180af",
-  "14bbe3f72648c8dc",
-  "5af9af63c3d67ede",
-  "139ce2bd881f341f",
-  "1f6e093f4ccaf506",
-  "bea0ebd25248040a",
-]);
+
+/** Obvious long passwords the published collection happens not to hold. */
+export const ADDED_BY_HAND = [
+  "passwordpassword", "password1234567", "123456789012345", "1234567890123456", "qwertyuiopasdfgh", "qwertyuiopasdfghjkl", "aaaaaaaaaaaaaaa",
+  "111111111111111", "letmeinletmeinletmein", "iloveyouiloveyou", "abcdefghijklmnop", "abcdefghijklmno", "password12345678",
+  "correcthorsebatterystaple", "000000000000000", "qwerty123456789", "adminadminadmin", "welcomewelcome1", "changemechangeme", "passw0rdpassw0rd",
+];
+
+/** What a password is compared by: folded as the sign-in library folds it (NFKC), and without regard to capitals. */
+export const markOf = (password: string): Buffer => createHash("sha256").update(password.normalize("NFKC").toLowerCase()).digest().subarray(0, 8);
+
+let marks: Buffer | undefined;
+
+/** Whether this password is on the list. The file is read once, the first time one is asked about. */
+export function isCommonOrBreached(password: string): boolean {
+  marks ??= readFileSync(path.join(process.cwd(), "src/lib/password-marks.bin"));
+  const wanted = markOf(password);
+  let low = 0;
+  let high = marks.length / 8 - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const order = marks.compare(wanted, 0, 8, middle * 8, middle * 8 + 8);
+    if (order === 0) return true;
+    // `compare` says how the list's entry stands to the wanted one.
+    if (order < 0) low = middle + 1;
+    else high = middle - 1;
+  }
+  return false;
+}

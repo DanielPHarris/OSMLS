@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { BREACHED_PASSWORD_MARKS } from "./breached-passwords";
+import { isCommonOrBreached } from "./breached-passwords";
 import { MIN_PASSWORD_LENGTH } from "./rules/local";
 
 /*
@@ -11,8 +10,7 @@ import { MIN_PASSWORD_LENGTH } from "./rules/local";
  * and not being one that is already known, are what help.
  */
 export const MAX_PASSWORD_LENGTH = 128;
-
-const mark = (password: string) => createHash("sha256").update(password.normalize("NFKC").toLowerCase()).digest("hex").slice(0, 16);
+export const COMMON_OR_BREACHED = "This password is commonly used or has appeared in a data breach. Please choose a different password.";
 
 /**
  * A password as it is handed to the sign-in library, wherever one is set: in the form (NFC) its
@@ -39,6 +37,6 @@ export function passwordProblem(password: unknown, about: { email?: string | nul
   const lower = password.normalize("NFKC").trim().toLowerCase();
   const own = [about.email, about.name].filter((v): v is string => !!v).map((v) => v.trim().toLowerCase());
   if (own.includes(lower)) return "Do not use your own name or email address as your password.";
-  if (BREACHED_PASSWORD_MARKS.has(mark(password))) return "That password is on a list of passwords known from data breaches, so someone could guess it. Choose another.";
+  if (isCommonOrBreached(password)) return COMMON_OR_BREACHED;
   return null;
 }

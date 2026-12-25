@@ -1,7 +1,7 @@
 /*
  * A member's own account, through the screens: a password accepted under older
  * rules lets its owner in only as far as choosing another; choosing one is refused
- * with the reason when it is known from data breaches, or when the current password
+ * with the reason when it is commonly used or breached, or when the current password
  * is wrong; and a changed password signs the member out everywhere else.
  */
 import { expect, test, type Page } from "@playwright/test";
@@ -74,9 +74,9 @@ test("a member with a password from older rules chooses a new one, and is signed
     await form.getByLabel("New password again").fill(again);
     await form.getByRole("button", { name: "Change password" }).click();
   };
-  // Known from data breaches: refused, and why.
+  // Commonly used or breached: refused, and why.
   await choose(OLDER, "passwordpassword");
-  await expect(form.getByRole("alert")).toContainText("known from data breaches");
+  await expect(form.getByRole("alert")).toContainText("This password is commonly used or has appeared in a data breach.");
   // Their own name, however it is capitalised. (Each refusal here differs from the one before it, so
   // that seeing it means this try was answered, and not that the last answer is still showing.)
   await choose(OLDER, `older password${run}`);
