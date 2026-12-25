@@ -13,6 +13,7 @@ import { keysFrom, ordersFrom } from "@/lib/photo-orders";
 import { withOneSettingsVersion } from "@/lib/market-time";
 import { sendForgottenPasswordLink } from "@/lib/members";
 import { getCurrentMember } from "@/lib/session";
+import { changeOwnPassword } from "@/lib/account";
 import { signInWithPassword } from "@/lib/sign-in";
 
 export type FormState = {
@@ -39,7 +40,22 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
             : "That email and password do not match an account.",
       values: { email },
     };
-  redirect("/search");
+  redirect(result.mustChangePassword ? "/account" : "/search");
+}
+
+/** A member changes their own password. Everywhere else they were signed in is signed out. */
+export async function changePassword(_prev: FormState, formData: FormData): Promise<FormState> {
+  const next = formData.get("password");
+  if (next !== formData.get("confirm")) return { message: "The two new passwords do not match.", errors: { confirm: "The two new passwords do not match." } };
+  try {
+    await changeOwnPassword(formData.get("current"), next);
+  } catch (err) {
+    if (err instanceof ListingError) return { message: err.message, errors: err.fieldErrors };
+    throw err;
+  }
+  // The session this request came with has just been ended and a new one begun, so the page is asked for
+  // afresh: drawn again within this request, it would find nobody signed in.
+  redirect("/account?changed=password");
 }
 
 /** The answer is the same, and is given before anything is looked up, so it says nothing about whether there is an account. */

@@ -30,7 +30,7 @@ describe("signing in", () => {
     expect(await signInWithPassword(JORDAN, "not-the-password", { now: start })).toEqual({ ok: false, reason: "no-match" });
     expect(await signInWithPassword("no.such.member@osmls.example", password, { now: start })).toEqual({ ok: false, reason: "no-match" });
     expect(await sessionsOf(JORDAN)).toBe(before);
-    expect(await signInWithPassword(JORDAN, password, { now: start })).toEqual({ ok: true });
+    expect(await signInWithPassword(JORDAN, password, { now: start })).toEqual({ ok: true, mustChangePassword: false });
     expect(await sessionsOf(JORDAN)).toBe(before + 1);
   });
 
@@ -58,16 +58,16 @@ describe("signing in", () => {
     expect(await signInWithPassword(`  ${JORDAN.toUpperCase()} `, password, { now: after(7) })).toMatchObject({ ok: false, reason: "too-many" });
 
     // Another member is not affected.
-    expect(await signInWithPassword(PRIYA, password, { now: after(7) })).toEqual({ ok: true });
+    expect(await signInWithPassword(PRIYA, password, { now: after(7) })).toEqual({ ok: true, mustChangePassword: false });
 
     // Once the earliest wrong password is old enough, signing in works again.
-    expect(await signInWithPassword(JORDAN, password, { now: after(SIGN_IN_WINDOW_MINUTES + 1) })).toEqual({ ok: true });
+    expect(await signInWithPassword(JORDAN, password, { now: after(SIGN_IN_WINDOW_MINUTES + 1) })).toEqual({ ok: true, mustChangePassword: false });
     expect(await sessionsOf(JORDAN)).toBe(before + 1);
   });
 
   it("starts the count again after a successful sign-in", async () => {
     await wrong(JORDAN, start, SIGN_IN_FAILURES_ALLOWED - 1);
-    expect(await signInWithPassword(JORDAN, password, { now: after(1) })).toEqual({ ok: true });
+    expect(await signInWithPassword(JORDAN, password, { now: after(1) })).toEqual({ ok: true, mustChangePassword: false });
     // A full allowance again, not one.
     for (let i = 0; i < SIGN_IN_FAILURES_ALLOWED; i++) expect((await wrong(JORDAN, after(2)))[0]).toEqual({ ok: false, reason: "no-match" });
     expect(await signInWithPassword(JORDAN, password, { now: after(3) })).toMatchObject({ ok: false, reason: "too-many" });

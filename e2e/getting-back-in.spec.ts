@@ -56,10 +56,10 @@ test("a member who forgot their password gets back in, and nobody learns who has
   const { ID } = (await messagesTo(EMAIL)).find((m) => m.Subject.startsWith("Reset"))!;
   const { Text } = await (await fetch(`${mailpit}/api/v1/message/${ID}`)).json();
   await theirs.goto(/\/set-password\/[\w-]{43}/.exec(Text)![0]);
-  await theirs.getByLabel("New password", { exact: true }).fill("remembered-this-time");
-  await theirs.getByLabel("New password again").fill("remembered-this-time");
+  await theirs.getByLabel("New password", { exact: true }).fill("remembered-this-time-too");
+  await theirs.getByLabel("New password again").fill("remembered-this-time-too");
   await theirs.getByRole("button", { name: "Set password" }).click();
   await expect(theirs.getByRole("heading")).toHaveText("Your password is set");
-  await signIn(theirs, EMAIL, "remembered-this-time");
+  await signIn(theirs, EMAIL, "remembered-this-time-too");
   await expect(theirs).toHaveURL(/\/search/);
 });

@@ -281,8 +281,9 @@ test("a phone has the site's menu behind one button", async ({ page }) => {
   const menu = page.locator("#phone-menu");
   await expect(page.getByRole("link", { name: "Saved searches" })).toBeHidden();
   await button.click();
-  await expect(menu.getByRole("link")).toHaveText(["Search", "Saved searches", "Collections", "My listings", "My drafts", "New listing"]);
-  await expect(menu).toContainText("Sam Whitfield · Agent");
+  // The pages, then the member's own name, which leads to their account.
+  await expect(menu.getByRole("link")).toHaveText(["Search", "Saved searches", "Collections", "My listings", "My drafts", "New listing", "Sam Whitfield · Agent"]);
+  await expect(menu.getByRole("link", { name: "Sam Whitfield · Agent" })).toHaveAttribute("href", "/account");
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   // Choosing a page goes there and puts the menu away.

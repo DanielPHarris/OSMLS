@@ -1090,6 +1090,20 @@ export type OperatingCondition = typeof operatingCondition.$inferSelect;
  * are deleted when that address signs in; otherwise, once a day old, the next
  * time anyone tries to sign in.
  */
+/**
+ * What an account must do before it can be used, kept apart from the member's
+ * record so that changing it is not a change to the member (it is no business
+ * of a feed's reader). No row means nothing is asked.
+ */
+export const accountSecurity = pgTable("OsmlsAccountSecurity", {
+  UserId: text()
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  // The password last typed at sign-in no longer meets the rules: a new one must be chosen before anything else.
+  PasswordChangeRequired: boolean().notNull().default(false),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
+
 export const signInAttempt = pgTable(
   "OsmlsSignInAttempt",
   {

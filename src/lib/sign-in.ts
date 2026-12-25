@@ -1,7 +1,8 @@
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { member, signInAttempt } from "@/db/schema";
+import { accountSecurity, member, signInAttempt } from "@/db/schema";
 import { auth } from "./auth";
+import { passwordProblem } from "./password-rules";
 import { SIGN_IN_FAILURES_ALLOWED, SIGN_IN_WINDOW_MINUTES } from "./rules/local";
 
 /*
@@ -32,7 +33,7 @@ const MINUTE = 60 * 1000;
 const WINDOW = SIGN_IN_WINDOW_MINUTES * MINUTE;
 const KEPT = 24 * 60 * MINUTE;
 
-export type SignInResult = { ok: true } | { ok: false; reason: "no-access" } | { ok: false; reason: "no-match" } | { ok: false; reason: "too-many"; retryInMinutes: number };
+export type SignInResult = { ok: true; mustChangePassword: boolean } | { ok: false; reason: "no-access" } | { ok: false; reason: "no-match" } | { ok: false; reason: "too-many"; retryInMinutes: number };
 
 /**
  * Signs a member in with their email and password. After too many wrong
@@ -44,9 +45,41 @@ export async function signInWithPassword(email: string, password: string, option
   // The address as an account is found by: without the spaces and capitals a person may type.
   const address = email.trim().toLowerCase().slice(0, 320);
 
-  // Each attempt is counted before its password is checked, one at a time for an address, so that any
-  // number arriving together are let through only up to the allowance.
-  const admitted = await db.transaction(async (tx) => {
+  const admitted = await admitAttempt(address, now);
+  if (admitted !== true) return { ok: false, reason: "too-many", retryInMinutes: admitted.retryInMinutes };
+
+  let userId: string;
+  try {
+    userId = (await auth.api.signInEmail({ body: { email: address, password } })).user.id;
+  } catch {
+    return { ok: false, reason: "no-match" };
+  }
+  // Signed in: the count starts again.
+  await forgetAttempts(address);
+  // A suspended member's password still works, and they are then refused everything (src/lib/session.ts). They are
+  // told so here, having proved who they are, and not sent back to an empty form.
+  const [who] = await db.select({ status: member.MemberStatus, name: member.MemberFullName }).from(member).where(eq(member.OsmlsUserId, userId));
+  if (who?.status !== "Active") return { ok: false, reason: "no-access" };
+  // Only now, with the password in hand, can it be held against today's rules: what is stored cannot be read back.
+  // One accepted under older rules still signs its owner in, as far as choosing another (src/lib/session.ts).
+  const mustChangePassword = passwordProblem(password, { email: address, name: who.name }) !== null;
+  await db
+    .insert(accountSecurity)
+    .values({ UserId: userId, PasswordChangeRequired: mustChangePassword })
+    .onConflictDoUpdate({ target: accountSecurity.UserId, set: { PasswordChangeRequired: mustChangePassword, ModificationTimestamp: new Date() } });
+  return { ok: true, mustChangePassword };
+}
+
+/** The count for an address starts again: it signed in, or proved its password another way. */
+export const forgetAttempts = (address: string) => db.delete(signInAttempt).where(eq(signInAttempt.Email, address));
+
+/**
+ * Counts one try at an address's password, wherever it is typed, and says whether it may be checked.
+ * Each is counted before its password is checked, one at a time for an address, so that any number
+ * arriving together are let through only up to the allowance.
+ */
+export async function admitAttempt(address: string, now = new Date()): Promise<true | { retryInMinutes: number }> {
+  return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"osmls:sign-in:" + address}))`);
     await tx.delete(signInAttempt).where(lt(signInAttempt.AttemptedAt, new Date(now.getTime() - KEPT)));
     const recent = await tx
@@ -62,19 +95,4 @@ export async function signInWithPassword(email: string, password: string, option
     await tx.insert(signInAttempt).values({ Email: address, AttemptedAt: now });
     return true as const;
   });
-  if (admitted !== true) return { ok: false, reason: "too-many", retryInMinutes: admitted.retryInMinutes };
-
-  let userId: string;
-  try {
-    userId = (await auth.api.signInEmail({ body: { email: address, password } })).user.id;
-  } catch {
-    return { ok: false, reason: "no-match" };
-  }
-  // Signed in: the count starts again.
-  await db.delete(signInAttempt).where(eq(signInAttempt.Email, address));
-  // A suspended member's password still works, and they are then refused everything (src/lib/session.ts). They are
-  // told so here, having proved who they are, and not sent back to an empty form.
-  const [who] = await db.select({ status: member.MemberStatus }).from(member).where(eq(member.OsmlsUserId, userId));
-  if (who?.status !== "Active") return { ok: false, reason: "no-access" };
-  return { ok: true };
 }

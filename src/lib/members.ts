@@ -10,7 +10,8 @@ import { CAPABILITIES, MEMBER_STATUSES, ROLES, inAnOffice, type Capability } fro
 import { MailError, appUrl, mailEnabled, sendMail } from "./mail";
 import { endAssistantsInvolving } from "./assistants";
 import { endPositionsNoLongerHeld, mayStillHold } from "./positions";
-import { FORGOTTEN_LINKS_PER_HOUR, MIN_PASSWORD_LENGTH, PASSWORD_LINK_HOURS } from "./rules/local";
+import { passwordProblem } from "./password-rules";
+import { FORGOTTEN_LINKS_PER_HOUR, PASSWORD_LINK_HOURS } from "./rules/local";
 
 /*
  * Member administration: adding members, and suspending or reinstating their
@@ -666,14 +667,13 @@ export async function setCapabilities(actor: Member | null, key: unknown, capabi
  * spends it, and ends the member's other sessions. Every refusal reads alike.
  */
 export async function setPasswordWithLink(token: unknown, password: unknown): Promise<void> {
-  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-    throw new ListingError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`, { password: `Use at least ${MIN_PASSWORD_LENGTH} characters.` });
-  }
-  if (password.length > 128) throw new ListingError("Use 128 characters or fewer.", { password: "Use 128 characters or fewer." });
+  // Whose link it is is not known until it is spent, so the check that needs their name is left to where a member changes their own.
+  const problem = passwordProblem(password);
+  if (problem) throw new ListingError(problem, { password: problem });
   const refused = new ListingError("This link does not work. It may have been used, replaced, or expired. Ask for a new one with “Forgot password?” on the sign-in page.");
   if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw refused;
   try {
-    await auth.api.resetPassword({ body: { newPassword: password, token } });
+    await auth.api.resetPassword({ body: { newPassword: password as string, token } });
   } catch {
     throw refused;
   }

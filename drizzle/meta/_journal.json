@@ -239,6 +239,13 @@
       "when": 1797811409023,
       "tag": "0033_listing_visibility_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798169137993,
+      "tag": "0034_account_security",
+      "breakpoints": true
     }
   ]
 }

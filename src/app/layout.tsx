@@ -65,9 +65,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 </nav>
                 {/* A long name is cut short before anything is pushed to a second line. */}
                 <div className="ml-auto flex min-w-0 items-center gap-3 whitespace-nowrap text-sm max-md:hidden">
-                  <span className="truncate text-muted" title={who}>
+                  <Link href="/account" className="truncate text-muted hover:underline" title={`${who}. Your account`}>
                     {who}
-                  </span>
+                  </Link>
                   {signOutButton}
                 </div>
                 <PhoneMenu links={links} admin={admin} who={who} signOut={signOutButton} />

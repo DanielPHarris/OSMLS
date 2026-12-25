@@ -170,16 +170,16 @@ describe("password links", () => {
     const kept = await db.select().from(verification).where(eq(verification.value, made.OsmlsUserId));
     expect(kept).toHaveLength(1);
     expect(JSON.stringify(kept).includes(token)).toBe(false);
-    await expect(setPasswordWithLink(token, "short")).rejects.toThrow("Use at least 12 characters.");
+    await expect(setPasswordWithLink(token, "short")).rejects.toThrow("Use at least 15 characters.");
     await db.insert(session).values({ id: `s-${run}-${serial}`, token: `t-${run}-${serial}`, userId: made.OsmlsUserId, expiresAt: new Date(Date.now() + 60_000) });
 
-    await setPasswordWithLink(token, "a-first-password");
-    expect(await verifies(made, "a-first-password")).toBe(true);
-    expect((await passwordHash(made))!.includes("a-first-password")).toBe(false);
+    await setPasswordWithLink(token, "a-first-password-set");
+    expect(await verifies(made, "a-first-password-set")).toBe(true);
+    expect((await passwordHash(made))!.includes("a-first-password-set")).toBe(false);
     expect(await db.select().from(session).where(eq(session.userId, made.OsmlsUserId))).toEqual([]);
     // Used once: it does not work again.
-    await expect(setPasswordWithLink(token, "a-second-password")).rejects.toThrow(REFUSED_LINK);
-    expect(await verifies(made, "a-first-password")).toBe(true);
+    await expect(setPasswordWithLink(token, "a-second-password-set")).rejects.toThrow(REFUSED_LINK);
+    expect(await verifies(made, "a-first-password-set")).toBe(true);
   });
 
   it("issues a new link on a reset, which ends the earlier one", async () => {
@@ -187,14 +187,14 @@ describe("password links", () => {
     const second = tokenOf(await sendPasswordLink(staff, made.MemberKey));
     expect(second).not.toBe(first);
     expect(await db.select().from(verification).where(eq(verification.value, made.OsmlsUserId))).toHaveLength(1);
-    await expect(setPasswordWithLink(first, "the-old-link-pw")).rejects.toThrow(REFUSED_LINK);
+    await expect(setPasswordWithLink(first, "the-old-link-password")).rejects.toThrow(REFUSED_LINK);
     expect(await passwordHash(made)).toBeNull();
-    await setPasswordWithLink(second, "the-new-link-pw");
-    expect(await verifies(made, "the-new-link-pw")).toBe(true);
+    await setPasswordWithLink(second, "the-new-link-password");
+    expect(await verifies(made, "the-new-link-password")).toBe(true);
     // A reset for someone who already has a password replaces it.
     const third = tokenOf(await sendPasswordLink(staff, made.MemberKey));
     await setPasswordWithLink(third, "a-replacement-pw");
-    expect(await verifies(made, "the-new-link-pw")).toBe(false);
+    expect(await verifies(made, "the-new-link-password")).toBe(false);
     expect(await verifies(made, "a-replacement-pw")).toBe(true);
   });
 

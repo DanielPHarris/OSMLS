@@ -4,6 +4,7 @@ import { nextCookies } from "better-auth/next-js";
 import { eq } from "drizzle-orm";
 import { db } from "../db";
 import * as schema from "../db/schema";
+import { MIN_PASSWORD_LENGTH } from "./rules/local";
 
 /**
  * Accounts are created by MLS staff processes (in 0.1, the seed script), never
@@ -19,12 +20,18 @@ export function createAuth(options: { allowSignUp?: boolean } = {}) {
     emailAndPassword: {
       enabled: true,
       disableSignUp: !options.allowSignUp,
-      minPasswordLength: 12,
+      // The rules are OSMLS's own (src/lib/password-rules.ts), and count each character once. The library counts
+      // some characters twice, so its limits are set where they cannot refuse what the rules allow: its shortest
+      // is never longer than the rules' count, and its longest is twice theirs.
+      minPasswordLength: MIN_PASSWORD_LENGTH,
+      maxPasswordLength: 256,
       // Setting a password through a link signs the member out everywhere else.
       revokeSessionsOnPasswordReset: true,
       // Whoever used the link is the member, so wrong guesses made before it no longer keep them out.
       onPasswordReset: async ({ user }) => {
         await db.delete(schema.signInAttempt).where(eq(schema.signInAttempt.Email, user.email.toLowerCase()));
+        // And the password they chose has just been checked against today's rules.
+        await db.update(schema.accountSecurity).set({ PasswordChangeRequired: false, ModificationTimestamp: new Date() }).where(eq(schema.accountSecurity.UserId, user.id));
       },
     },
     // Password links are kept only as hashes, so one cannot be read back from the database.

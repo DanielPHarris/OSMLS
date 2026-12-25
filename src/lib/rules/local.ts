@@ -43,7 +43,8 @@ export const MAX_UNCERTAIN_ALERT_SENDS = 3;
 export const PASSWORD_LINK_HOURS = 24;
 // How many links a member can have emailed to them within an hour by asking on the sign-in page.
 export const FORGOTTEN_LINKS_PER_HOUR = 3;
-export const MIN_PASSWORD_LENGTH = 12;
+// With no second step required at sign-in, NIST SP 800-63B-4 asks for 15.
+export const MIN_PASSWORD_LENGTH = 15;
 
 // Compliance flags.
 export const MAX_FLAGS_PER_MEMBER_PER_DAY = 20;
