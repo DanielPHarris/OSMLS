@@ -171,7 +171,8 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
   screens, not yet by a person. This is not a certification, and
   RESO's own tool was not run on the log.
 - Account security (roadmap item 13) is implemented and tested. A password must be at
-  least 15 characters and not a commonly used or breached one. A member changes their
+  least 15 characters and not a commonly used or breached one, checked inside the
+  installation. A member changes their
   own, and may add a second step at sign-in: a code from an authenticator app, with
   recovery codes, and a device of their own trusted for 30 days at a time. An MLS
   chooses who must have a second step. Staff see each account's sign-ins, lock down an
@@ -1100,14 +1101,15 @@ The maintainer has since added one phase:
     | Step | Delivers | Status |
     | --- | --- | --- |
     | 0 | A trial of the sign-in library's second step, called the way OSMLS calls the library, before anything was built on it | Done 2026-12-25 |
-    | 1 | What a password must be: 15 characters, not commonly used or breached, not the member's own name or address. A member changes their own. A password from older rules is replaced at the next sign-in | Built 2026-12-25 and reviewed |
+    | 1 | What a password must be: 15 characters, not commonly used or breached, not the member's own name or address. A member changes their own. A password from older rules that does not meet these is replaced at its owner's next sign-in; one that does is left alone | Built 2026-12-25 and reviewed |
     | 2 | A record of each account's sign-ins and security changes, which cannot be altered. Locking down an account believed stolen | Built 2026-12-25 and reviewed |
     | 3 | A second step at sign-in: an authenticator app, recovery codes, a trusted device, replacing and turning off, a reset by staff, and the MLS's rule about who must have one | Built 2026-12-25 and reviewed |
     | 4 | Instructions to the browser on every answer, guides for members, staff and installers, and the proofs | Headers and guides built 2026-12-25 and reviewed. Still to do: a walk through by hand, including a code scanned by a real phone |
 
     Rules across the phase:
-    - **Nothing a member types is sent anywhere to be checked.** The list of refused
-      passwords ships with OSMLS, as marks and not passwords. It was made from a public
+    - **A password is checked inside the installation, and is never sent to an outside
+      service to be checked.** The list of refused passwords ships with OSMLS, as marks
+      and not passwords. It was made from a public
       collection of 2015 and knows nothing chosen since: a floor, replaced with a release.
     - **No rules about capitals, digits or symbols, and no changes forced on a schedule.**
     - **A password that is merely too weak is not treated like one that is stolen.** The
@@ -1124,7 +1126,9 @@ The maintainer has since added one phase:
       passwords for the same address, and a right password does not start the count
       again: only a finished sign-in does.
     - **A trusted device gives a fresh code every 30 days,** counted from the last code
-      the account gave and not from its last sign-in. An MLS can switch trusted devices off.
+      the account gave and not from its last sign-in. The 30 days are the account's:
+      a code given on one device starts them again for every device the member has
+      trusted. An MLS can switch trusted devices off.
     - **Staff act on an account's security by the rule for everything else on it:**
       "Manage staff" for a staff account, "Manage members" otherwise, and never their own.
     - **OSMLS cannot check who someone is.** Before resetting a second step staff confirm
@@ -1135,8 +1139,12 @@ The maintainer has since added one phase:
     - **As installed, nothing is asked of anyone** beyond the password rules: a second
       step is each member's choice until the MLS requires it.
 
-    What was tried, and its limits. Automated tests drive the real screens through each
-    of these, including a member who has lost both password and authenticator. Three
+    What was tried, and its limits. Automated tests drive the real screens through
+    turning a second step on, signing in with it and with a recovery code, trusting and
+    forgetting a device, and a member who has lost their authenticator and their
+    recovery codes being let back in by staff. A member who has lost both their password
+    and their authenticator is covered by a test of the code beneath the screens, not
+    through them. Three
     things were shown by re-creating a state and not by doing two things at the same
     instant: a link from before a lock-down finishing after it, a second step replaced
     part-way, and a device trusted between a password link being sent and used. The
@@ -1150,12 +1158,13 @@ The maintainer has since added one phase:
     one is proposed.
 
     For anyone upgrading: a member whose password is shorter than 15 characters chooses
-    a new one at their next sign-in, and nobody is locked out. The secret an
+    a new one at their next sign-in, and nobody is locked out; a password that already meets
+    the rules is untouched. The secret an
     installation was set up with must not change afterwards, since authenticators'
     secrets are kept encrypted with it.
 
     Not included: passkeys and sign-in by fingerprint or face, which are to be proposed
-    separately; sign-in through another organization's; codes by text message or email; a
+    separately; single sign-on through another organization; codes by text message or email; a
     list of a member's trusted devices; a policy on which scripts a page may run; and an
     independent security review, which this phase had to come before.
 
