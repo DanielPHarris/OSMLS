@@ -27,7 +27,7 @@ test("staff holding every permission have one line, at any width, with letters a
   }
   // A name longer than there is room for is cut short. It pushes nothing out of place.
   await page.evaluate(() => {
-    const who = [...document.querySelectorAll("header span")].find((s) => s.textContent!.includes("MLS staff"))!;
+    const who = [...document.querySelectorAll("header a")].find((s) => s.textContent!.includes("MLS staff"))!;
     who.textContent = "Wilhelmina Montgomery-Featherstonehaugh of the Western Division · MLS staff".repeat(2);
   });
   for (const width of [1440, 800]) {
@@ -42,7 +42,7 @@ test("the administration menu opens, goes where it says, and closes", async ({ p
   const menu = page.locator("#admin-menu");
   await expect(menu).toBeHidden();
   await button.press("Enter");
-  await expect(menu.getByRole("link")).toHaveText(["Members", "Offices", "Flags", "Imports", "Data access", "Listing expiry", "Status changes", "Assistants", "Who sees a listing", "Settings", "Operations"]);
+  await expect(menu.getByRole("link")).toHaveText(["Members", "Offices", "Flags", "Imports", "Data access", "Sign-in security", "Listing expiry", "Status changes", "Assistants", "Who sees a listing", "Settings", "Operations"]);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(button).toBeFocused();

@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "../db";
-import { account, historyTransactional, member, office, session, signInAttempt, user, verification, type Member, type Property } from "../db/schema";
+import { account, accountSecurity, historyTransactional, member, office, session, signInAttempt, twoFactor, user, verification, type Member, type Property } from "../db/schema";
 import { can, canSeeMembers, capabilityOver } from "./access";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
@@ -10,7 +10,9 @@ import { CAPABILITIES, MEMBER_STATUSES, ROLES, inAnOffice, type Capability } fro
 import { MailError, appUrl, mailEnabled, sendMail } from "./mail";
 import { endAssistantsInvolving } from "./assistants";
 import { endPositionsNoLongerHeld, mayStillHold } from "./positions";
-import { FORGOTTEN_LINKS_PER_HOUR, MIN_PASSWORD_LENGTH, PASSWORD_LINK_HOURS } from "./rules/local";
+import { recordAccountEvent, type Source } from "./account-events";
+import { asStored, passwordProblem } from "./password-rules";
+import { FORGOTTEN_LINKS_PER_HOUR, PASSWORD_LINK_HOURS } from "./rules/local";
 
 /*
  * Member administration: adding members, and suspending or reinstating their
@@ -215,15 +217,22 @@ async function issuePasswordLink(
  * second connection while this transaction holds one: enough people asking at
  * once could then take every connection and wait for each other for ever.
  */
+/** What a link is kept under: its hash, as the sign-in library keeps it (src/lib/auth.ts, "hashed"). */
+const linkIdentifier = (token: string) => createHash("sha256").update(`reset-password:${token}`).digest("base64url");
+
 async function replacePasswordLink(tx: Tx, userId: string): Promise<string> {
   const token = randomBytes(32).toString("base64url");
+  const identifier = linkIdentifier(token);
   await tx.delete(verification).where(eq(verification.value, userId));
   await tx.insert(verification).values({
     id: randomUUID(),
     value: userId,
-    identifier: createHash("sha256").update(`reset-password:${token}`).digest("base64url"),
+    identifier,
     expiresAt: new Date(Date.now() + PASSWORD_LINK_HOURS * 60 * 60 * 1000),
   });
+  // On a locked-down account a link is only ever made by staff, or by the operator (a member cannot ask for one:
+  // sendForgottenPasswordLink). So this one, and no earlier one, is the link that may end the lock-down.
+  await tx.update(accountSecurity).set({ RecoveryLink: identifier, ModificationTimestamp: new Date() }).where(and(eq(accountSecurity.UserId, userId), eq(accountSecurity.LockedDown, true)));
   return `${appUrl()}/set-password/${token}`;
 }
 
@@ -247,6 +256,11 @@ export async function sendForgottenPasswordLink(input: unknown, options: { now?:
     const { emailedTo } = await issuePasswordLink(found.key, "forgotten", async (tx, target) => {
       // Read again in the turn: they may have been suspended, or have changed their address, since.
       if (target.MemberStatus !== "Active" || target.MemberEmail !== email) throw new NoLink();
+      // A locked-down account is not let back in by its mailbox alone, which may be in the same hands as its
+      // password was. Staff send the link, once they are satisfied of who they are dealing with. Whoever asked
+      // here is told nothing different.
+      const [security] = await tx.select({ locked: accountSecurity.LockedDown }).from(accountSecurity).where(eq(accountSecurity.UserId, target.OsmlsUserId));
+      if (security?.locked) throw new NoLink();
       const [{ sent }] = await tx
         .select({ sent: sql<number>`count(*)::int` })
         .from(historyTransactional)
@@ -298,6 +312,14 @@ export async function restoreAdministrator(input: unknown): Promise<{ member: Me
     await tx.delete(session).where(eq(session.userId, target.OsmlsUserId));
     await tx.delete(account).where(eq(account.userId, target.OsmlsUserId));
     await tx.delete(signInAttempt).where(eq(signInAttempt.Email, email));
+    // Their second step goes too: whoever runs this is on the server itself, and an administrator who has lost
+    // their authenticator has nobody else to reset it. Where the MLS asks one of staff, they set one up on the way in.
+    await tx.delete(twoFactor).where(eq(twoFactor.userId, target.OsmlsUserId));
+    await tx.update(user).set({ twoFactorEnabled: false }).where(eq(user.id, target.OsmlsUserId));
+    await tx
+      .update(accountSecurity)
+      .set({ SecondStepSetupPending: false, SecondStepSetupLink: null, SecondStepSetupLinkExpires: null, ModificationTimestamp: new Date() })
+      .where(eq(accountSecurity.UserId, target.OsmlsUserId));
     await record(tx, target, target, [{ field: "Password", previous: null, next: null, type: "Access Restored", reason: "By the operator's command, on the server." }]);
     return { member: target, link };
   });
@@ -379,9 +401,11 @@ export async function listMembers(actor: Member | null, filters: MemberFilters =
   if (!canSeeMembers(actor)) return null;
   const q = filters.q?.trim();
   const like = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : null;
-  return db
-    .select({ member, officeName: office.OfficeName })
+  const rows = await db
+    .select({ member, officeName: office.OfficeName, marked: user.twoFactorEnabled, proved: twoFactor.verified })
     .from(member)
+    .innerJoin(user, eq(user.id, member.OsmlsUserId))
+    .leftJoin(twoFactor, eq(twoFactor.userId, member.OsmlsUserId))
     .leftJoin(office, eq(office.OfficeKey, member.OfficeKey))
     .where(
       and(
@@ -392,6 +416,8 @@ export async function listMembers(actor: Member | null, filters: MemberFilters =
       ),
     )
     .orderBy(asc(member.MemberLastName), asc(member.MemberFirstName));
+  // Whether an account has a second step is part of its security, shown to whoever may act on that account: null for the rest.
+  return rows.map(({ marked, proved, ...row }) => ({ ...row, secondStep: can(actor, capabilityOver(row.member)) ? marked === true && proved === true : null }));
 }
 
 /** A member's administrative change record, newest first. Null for anyone who may not administer. */
@@ -495,6 +521,7 @@ export async function changeMemberEmail(actor: Member | null, key: unknown, inpu
       await tx.update(user).set({ email, updatedAt: new Date() }).where(eq(user.id, target.OsmlsUserId));
       await tx.update(member).set({ MemberEmail: email, ModificationTimestamp: new Date() }).where(eq(member.MemberKey, key));
       await tx.delete(verification).where(eq(verification.value, target.OsmlsUserId));
+      await endSetUpLink(tx, target.OsmlsUserId);
       await record(tx, by, target, [{ field: "MemberEmail", previous: target.MemberEmail, next: email, type: "Email Change" }]);
     });
   } catch (err) {
@@ -665,16 +692,168 @@ export async function setCapabilities(actor: Member | null, key: unknown, capabi
  * Sets a password with a one-time link. The sign-in library checks the link,
  * spends it, and ends the member's other sessions. Every refusal reads alike.
  */
-export async function setPasswordWithLink(token: unknown, password: unknown): Promise<void> {
-  if (typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
-    throw new ListingError(`Use at least ${MIN_PASSWORD_LENGTH} characters.`, { password: `Use at least ${MIN_PASSWORD_LENGTH} characters.` });
-  }
-  if (password.length > 128) throw new ListingError("Use 128 characters or fewer.", { password: "Use 128 characters or fewer." });
+export async function setPasswordWithLink(token: unknown, password: unknown, from?: Source): Promise<void> {
   const refused = new ListingError("This link does not work. It may have been used, replaced, or expired. Ask for a new one with “Forgot password?” on the sign-in page.");
+  // What is wrong with the password is said first, link or no link: it says nothing about the link.
+  const general = passwordProblem(password);
+  if (general) throw new ListingError(general, { password: general });
   if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw refused;
+  // The same rules as where a member changes their own, so the ones that need to know whose password it
+  // is are applied here too. Looking the link up does not spend it.
+  const held = await (await auth.$context).internalAdapter.findVerificationValue(`reset-password:${token}`);
+  if (!held || held.expiresAt < new Date()) throw refused;
+  const [whose] = await db.select({ email: user.email, name: member.MemberFullName }).from(user).leftJoin(member, eq(member.OsmlsUserId, user.id)).where(eq(user.id, held.value));
+  const own = passwordProblem(password, { email: whose?.email, name: whose?.name });
+  if (own) throw new ListingError(own, { password: own });
   try {
-    await auth.api.resetPassword({ body: { newPassword: password, token } });
+    await auth.api.resetPassword({ body: { newPassword: asStored(password as string), token } });
   } catch {
     throw refused;
   }
+  // A lock-down ends here and nowhere else, and only for the link staff sent to end it. A link from before the
+  // lock-down that was already being used when the account was locked can still finish setting a password; it
+  // ends nothing, and that password signs in nowhere while the lock-down stands (src/lib/sign-in.ts).
+  await db
+    .update(accountSecurity)
+    .set({ LockedDown: false, RecoveryLink: null, ModificationTimestamp: new Date() })
+    .where(and(eq(accountSecurity.UserId, held.value), eq(accountSecurity.LockedDown, true), eq(accountSecurity.RecoveryLink, linkIdentifier(token))));
+  await recordAccountEvent(db, { userId: held.value, kind: "Password set by link", from });
+}
+
+/**
+ * Forgets every device an account trusted, so that each is asked for a code at its next sign-in. The
+ * sign-in library keeps a trusted device, like a password link and a sign-in half done, as a row that
+ * names the account, under a hash that says nothing of which it is: so all of an account's rows go
+ * together. Whatever was half done is begun again, and an unused password link has to be sent again.
+ * It is done when the account's password changes, when its authenticator is replaced or reset, when
+ * it is locked down, and when its owner asks.
+ */
+export const forgetTrustedDevices = (on: Tx | typeof db, userId: string) => on.delete(verification).where(eq(verification.value, userId));
+
+/** What a link to set up a second step is kept under: its hash. The link itself is nowhere. */
+export const setUpLinkIdentifier = (token: string) => createHash("sha256").update(`second-step-set-up:${token}`).digest("base64url");
+
+export type SetUpLink = { emailedTo: string | null; link: string | null };
+
+/**
+ * Ends a link to set up a second step that has been sent and not used, as a password link is ended: when
+ * the address it went to is no longer the member's, and when their account is locked down. The account
+ * stays as it was, waiting to be set up; staff send a new link when they are sure of who they are dealing with.
+ */
+const endSetUpLink = (tx: Tx, userId: string) =>
+  tx.update(accountSecurity).set({ SecondStepSetupLink: null, SecondStepSetupLinkExpires: null, ModificationTimestamp: new Date() }).where(eq(accountSecurity.UserId, userId));
+
+/**
+ * For a member who has lost their authenticator and their recovery codes. Staff, having confirmed
+ * who they are dealing with, reset the second step:
+ *
+ * - the old authenticator and every old recovery code stop working, and every session ends;
+ * - from then on the account's password alone signs in nowhere;
+ * - a link is sent to the address the member signs in with, and works once, for as long as a
+ *   password link does. With that link AND their password they are let in, only as far as setting
+ *   a new authenticator up (signInWithSetUpLink, src/lib/second-step.ts).
+ *
+ * So neither the old password alone nor the mailbox alone can put a new phone on the account.
+ * Someone holding both can: that is who staff's check of identity is there to tell from the member,
+ * and OSMLS cannot make that check for them.
+ *
+ * The same staff may do it as may do anything else to that account, and nobody resets their own.
+ */
+export async function resetSecondStep(actor: Member | null, key: unknown, reason: unknown, confirmed: unknown, from?: Source): Promise<SetUpLink> {
+  if (!canSeeMembers(actor) || !isKey(key)) throw notFound();
+  const why = checkedReason(reason);
+  if (confirmed !== "yes") throw new ListingError("Confirm that you have checked who you are dealing with.", { confirmed: "Tick this to go on." });
+  const token = randomBytes(32).toString("base64url");
+  const target = await db.transaction(async (tx) => {
+    await takeAuthorityTurn(tx);
+    const [row] = await tx.select().from(member).where(eq(member.MemberKey, key)).for("update");
+    if (!row) throw notFound();
+    const by = await actingOver(tx, actor, row);
+    if (row.MemberKey === by.MemberKey) throw new ListingError("You cannot reset your own second step. Another member of staff can.");
+    const [has] = await tx
+      .select({ marked: user.twoFactorEnabled, pending: accountSecurity.SecondStepSetupPending })
+      .from(user)
+      .leftJoin(accountSecurity, eq(accountSecurity.UserId, user.id))
+      .where(eq(user.id, row.OsmlsUserId));
+    if (!has?.marked && !has?.pending) throw new ListingError("They have no second step to reset.");
+    await tx.delete(session).where(eq(session.userId, row.OsmlsUserId));
+    await forgetTrustedDevices(tx, row.OsmlsUserId);
+    // The secret and the codes go. The library's mark on the account stays, so that until the link is used
+    // sign-in asks this account for a code that nothing can give.
+    await tx.delete(twoFactor).where(eq(twoFactor.userId, row.OsmlsUserId));
+    await tx.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, row.OsmlsUserId));
+    const waiting = { SecondStepSetupPending: true, SecondStepSetupLink: setUpLinkIdentifier(token), SecondStepSetupLinkExpires: new Date(Date.now() + PASSWORD_LINK_HOURS * 60 * 60 * 1000) };
+    await tx
+      .insert(accountSecurity)
+      .values({ UserId: row.OsmlsUserId, ...waiting })
+      .onConflictDoUpdate({ target: accountSecurity.UserId, set: { ...waiting, ModificationTimestamp: new Date() } });
+    await record(tx, by, row, [{ field: "SecondStep", previous: null, next: null, type: "Second Step Reset", reason: why }]);
+    await recordAccountEvent(tx, { userId: row.OsmlsUserId, kind: "Second step reset by staff", by, from });
+    return row;
+  });
+  const link = `${appUrl()}/second-step/set-up/${token}`;
+  if (!mailEnabled()) return { emailedTo: null, link };
+  try {
+    await sendMail({
+      to: target.MemberEmail,
+      subject: "Set up two-step sign-in for OSMLS again",
+      text: [
+        `${target.MemberFullName}, MLS staff have reset the second step of your OSMLS sign-in. Your old authenticator and recovery codes no longer work.`,
+        "",
+        "To set up a new authenticator, open this link and enter your password:",
+        "",
+        link,
+        "",
+        `The link works once, for ${PASSWORD_LINK_HOURS} hours. If you did not ask for this, tell MLS staff at once: someone may be trying to get into your account.`,
+      ].join("\n"),
+    });
+  } catch (err) {
+    if (!(err instanceof MailError)) throw err;
+    // Whether or not it was delivered, staff are handed the link to pass on.
+    return { emailedTo: null, link };
+  }
+  return { emailedTo: target.MemberEmail, link: null };
+}
+
+/**
+ * For an account believed to be in someone else's hands. At once: every session ends, the
+ * password stops working, and any link to set one stops working, so that whoever holds the
+ * old password, or an old link, holds nothing. And it stays so: "Forgot password?" sends this
+ * account nothing while it is locked down, since the mailbox may be in the same hands. The
+ * member gets back in only by a link that staff send (sendPasswordLink), having satisfied
+ * themselves of who they are dealing with; if the mailbox is in doubt too, they change the
+ * sign-in address first. Using that link, and no other, is what ends the lock-down
+ * (setPasswordWithLink). While it stands the account is refused everywhere, whatever
+ * session or password it may somehow hold (src/lib/session.ts, src/lib/sign-in.ts).
+ * Their second step at sign-in, where they have one, is left as it is.
+ *
+ * Not the same as a password that is merely too weak for the rules, which its owner
+ * replaces at their next sign-in (src/lib/sign-in.ts): there the old password is trusted to
+ * reach the page that replaces it, and here it must not be.
+ *
+ * The same staff may do it as may do anything else to that account: "Manage staff" for a
+ * staff account, "Manage members" for anyone else. Nobody locks down their own.
+ */
+export async function lockDownAccount(actor: Member | null, key: unknown, reason: unknown, from?: Source): Promise<void> {
+  if (!canSeeMembers(actor) || !isKey(key)) throw notFound();
+  const why = checkedReason(reason);
+  await db.transaction(async (tx) => {
+    await takeAuthorityTurn(tx);
+    const [target] = await tx.select().from(member).where(eq(member.MemberKey, key)).for("update");
+    if (!target) throw notFound();
+    const by = await actingOver(tx, actor, target);
+    if (target.MemberKey === by.MemberKey) throw new ListingError("You cannot lock down your own account. Another member of staff can.");
+    await tx.delete(session).where(eq(session.userId, target.OsmlsUserId));
+    await tx.delete(account).where(eq(account.userId, target.OsmlsUserId));
+    await tx.delete(verification).where(eq(verification.value, target.OsmlsUserId));
+    await endSetUpLink(tx, target.OsmlsUserId);
+    await tx
+      .insert(accountSecurity)
+      .values({ UserId: target.OsmlsUserId, LockedDown: true, RecoveryLink: null })
+      // No link from before this moment may end it, whatever becomes of that link.
+      .onConflictDoUpdate({ target: accountSecurity.UserId, set: { LockedDown: true, RecoveryLink: null, ModificationTimestamp: new Date() } });
+    await record(tx, by, target, [{ field: "Password", previous: null, next: null, type: "Account Locked Down", reason: why }]);
+    // Where the member of staff was when they did it, as for anything else on the record.
+    await recordAccountEvent(tx, { userId: target.OsmlsUserId, kind: "Account locked down", by, from });
+  });
 }

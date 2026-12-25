@@ -1,0 +1,1 @@
+ALTER TABLE "OsmlsAccountSecurity" ADD COLUMN "LockedDown" boolean DEFAULT false NOT NULL;

@@ -604,6 +604,21 @@ export const user = pgTable("user", {
   image: text(),
   createdAt: timestamp().notNull().defaultNow(),
   updatedAt: timestamp().notNull().defaultNow(),
+  // The sign-in library's own mark that this account has a second step at sign-in.
+  twoFactorEnabled: boolean().default(false),
+});
+
+/** The sign-in library's table for a second step: the authenticator's secret and the recovery codes, both encrypted. */
+export const twoFactor = pgTable("twoFactor", {
+  id: text().primaryKey(),
+  secret: text().notNull(),
+  backupCodes: text().notNull(),
+  userId: text()
+    .notNull()
+    .references(() => user.id, { onDelete: "cascade" }),
+  verified: boolean().default(true),
+  failedVerificationCount: integer().default(0),
+  lockedUntil: timestamp(),
 });
 
 export const session = pgTable("session", {
@@ -927,6 +942,20 @@ export const visibilitySettings = pgTable("OsmlsVisibilitySettings", {
 });
 
 /**
+ * Who must have a second step at sign-in: this MLS's policy, kept like the others. A row for
+ * each change, never edited. Version 1, as installed, asks it of nobody.
+ */
+export const signInSettings = pgTable("OsmlsSignInSettings", {
+  Version: integer().primaryKey(),
+  SecondStepRequiredFor: text().notNull(),
+  // Whether a member may have a device of their own trusted, so that it is not asked for a code at every sign-in.
+  TrustedDevicesAllowed: boolean().notNull().default(true),
+  ChangedByMemberKey: uuid().references(() => member.MemberKey),
+  Reason: text(),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
+
+/**
  * Who may make each change of a listing's status: this MLS's policy, kept like
  * the expiry rules. A row for each change staff make, never edited, so that
  * what the rule was on any day can be read back. Version 1 is what OSMLS did
@@ -1090,6 +1119,59 @@ export type OperatingCondition = typeof operatingCondition.$inferSelect;
  * are deleted when that address signs in; otherwise, once a day old, the next
  * time anyone tries to sign in.
  */
+/**
+ * What an account must do before it can be used, kept apart from the member's
+ * record so that changing it is not a change to the member (it is no business
+ * of a feed's reader). No row means nothing is asked.
+ */
+export const accountSecurity = pgTable("OsmlsAccountSecurity", {
+  UserId: text()
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  // The password last typed at sign-in no longer meets the rules: a new one must be chosen before anything else.
+  PasswordChangeRequired: boolean().notNull().default(false),
+  // Staff locked the account down, believing it to be in someone else's hands. While this stands the member cannot
+  // ask for a password link themself: the mailbox it would go to may be in the same hands. It ends when a link
+  // sent by staff, who have satisfied themselves of who they are dealing with, is used.
+  LockedDown: boolean().notNull().default(false),
+  // The one link that may end the lock-down: the last that staff sent while it stood, by the same hash the link is
+  // kept under. A link from before the lock-down, used late, matches nothing here and ends nothing.
+  RecoveryLink: text(),
+  // Staff reset this account's second step. Until a new one is set up, its password alone signs in nowhere: only
+  // together with the one-time link below, kept by its hash, and only as far as setting one up.
+  SecondStepSetupPending: boolean().notNull().default(false),
+  SecondStepSetupLink: text(),
+  SecondStepSetupLinkExpires: timestamptz(),
+  // When this account last gave a code at sign-in, from its authenticator or a recovery code, or proved a new
+  // authenticator. A trusted device goes without a code only for so many days after this, however often it signs in.
+  SecondStepProvedAt: timestamptz(),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
+
+/**
+ * What has happened to an account: each sign-in and refusal, and each change to how it is
+ * protected. Kept so that staff can say when an account signed in and from where, and so
+ * that a member can spot a sign-in that was not theirs. A row is never changed, and can be
+ * removed only once it is older than it is kept for (a migration's trigger holds both).
+ */
+export const accountEvent = pgTable(
+  "OsmlsAccountEvent",
+  {
+    EventKey: bigserial({ mode: "number" }).primaryKey(),
+    UserId: text()
+      .notNull()
+      .references(() => user.id),
+    Kind: text().notNull(),
+    At: timestamptz().notNull().defaultNow(),
+    // As whatever stands in front of the installation reported them. Personal information: kept only as long as the row.
+    IpAddress: text(),
+    UserAgent: text(),
+    // The staff member who did it, where it was done to the account and not by its owner.
+    ByMemberKey: uuid().references(() => member.MemberKey),
+  },
+  (t) => [index("OsmlsAccountEvent_user").on(t.UserId, t.At), index("OsmlsAccountEvent_age").on(t.At)],
+);
+
 export const signInAttempt = pgTable(
   "OsmlsSignInAttempt",
   {

@@ -650,3 +650,49 @@ HTML or branded email, open and click tracking, bounce handling, staff screens f
 members' links, and text messages. How an unknown outcome is recognised depends on
 the mail library's error codes; anything not recognised as a refusal is treated as
 unknown.
+
+## Your account
+
+Your name at the top of every page opens your account.
+
+- **Change your password.** Type the one you have and a new one of at least 15
+  characters; a few words together are easier to remember than something short and
+  complicated. One that is commonly used or has appeared in a data breach is
+  refused, and so is your own name or email address. Changing it signs you out
+  everywhere else.
+- **A password from before the rules changed** still signs you in, and takes you
+  straight to this page to choose another before anything else opens.
+- **Recent sign-ins.** Each sign-in and each refused try, with when, from what
+  network address and in what browser. If one was not you, change your password
+  and tell MLS staff.
+- **Two-step sign-in.** With it on, signing in takes your password and then a
+  six-digit code from an authenticator app on your phone, so someone who learns
+  your password still cannot get in. Your MLS may require it.
+  - **Turning it on:** choose **Set up two-step sign-in**, give your password, scan
+    the code on the screen with the app (or type the key shown under it), save the
+    ten recovery codes somewhere away from your phone, and enter the code the app
+    shows. The scan code, the key and the recovery codes are shown only once.
+  - **On an iPhone** you need no app. Point the Camera at the code on the screen.
+    Passwords opens and says "Choose a password to add this verification code".
+    Choose the password you saved for your MLS. If it is not in the list, tap **+**
+    to add it. Your iPhone then shows the code under that password, and Safari can
+    fill it in for you when you sign in.
+  - **This takes a few minutes and some care the first time.** If your MLS does not
+    require it, it is your choice.
+  - **Trust this device.** On a computer or phone that is yours alone, tick this
+    when you enter a code. That device then signs in with your password alone.
+    Thirty days after you last entered a code, on any of your devices, it asks for
+    one once, and carries on. Entering a code on one device renews all the devices
+    you have trusted. **Forget every trusted device**, on this page, makes each of
+    them ask again: do it if one is lost.
+  - **Lost your phone?** Sign in with your password, choose to use a recovery code,
+    and enter one. Each works once. Then set up a new authenticator.
+  - **A new phone:** choose **Set up a new authenticator**. It asks for your
+    password and a current code or a recovery code. The old authenticator, its
+    recovery codes and your trusted devices stop working the moment you begin, so
+    finish it in one sitting: left half done, you will need MLS staff to reset it.
+  - **Lost your phone and your recovery codes?** Ask MLS staff to reset your second
+    step. They will confirm who you are, and you will be emailed a link. With that
+    link and your password you set up a new authenticator.
+  - **Turning it off** takes your password and a current code, and is not offered
+    where your MLS requires it.

@@ -37,7 +37,9 @@ export function PhoneMenu({ links, admin, who, signOut }: { links: MenuLink[]; a
             {admin.map(item)}
           </nav>
           <div className="flex items-center justify-between gap-3 border-t border-line bg-paper px-4 py-3 text-sm">
-            <span className="text-muted">{who}</span>
+            <Link href="/account" className="text-muted underline" onClick={() => setOpen(false)}>
+              {who}
+            </Link>
             {signOut}
           </div>
         </div>

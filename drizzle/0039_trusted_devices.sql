@@ -1,0 +1,1 @@
+ALTER TABLE "OsmlsSignInSettings" ADD COLUMN "TrustedDevicesAllowed" boolean DEFAULT true NOT NULL;

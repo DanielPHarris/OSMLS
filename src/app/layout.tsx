@@ -37,6 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         ...(can(current, "compliance") ? [{ href: "/admin/flags", label: "Flags" }] : []),
         ...(can(current, "imports") ? [{ href: "/admin/imports", label: "Imports" }] : []),
         ...(can(current, "data") ? [{ href: "/admin/data-access", label: "Data access" }] : []),
+        ...(can(current, "staff") ? [{ href: "/admin/sign-in", label: "Sign-in security" }] : []),
         ...(isStaff(current) ? [{ href: "/admin/expiration", label: "Listing expiry" }] : []),
         ...(can(current, "settings")
           ? [{ href: "/admin/status-changes", label: "Status changes" }, { href: "/admin/assistants", label: "Assistants" }, { href: "/admin/listing-visibility", label: "Who sees a listing" }, { href: "/admin/settings", label: "Settings" }, { href: "/admin/operations", label: "Operations" }]
@@ -65,9 +66,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 </nav>
                 {/* A long name is cut short before anything is pushed to a second line. */}
                 <div className="ml-auto flex min-w-0 items-center gap-3 whitespace-nowrap text-sm max-md:hidden">
-                  <span className="truncate text-muted" title={who}>
+                  <Link href="/account" className="truncate text-muted hover:underline" title={`${who}. Your account`}>
                     {who}
-                  </span>
+                  </Link>
                   {signOutButton}
                 </div>
                 <PhoneMenu links={links} admin={admin} who={who} signOut={signOutButton} />

@@ -43,7 +43,13 @@ export const MAX_UNCERTAIN_ALERT_SENDS = 3;
 export const PASSWORD_LINK_HOURS = 24;
 // How many links a member can have emailed to them within an hour by asking on the sign-in page.
 export const FORGOTTEN_LINKS_PER_HOUR = 3;
-export const MIN_PASSWORD_LENGTH = 12;
+// With no second step required at sign-in, NIST SP 800-63B-4 asks for 15.
+export const MIN_PASSWORD_LENGTH = 15;
+// How long the record of an account's sign-ins and security changes is kept. The database refuses to delete a
+// younger row, by a number of days written in the migration that made the table: change both together.
+export const ACCOUNT_EVENTS_KEPT_DAYS = 365;
+// How long after an account last gave a code a trusted device may sign in without one. Signing in does not restart it.
+export const TRUSTED_DEVICE_DAYS = 30;
 
 // Compliance flags.
 export const MAX_FLAGS_PER_MEMBER_PER_DAY = 20;
