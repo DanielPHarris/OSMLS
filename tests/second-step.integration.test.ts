@@ -24,7 +24,7 @@ import { accountEvent, accountSecurity, member, session, signInAttempt, twoFacto
 import { getAccountEvents, secondStepOf } from "../src/lib/account-events";
 import { auth } from "../src/lib/auth";
 import { consumerFor, createDataConsumer, revokeDataConsumer } from "../src/lib/data-exchange";
-import { createMember, listMembers, lockDownAccount, resetSecondStep, restoreAdministrator, sendPasswordLink, setCapabilities, setPasswordWithLink } from "../src/lib/members";
+import { changeMemberEmail, createMember, listMembers, lockDownAccount, resetSecondStep, restoreAdministrator, sendPasswordLink, setCapabilities, setPasswordWithLink } from "../src/lib/members";
 import { completeSecondStep, confirmSecondStep, signInWithSetUpLink, startSecondStep, turnOffSecondStep } from "../src/lib/second-step";
 import { getCurrentMember, getMemberSettingUp } from "../src/lib/session";
 import { cookiesSet, signInWithPassword } from "../src/lib/sign-in";
@@ -226,7 +226,17 @@ describe("replacing an authenticator", () => {
   it("cancels the old one and its recovery codes at once, and the password alone opens nothing at any moment", async () => {
     const { m, key: oldKey, codes: oldCodes } = await withSecondStep();
     await browserOf(m, oldKey);
-    const setUp = await startSecondStep(PASSWORD);
+    // An open session and the password are not enough to change how the account is protected.
+    const needs = "To replace your authenticator, give a current code from it, or one of your recovery codes.";
+    expect(await said(startSecondStep(PASSWORD))).toContain(needs);
+    expect(await said(startSecondStep(PASSWORD, ""))).toContain(needs);
+    expect(await said(startSecondStep(PASSWORD, wrongCodeFor(oldKey)))).toContain("That code is not right.");
+    expect(await said(startSecondStep(PASSWORD, "not-a-recovery-code"))).toContain("That code is not right.");
+    expect(await said(startSecondStep("not my password at all", codeFor(oldKey)))).toBe("That is not your password.");
+    // Nothing was cancelled by any of that.
+    expect(await secondStepOf(m.OsmlsUserId)).toBe("on");
+    await forget(m);
+    const setUp = await startSecondStep(PASSWORD, codeFor(oldKey));
     expect(setUp.replacing).toBe(true);
     expect(setUp.key).not.toBe(oldKey);
     expect(setUp.recoveryCodes.some((code) => oldCodes.includes(code))).toBe(false);
@@ -255,6 +265,23 @@ describe("replacing an authenticator", () => {
     expect((await completeSecondStep(codeFor(setUp.key), "code", { marker: again })).ok).toBe(true);
     again = await passwordStep(m);
     expect((await completeSecondStep(setUp.recoveryCodes[0], "recovery", { marker: again })).ok).toBe(true);
+  });
+});
+
+describe("replacing an authenticator after losing the phone", () => {
+  it("takes the password and a recovery code, which is spent by it", async () => {
+    const { m, codes } = await withSecondStep();
+    // Signed in with one recovery code; a second proves who they are for the replacement.
+    const marker = await passwordStep(m);
+    const done = await auth.api.verifyBackupCode({ body: { code: codes[0]! }, headers: { cookie: marker }, returnHeaders: true });
+    request.cookie = cookiesSet(done.headers);
+    await forget(m);
+    expect(await said(startSecondStep(PASSWORD, codes[0]))).toContain("That code is not right.");
+    await forget(m);
+    const setUp = await startSecondStep(PASSWORD, codes[1]);
+    expect(setUp.replacing).toBe(true);
+    await confirmSecondStep(codeFor(setUp.key));
+    expect(await secondStepOf(m.OsmlsUserId)).toBe("on");
   });
 });
 
@@ -337,6 +364,25 @@ describe("a second step reset by staff", () => {
     const again = await passwordStep(m);
     expect((await completeSecondStep(codeFor(oldKey), "code", { marker: again })).ok).toBe(false);
     expect((await completeSecondStep(codeFor(setUp.key), "code", { marker: again })).ok).toBe(true);
+  });
+
+  it("has its link ended when the member's sign-in address changes, and when their account is locked down", async () => {
+    const refused = "This link and password do not open the account.";
+    const { m } = await withSecondStep();
+    // Sent to an address that then turns out not to be safe: staff change it. The link that went there is dead.
+    const sentToOld = tokenOf(await resetSecondStep(staff, m.MemberKey, "lost phone", "yes"));
+    const moved = `two-step-${run}-moved@osmls.example`;
+    await changeMemberEmail(staff, m.MemberKey, moved);
+    expect(await said(signInWithSetUpLink(sentToOld, PASSWORD))).toContain(refused);
+    expect([await sessions(m), await secondStepOf(m.OsmlsUserId)]).toEqual([0, "waiting"]);
+    // Still waiting, and the password alone still opens nothing. A link staff send now works.
+    const sentToNew = tokenOf(await resetSecondStep(staff, m.MemberKey, "address changed", "yes"));
+    // Locked down before it is used: that link is dead too.
+    await lockDownAccount(staff, m.MemberKey, "test");
+    expect(await said(signInWithSetUpLink(sentToNew, PASSWORD))).toContain(refused);
+    expect(await sessions(m)).toBe(0);
+    const [security] = await db.select().from(accountSecurity).where(eq(accountSecurity.UserId, m.OsmlsUserId));
+    expect([security!.SecondStepSetupLink, security!.SecondStepSetupLinkExpires, security!.SecondStepSetupPending, security!.LockedDown]).toEqual([null, null, true, true]);
   });
 
   it("leaves someone who used the link and did not finish needing staff again, not a way in", async () => {

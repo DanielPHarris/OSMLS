@@ -521,6 +521,7 @@ export async function changeMemberEmail(actor: Member | null, key: unknown, inpu
       await tx.update(user).set({ email, updatedAt: new Date() }).where(eq(user.id, target.OsmlsUserId));
       await tx.update(member).set({ MemberEmail: email, ModificationTimestamp: new Date() }).where(eq(member.MemberKey, key));
       await tx.delete(verification).where(eq(verification.value, target.OsmlsUserId));
+      await endSetUpLink(tx, target.OsmlsUserId);
       await record(tx, by, target, [{ field: "MemberEmail", previous: target.MemberEmail, next: email, type: "Email Change" }]);
     });
   } catch (err) {
@@ -725,6 +726,14 @@ export const setUpLinkIdentifier = (token: string) => createHash("sha256").updat
 export type SetUpLink = { emailedTo: string | null; link: string | null };
 
 /**
+ * Ends a link to set up a second step that has been sent and not used, as a password link is ended: when
+ * the address it went to is no longer the member's, and when their account is locked down. The account
+ * stays as it was, waiting to be set up; staff send a new link when they are sure of who they are dealing with.
+ */
+const endSetUpLink = (tx: Tx, userId: string) =>
+  tx.update(accountSecurity).set({ SecondStepSetupLink: null, SecondStepSetupLinkExpires: null, ModificationTimestamp: new Date() }).where(eq(accountSecurity.UserId, userId));
+
+/**
  * For a member who has lost their authenticator and their recovery codes. Staff, having confirmed
  * who they are dealing with, reset the second step:
  *
@@ -826,6 +835,7 @@ export async function lockDownAccount(actor: Member | null, key: unknown, reason
     await tx.delete(session).where(eq(session.userId, target.OsmlsUserId));
     await tx.delete(account).where(eq(account.userId, target.OsmlsUserId));
     await tx.delete(verification).where(eq(verification.value, target.OsmlsUserId));
+    await endSetUpLink(tx, target.OsmlsUserId);
     await tx
       .insert(accountSecurity)
       .values({ UserId: target.OsmlsUserId, LockedDown: true, RecoveryLink: null })

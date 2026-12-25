@@ -123,22 +123,42 @@ async function tryAtPassword(userId: string): Promise<string> {
 
 export type SecondStepSetUp = { uri: string; key: string; recoveryCodes: string[]; replacing: boolean };
 
+const NEEDS_PROOF = "To replace your authenticator, give a current code from it, or one of your recovery codes. If you have neither, ask MLS staff to reset your second step.";
+
 /**
  * Begins setting up an authenticator: for a member who has none, or to replace the one they have.
- * Asks for their password. Replacing cancels the old authenticator and every old recovery code at
- * this moment, not when the new one is proved, so there is never an old one working beside a new.
- * Until the new one is proved, sign-in asks for a code nothing can give: the member finishes here,
- * in the session they are in, or asks MLS staff to reset it.
+ *
+ * It asks for their password. To replace one that is set up and working it asks, besides, for a
+ * current code from it or one of its recovery codes: an open session and a password are not enough
+ * to change how an account is protected. Someone with neither goes to MLS staff (resetSecondStep,
+ * src/lib/members.ts).
+ *
+ * Replacing cancels the old authenticator and every old recovery code at this moment, not when the
+ * new one is proved, so there is never an old one working beside a new. Until the new one is
+ * proved, sign-in asks for a code nothing can give: the member finishes here, in the session they
+ * are in, or asks MLS staff to reset it.
  */
-export async function startSecondStep(password: unknown): Promise<SecondStepSetUp> {
-  const { current } = await getMemberSettingUp();
+export async function startSecondStep(password: unknown, proof?: unknown): Promise<SecondStepSetUp> {
+  const { current, hasSecondStep } = await getMemberSettingUp();
   if (typeof password !== "string" || !password) throw new ListingError("Type your password.", { password: "Type your password." });
+  const asked = await headers();
   const address = await tryAtPassword(current.OsmlsUserId);
   // Before anything is cancelled.
   if (!(await passwordIs(current.OsmlsUserId, password))) throw new ListingError(WRONG_PASSWORD, { password: WRONG_PASSWORD });
+  if (hasSecondStep) {
+    const given = typed(proof);
+    if (!given) throw new ListingError(NEEDS_PROOF, { proof: "Give a code." });
+    try {
+      // Six digits is a code from the app; anything else is taken as a recovery code, and is spent by this.
+      if (/^\d{6}$/.test(given)) await auth.api.verifyTOTP({ body: { code: given }, headers: asked });
+      else await auth.api.verifyBackupCode({ body: { code: given }, headers: asked });
+    } catch {
+      throw new ListingError("That code is not right. Give a current code from your authenticator, or a recovery code you have not used.", { proof: "That code is not right." });
+    }
+  }
   await forgetAttempts(address);
   const cancelled = await db.update(twoFactor).set({ verified: false }).where(eq(twoFactor.userId, current.OsmlsUserId)).returning({ id: twoFactor.id });
-  const made = await auth.api.enableTwoFactor({ body: { password }, headers: await headers() });
+  const made = await auth.api.enableTwoFactor({ body: { password }, headers: asked });
   if (made.method !== "totp") throw new Error("The sign-in library did not set up an authenticator.");
   return { uri: made.totpURI, key: new URL(made.totpURI).searchParams.get("secret")!, recoveryCodes: made.backupCodes, replacing: cancelled.length > 0 };
 }

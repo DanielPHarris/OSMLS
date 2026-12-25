@@ -25,6 +25,13 @@ export function SecondStepSetUp({ replacing }: { replacing: boolean }) {
           Your password
           <input name="password" type="password" required autoComplete="current-password" className="field w-full" />
         </label>
+        {replacing && (
+          <label className="label block">
+            A current code from your authenticator, or one of your recovery codes
+            <input name="proof" required autoComplete="one-time-code" className="field w-full font-mono tracking-widest" aria-invalid={!!begun.errors?.proof} />
+            <span className="mt-1 block text-sm font-normal text-muted">Have neither? Ask MLS staff to reset your second step.</span>
+          </label>
+        )}
         <div className="flex justify-end">
           <button className="btn" disabled={beginning}>
             {beginning ? "Starting…" : replacing ? "Set up a new authenticator" : "Set up two-step sign-in"}

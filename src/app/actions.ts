@@ -75,7 +75,7 @@ export async function finishSignIn(_prev: FormState, formData: FormData): Promis
 /** A member begins setting up an authenticator, with their password. What comes back is shown once. */
 export async function beginSecondStep(_prev: FormState, formData: FormData): Promise<FormState> {
   try {
-    return { setUp: await startSecondStep(formData.get("password")) };
+    return { setUp: await startSecondStep(formData.get("password"), formData.get("proof")) };
   } catch (err) {
     if (err instanceof ListingError) return { message: err.message, errors: err.fieldErrors };
     throw err;

@@ -98,6 +98,16 @@ test("a member turns on two-step sign-in, signs in with it, loses it, and is let
   await theirs.goto("/search");
   await expect(theirs).toHaveURL(/\/search/);
 
+  // To replace a working authenticator they are asked for a current code besides their password.
+  await theirs.goto("/account");
+  await theirs.getByRole("link", { name: /Set up a new authenticator/ }).click();
+  const replace = theirs.getByTestId("second-step-set-up");
+  await replace.getByLabel("Your password").fill(PASSWORD);
+  await replace.getByLabel("A current code from your authenticator, or one of your recovery codes").fill(wrongCodeFor(first.key));
+  await replace.getByRole("button", { name: "Set up a new authenticator" }).click();
+  await expect(replace.getByRole("alert")).toContainText("That code is not right.");
+  await expect(replace.getByTestId("second-step-key")).toHaveCount(0);
+
   // Signing in now takes the password and then a code. After the password alone, nobody is signed in.
   await signOut(theirs);
   await password(theirs, EMAIL, PASSWORD);
