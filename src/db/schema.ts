@@ -948,6 +948,8 @@ export const visibilitySettings = pgTable("OsmlsVisibilitySettings", {
 export const signInSettings = pgTable("OsmlsSignInSettings", {
   Version: integer().primaryKey(),
   SecondStepRequiredFor: text().notNull(),
+  // Whether a member may have a device of their own trusted, so that it is not asked for a code at every sign-in.
+  TrustedDevicesAllowed: boolean().notNull().default(true),
   ChangedByMemberKey: uuid().references(() => member.MemberKey),
   Reason: text(),
   ModificationTimestamp: timestamptz().notNull().defaultNow(),

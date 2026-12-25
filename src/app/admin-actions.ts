@@ -109,7 +109,7 @@ export async function resetSecondStepAction(key: string, _previous: MemberFormSt
 export async function saveSignInSettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {
   const current = await getCurrentMember();
   try {
-    await saveSignInSettings(current, formData.get("secondStepRequiredFor"), basedOn, formData.get("reason"));
+    await saveSignInSettings(current, formData.get("secondStepRequiredFor"), formData.get("trustedDevicesAllowed"), basedOn, formData.get("reason"));
   } catch (err) {
     return { ...failure(err), startOver: err instanceof SettingsMovedOn };
   } finally {

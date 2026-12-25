@@ -22,12 +22,13 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { db, pool } from "../src/db";
-import { accountEvent, accountSecurity, member, session, signInAttempt, twoFactor, user, type Member } from "../src/db/schema";
+import { accountEvent, accountSecurity, member, session, signInAttempt, twoFactor, user, verification, type Member } from "../src/db/schema";
+import { changeOwnPassword } from "../src/lib/account";
 import { getAccountEvents, secondStepOf } from "../src/lib/account-events";
 import { auth } from "../src/lib/auth";
 import { consumerFor, createDataConsumer, revokeDataConsumer } from "../src/lib/data-exchange";
 import { changeMemberEmail, createMember, listMembers, lockDownAccount, resetSecondStep, restoreAdministrator, sendPasswordLink, setCapabilities, setPasswordWithLink } from "../src/lib/members";
-import { completeSecondStep, confirmSecondStep, signInWithSetUpLink, startSecondStep, turnOffSecondStep } from "../src/lib/second-step";
+import { completeSecondStep, confirmSecondStep, forgetOwnTrustedDevices, signInWithSetUpLink, startSecondStep, turnOffSecondStep } from "../src/lib/second-step";
 import { getCurrentMember, getMemberSettingUp } from "../src/lib/session";
 import { cookiesSet, signInWithPassword } from "../src/lib/sign-in";
 import { latestSignInSettings, saveSignInSettings } from "../src/lib/sign-in-settings";
@@ -118,7 +119,7 @@ afterAll(async () => {
   process.env.SMTP_URL = smtp;
   // As installed, for whatever runs next.
   const now = await latestSignInSettings();
-  if (now.secondStepRequiredFor !== "nobody") await saveSignInSettings(staff, "nobody", now.version, "after the tests");
+  if (now.secondStepRequiredFor !== "nobody" || !now.trustedDevicesAllowed) await saveSignInSettings(staff, "nobody", "yes", now.version, "after the tests");
   await db.update(member).set({ MemberStatus: "Inactive" }).where(like(member.MemberMlsId, `S${run}-%`));
   await db.delete(signInAttempt).where(like(signInAttempt.Email, `%${run}%`));
   await pool.end();
@@ -163,7 +164,7 @@ describe("signing in with a second step", () => {
     request.cookie = "";
     expect(await completeSecondStep(wrongCodeFor(key), "code", { marker })).toEqual({ ok: false, reason: "wrong-code" });
     expect([await sessions(m), await lastEvent(m)]).toEqual([0, "Sign-in refused: wrong code"]);
-    expect(await completeSecondStep(codeFor(key), "code", { marker })).toEqual({ ok: true, mustChangePassword: false });
+    expect(await completeSecondStep(codeFor(key), "code", { marker })).toMatchObject({ ok: true, mustChangePassword: false });
     expect([await sessions(m), await lastEvent(m), await tries(m)]).toEqual([1, "Signed in", 0]);
     // A code with no password before it finishes nothing.
     expect(await completeSecondStep(codeFor(key), "code", {})).toEqual({ ok: false, reason: "start-over" });
@@ -217,11 +218,11 @@ describe("signing in with a second step", () => {
     expect(await completeSecondStep(codes[0], "recovery", {})).toEqual({ ok: false, reason: "start-over" });
     expect(await sessions(m)).toBe(0);
     let marker = await passwordStep(m);
-    expect(await completeSecondStep(codes[0], "recovery", { marker })).toEqual({ ok: true, mustChangePassword: false });
+    expect(await completeSecondStep(codes[0], "recovery", { marker })).toMatchObject({ ok: true, mustChangePassword: false });
     expect([await sessions(m), await lastEvent(m)]).toEqual([1, "Signed in with a recovery code"]);
     marker = await passwordStep(m);
     expect(await completeSecondStep(codes[0], "recovery", { marker })).toEqual({ ok: false, reason: "wrong-code" });
-    expect(await completeSecondStep(codes[1], "recovery", { marker })).toEqual({ ok: true, mustChangePassword: false });
+    expect(await completeSecondStep(codes[1], "recovery", { marker })).toMatchObject({ ok: true, mustChangePassword: false });
   });
 
   it("still asks for it after a password is set by link, and the link signs nobody in", async () => {
@@ -450,14 +451,121 @@ describe("a second step reset by staff", () => {
   });
 });
 
+describe("a device the member trusts", () => {
+  /** Signs in with the password and a code, ticking "Trust this device". Returns what the browser then carries. */
+  async function trusting(m: Member, key: string, password = PASSWORD) {
+    const marker = await passwordStep(m, password);
+    const done = await completeSecondStep(codeFor(key), "code", { marker, trust: true });
+    if (!done.ok) throw new Error(`expected to sign in, got ${JSON.stringify(done)}`);
+    return done.cookies;
+  }
+  const signIn = (m: Member, cookie?: string, password = PASSWORD) => signInWithPassword(m.MemberEmail, password, { cookie });
+  const asksForCode = async (m: Member, cookie?: string, password = PASSWORD) => {
+    const result = await signIn(m, cookie, password);
+    await forget(m);
+    return !result.ok && result.reason === "second-step";
+  };
+
+  it("signs in with the password alone, on that device and no other, and still not without the password", async () => {
+    const { m, key } = await withSecondStep();
+    const cookie = await trusting(m, key);
+    expect(cookie).toMatch(/trust_device/);
+    const before = await sessions(m);
+    expect(await signIn(m, cookie)).toEqual({ ok: true, mustChangePassword: false });
+    expect([await sessions(m), await lastEvent(m), await tries(m)]).toEqual([before + 1, "Signed in on a trusted device", 0]);
+    // Another browser, with no mark, is asked for a code. So is one that did not tick the box.
+    expect(await asksForCode(m)).toBe(true);
+    const marker = await passwordStep(m);
+    const plain = await completeSecondStep(codeFor(key), "code", { marker });
+    expect(plain.ok && plain.cookies).not.toMatch(/trust_device/);
+    // The mark is not a way in by itself: the password is still needed, and a wrong one is refused and counted.
+    expect(await signIn(m, cookie, "not the password at all")).toEqual({ ok: false, reason: "no-match" });
+    expect(await tries(m)).toBe(1);
+    // Nor is it another member's.
+    const { m: other } = await withSecondStep();
+    expect(await asksForCode(other, cookie)).toBe(true);
+  });
+
+  it("is trusted for 30 days from the last sign-in on it, and no longer", async () => {
+    const { m, key } = await withSecondStep();
+    const cookie = await trusting(m, key);
+    // The library keeps a trusted device as a row that runs out. Thirty days from now, to within a minute.
+    const rows = await db.select().from(verification).where(eq(verification.value, m.OsmlsUserId));
+    const until = Math.max(...rows.map((row) => row.expiresAt.getTime()));
+    expect(Math.abs(until - (Date.now() + 30 * 24 * 60 * MINUTE))).toBeLessThan(MINUTE);
+    await db.update(verification).set({ expiresAt: new Date(Date.now() - MINUTE) }).where(eq(verification.value, m.OsmlsUserId));
+    expect(await asksForCode(m, cookie)).toBe(true);
+  });
+
+  it("is trusted no longer once the account's protection changes: password, authenticator, a reset, a lock-down, or the member's own word", async () => {
+    // The member changes their own password.
+    let { m, key } = await withSecondStep();
+    let cookie = await trusting(m, key);
+    await browserOf(m, key);
+    await changeOwnPassword(PASSWORD, "a second password for two steps");
+    expect(await asksForCode(m, cookie, "a second password for two steps")).toBe(true);
+
+    // They replace their authenticator.
+    ({ m, key } = await withSecondStep());
+    cookie = await trusting(m, key);
+    await browserOf(m, key);
+    const setUp = await startSecondStep(PASSWORD, codeFor(key));
+    await confirmSecondStep(codeFor(setUp.key));
+    request.cookie = "";
+    expect(await asksForCode(m, cookie)).toBe(true);
+
+    // Staff reset their second step: the password and the old mark together open nothing.
+    ({ m, key } = await withSecondStep());
+    cookie = await trusting(m, key);
+    await resetSecondStep(staff, m.MemberKey, "lost phone", "yes");
+    const afterReset = await signIn(m, cookie);
+    expect(afterReset.ok).toBe(false);
+    expect(await sessions(m)).toBe(0);
+    await forget(m);
+
+    // Staff lock the account down, and then let the member back in.
+    ({ m, key } = await withSecondStep());
+    cookie = await trusting(m, key);
+    await lockDownAccount(staff, m.MemberKey, "test");
+    await setPasswordWithLink(tokenOf(await sendPasswordLink(staff, m.MemberKey)), "chosen after the lock-down");
+    expect(await asksForCode(m, cookie, "chosen after the lock-down")).toBe(true);
+
+    // The member says so, from their account page.
+    ({ m, key } = await withSecondStep());
+    cookie = await trusting(m, key);
+    await browserOf(m, key);
+    await forgetOwnTrustedDevices();
+    expect(await lastEvent(m)).toBe("Trusted devices forgotten");
+    request.cookie = "";
+    expect(await asksForCode(m, cookie)).toBe(true);
+  });
+
+  it("is not offered, and is not honoured where it was given before, once the MLS switches it off", async () => {
+    const { m, key } = await withSecondStep();
+    const cookie = await trusting(m, key);
+    try {
+      await saveSignInSettings(staff, "nobody", "no", (await latestSignInSettings()).version, "for the test");
+      // A device trusted before is asked for a code.
+      expect(await asksForCode(m, cookie)).toBe(true);
+      // And ticking the box now gives no mark.
+      const marker = await passwordStep(m);
+      const done = await completeSecondStep(codeFor(key), "code", { marker, trust: true });
+      expect(done.ok && done.cookies).not.toMatch(/trust_device/);
+    } finally {
+      await saveSignInSettings(staff, "nobody", "yes", (await latestSignInSettings()).version, "after the test");
+    }
+  });
+});
+
 describe("the MLS's rule about who must have a second step", () => {
-  const set = async (to: "nobody" | "staff" | "everyone", by = staff) => saveSignInSettings(by, to, (await latestSignInSettings()).version, "for the test");
+  const set = async (to: "nobody" | "staff" | "everyone", by = staff, trusted: "yes" | "no" = "yes") => saveSignInSettings(by, to, trusted, (await latestSignInSettings()).version, "for the test");
 
   it("is changed only by whoever manages staff, with a reason, and is kept as a record", async () => {
     const managesSettings = await add("staff", ["settings", "members"]);
     expect(await said(set("staff", managesSettings))).toBe("Not found.");
-    expect(await said(saveSignInSettings(staff, "staff", (await latestSignInSettings()).version, ""))).toBe("Give a reason.");
-    expect(await said(saveSignInSettings(staff, "some", (await latestSignInSettings()).version, "x"))).toBe("Choose who must have a second step.");
+    expect(await said(saveSignInSettings(staff, "staff", "yes", (await latestSignInSettings()).version, ""))).toBe("Give a reason.");
+    expect(await said(saveSignInSettings(staff, "some", "yes", (await latestSignInSettings()).version, "x"))).toBe("Choose who must have a second step.");
+    expect(await said(saveSignInSettings(staff, "nobody", "perhaps", (await latestSignInSettings()).version, "x"))).toBe("Choose whether a device may be trusted.");
     expect((await latestSignInSettings()).secondStepRequiredFor).toBe("nobody");
   });
 

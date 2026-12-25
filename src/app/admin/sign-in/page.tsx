@@ -45,6 +45,20 @@ export default async function SignInSettingsPage() {
             ))}
             <FieldError name="secondStepRequiredFor" />
           </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="label">May a member have a device of their own trusted for 30 days?</legend>
+            {(["yes", "no"] as const).map((answer) => (
+              <label key={answer} className="flex items-start gap-2 text-sm">
+                <input type="radio" name="trustedDevicesAllowed" value={answer} defaultChecked={settings.trustedDevicesAllowed === (answer === "yes")} className="mt-1" />
+                <span>
+                  {answer === "yes"
+                    ? "Yes. At the code, a member may tick “Trust this device”: that browser then signs in with their password alone, for 30 days from their last sign-in on it."
+                    : "No. A code is asked at every sign-in. Devices trusted before are trusted no longer, from the moment this is saved."}
+                </span>
+              </label>
+            ))}
+            <FieldError name="trustedDevicesAllowed" />
+          </fieldset>
           <label className="label block">
             Reason for the change
             <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
@@ -66,7 +80,9 @@ export default async function SignInSettingsPage() {
                 <strong>Version {h.version}</strong> <span className="text-muted">{formatDateTime(h.at)}</span>
                 {h.by ? ` · ${h.by}` : " · As installed"}
               </p>
-              <p>Required of: {SECOND_STEP_REQUIRED_LABELS[h.secondStepRequiredFor]}</p>
+              <p>
+                Required of: {SECOND_STEP_REQUIRED_LABELS[h.secondStepRequiredFor]}. Trusted devices: {h.trustedDevicesAllowed ? "allowed" : "not allowed"}.
+              </p>
               {h.reason && <p className="text-muted">{h.reason}</p>}
             </li>
           ))}

@@ -8,6 +8,7 @@ import { browserInBrief, ownRecentSignIns } from "@/lib/account-events";
 import { mlsTimes } from "@/lib/market-time";
 import { getMemberChoosingPassword } from "@/lib/session";
 import { latestSignInSettings, secondStepAskedOf } from "@/lib/sign-in-settings";
+import { ForgetDevices } from "@/components/forget-devices";
 import { TurnOffSecondStep } from "@/components/turn-off-second-step";
 import { redirect } from "next/navigation";
 
@@ -25,7 +26,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   if (!mustChangePassword && mustSetUpSecondStep) redirect("/account/second-step");
   const what = (await searchParams).changed;
   const changed = what === "password" && !mustChangePassword;
-  const secondStepAsked = secondStepAskedOf(current, await latestSignInSettings());
+  const signInRule = await latestSignInSettings();
+  const secondStepAsked = secondStepAskedOf(current, signInRule);
   const elsewhere = await otherSessions(current.OsmlsUserId);
   const signIns = mustChangePassword ? [] : await ownRecentSignIns(current.OsmlsUserId);
   const formatDateTime = await mlsTimes();
@@ -87,6 +89,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
               {hasSecondStep ? "New phone, or recovery codes used up? Set up a new authenticator" : "Set up two-step sign-in"}
             </Link>
           </p>
+          {hasSecondStep && signInRule.trustedDevicesAllowed && <ForgetDevices />}
           {hasSecondStep && !secondStepAsked && <TurnOffSecondStep />}
         </section>
       )}

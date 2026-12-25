@@ -6,10 +6,10 @@ import { Outcome } from "@/components/messages";
 import { useActionState } from "react";
 import { finishSignIn, signIn, type FormState } from "@/app/actions";
 
-export function SignInForm() {
+export function SignInForm({ trustAllowed }: { trustAllowed: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(signIn, {});
   // The password was right and the account has a second step: nobody is signed in until it is given.
-  if (state.secondStep) return <SecondStep />;
+  if (state.secondStep) return <SecondStep trustAllowed={trustAllowed} />;
   return (
     <form action={action} className="mt-4 space-y-4">
       <Outcome state={state} />
@@ -34,7 +34,7 @@ export function SignInForm() {
 }
 
 /** The second step: a code from the member's authenticator app, or one of their recovery codes. */
-function SecondStep() {
+function SecondStep({ trustAllowed }: { trustAllowed: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(finishSignIn, { secondStep: true });
   const [recovery, setRecovery] = useState(false);
   // Run out, or ended by too many wrong codes: there is nothing left to finish.
@@ -67,6 +67,15 @@ function SecondStep() {
           className="field font-mono tracking-widest"
         />
       </label>
+      {trustAllowed && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" name="trust" value="yes" className="mt-1" />
+          <span>
+            Trust this device for 30 days: sign in here with your password alone.{" "}
+            <span className="text-muted">Only on a computer or phone that is yours alone.</span>
+          </span>
+        </label>
+      )}
       <button className="btn w-full" disabled={pending}>
         {pending ? "Checking…" : "Finish signing in"}
       </button>

@@ -147,9 +147,27 @@ test("a member turns on two-step sign-in, signs in with it, loses it, and is let
   await second.getByLabel("Code").fill(wrongCodeFor(first.key));
   await second.getByRole("button", { name: "Finish signing in" }).click();
   await expect(second.getByRole("alert")).toContainText("That code is not right.");
+  // This is their own computer: they tick "Trust this device".
   await second.getByLabel("Code").fill(codeFor(first.key));
+  await second.getByRole("checkbox", { name: /Trust this device for 30 days/ }).check();
   await second.getByRole("button", { name: "Finish signing in" }).click();
   await expect(theirs).toHaveURL(/\/search/);
+  // So the next sign-in here takes the password alone. A wrong password is still refused.
+  await signOut(theirs);
+  await password(theirs, EMAIL, "not the password at all");
+  await expect(theirs.getByText("That email and password do not match an account.")).toBeVisible();
+  await password(theirs, EMAIL, PASSWORD);
+  await expect(theirs).toHaveURL(/\/search/);
+  // Another browser, which was never trusted, is asked for the code.
+  const other = await (await browser.newContext()).newPage();
+  await password(other, EMAIL, PASSWORD);
+  await expect(other.getByTestId("second-step")).toBeVisible();
+  await other.context().close();
+  // They have every trusted device forgotten, and this one is asked for a code again.
+  await theirs.goto("/account");
+  const forgetting = theirs.getByTestId("forget-devices");
+  await forgetting.getByRole("button", { name: "Forget every trusted device" }).click();
+  await expect(forgetting.getByRole("status")).toContainText("Forgotten.");
 
   // With the phone lost, the password and a recovery code sign in. Each code works once.
   await signOut(theirs);

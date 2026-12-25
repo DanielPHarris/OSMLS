@@ -7,7 +7,7 @@ import { sourceOf } from "./account";
 import { recordAccountEvent, type AccountEventKind, type Source } from "./account-events";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
-import { setUpLinkIdentifier } from "./members";
+import { forgetTrustedDevices, setUpLinkIdentifier } from "./members";
 import { latestSignInSettings, secondStepAskedOf } from "./sign-in-settings";
 import { getMemberSettingUp, requireMember } from "./session";
 import { admitAttempt, cookiesSet, forgetAttempts } from "./sign-in";
@@ -31,7 +31,8 @@ import { admitAttempt, cookiesSet, forgetAttempts } from "./sign-in";
  */
 
 export type SecondStepResult =
-  | { ok: true; mustChangePassword: boolean }
+  /** `cookies` is what the browser was given: its session, and its mark as a trusted device where it asked for one. */
+  | { ok: true; mustChangePassword: boolean; cookies: string }
   | { ok: false; reason: "wrong-code" | "start-over" | "no-access" | "locked-for-a-while" }
   | { ok: false; reason: "too-many"; retryInMinutes: number };
 
@@ -54,7 +55,7 @@ async function halfSignedIn(asked: Headers): Promise<{ id: string; email: string
  * Finishes a sign-in with a code from the member's authenticator, or with a recovery code. There
  * is a sign-in to finish only after the right password, so neither is any use without it.
  */
-export async function completeSecondStep(code: unknown, kind: "code" | "recovery", options: { marker?: string; now?: Date; from?: Source } = {}): Promise<SecondStepResult> {
+export async function completeSecondStep(code: unknown, kind: "code" | "recovery", options: { marker?: string; now?: Date; from?: Source; trust?: boolean } = {}): Promise<SecondStepResult> {
   const asked = options.marker ? new Headers({ cookie: options.marker }) : await headers();
   const from = options.from ?? (options.marker ? undefined : sourceOf(asked));
   const whose = await halfSignedIn(asked);
@@ -68,10 +69,16 @@ export async function completeSecondStep(code: unknown, kind: "code" | "recovery
     await note("Sign-in refused: too many tries");
     return { ok: false, reason: "too-many", retryInMinutes: admitted.retryInMinutes };
   }
+  // "Trust this device for 30 days", where the member ticked it and this MLS allows it: the browser is given a mark,
+  // kept by the library, that lets its next sign-ins here go without a code. Each such sign-in renews the 30 days.
+  const trustDevice = options.trust === true && (await latestSignInSettings()).trustedDevicesAllowed;
   let token: string;
+  let cookies: string;
   try {
-    const done = kind === "code" ? await auth.api.verifyTOTP({ body: { code: typed(code) }, headers: asked }) : await auth.api.verifyBackupCode({ body: { code: typed(code) }, headers: asked });
-    token = (done as { token: string }).token;
+    const body = { code: typed(code), trustDevice };
+    const done = kind === "code" ? await auth.api.verifyTOTP({ body, headers: asked, returnHeaders: true }) : await auth.api.verifyBackupCode({ body, headers: asked, returnHeaders: true });
+    token = (done.response as { token: string }).token;
+    cookies = cookiesSet(done.headers);
   } catch (error) {
     const why = refusalOf(error);
     if (why === "ACCOUNT_TEMPORARILY_LOCKED") {
@@ -102,7 +109,7 @@ export async function completeSecondStep(code: unknown, kind: "code" | "recovery
     return { ok: false, reason: "no-access" };
   }
   await note(kind === "recovery" ? "Signed in with a recovery code" : "Signed in");
-  return { ok: true, mustChangePassword: now.mustChangePassword === true };
+  return { ok: true, mustChangePassword: now.mustChangePassword === true, cookies };
 }
 
 /** Whether this password is the account's, asked of the stored hash and not by signing in. */
@@ -164,6 +171,8 @@ export async function startSecondStep(password: unknown, proof?: unknown): Promi
   }
   await forgetAttempts(address);
   const cancelled = await db.update(twoFactor).set({ verified: false }).where(eq(twoFactor.userId, current.OsmlsUserId)).returning({ id: twoFactor.id });
+  // A device trusted on the strength of the old authenticator is trusted no longer.
+  if (cancelled.length > 0) await forgetTrustedDevices(db, current.OsmlsUserId);
   const made = await auth.api.enableTwoFactor({ body: { password }, headers: asked });
   if (made.method !== "totp") throw new Error("The sign-in library did not set up an authenticator.");
   return { uri: made.totpURI, qr: encodeQR(made.totpURI, "svg"), key: new URL(made.totpURI).searchParams.get("secret")!, recoveryCodes: made.backupCodes, replacing: cancelled.length > 0 };
@@ -186,6 +195,13 @@ export async function confirmSecondStep(code: unknown): Promise<void> {
     .set({ SecondStepSetupPending: false, SecondStepSetupLink: null, SecondStepSetupLinkExpires: null, ModificationTimestamp: new Date() })
     .where(eq(accountSecurity.UserId, current.OsmlsUserId));
   await recordAccountEvent(db, { userId: current.OsmlsUserId, kind: before?.on ? "Authenticator replaced" : "Second step turned on", from: sourceOf(asked) });
+}
+
+/** A member has every device they trusted forgotten: each is asked for a code again at its next sign-in. */
+export async function forgetOwnTrustedDevices(): Promise<void> {
+  const current = await requireMember();
+  await forgetTrustedDevices(db, current.OsmlsUserId);
+  await recordAccountEvent(db, { userId: current.OsmlsUserId, kind: "Trusted devices forgotten", from: sourceOf(await headers()) });
 }
 
 /** Turns the second step off, with the member's password and a current code. Not where this MLS asks it of them. */

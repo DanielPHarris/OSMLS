@@ -720,6 +720,16 @@ export async function setPasswordWithLink(token: unknown, password: unknown, fro
   await recordAccountEvent(db, { userId: held.value, kind: "Password set by link", from });
 }
 
+/**
+ * Forgets every device an account trusted, so that each is asked for a code at its next sign-in. The
+ * sign-in library keeps a trusted device, like a password link and a sign-in half done, as a row that
+ * names the account, under a hash that says nothing of which it is: so all of an account's rows go
+ * together. Whatever was half done is begun again, and an unused password link has to be sent again.
+ * It is done when the account's password changes, when its authenticator is replaced or reset, when
+ * it is locked down, and when its owner asks.
+ */
+export const forgetTrustedDevices = (on: Tx | typeof db, userId: string) => on.delete(verification).where(eq(verification.value, userId));
+
 /** What a link to set up a second step is kept under: its hash. The link itself is nowhere. */
 export const setUpLinkIdentifier = (token: string) => createHash("sha256").update(`second-step-set-up:${token}`).digest("base64url");
 
@@ -767,6 +777,7 @@ export async function resetSecondStep(actor: Member | null, key: unknown, reason
       .where(eq(user.id, row.OsmlsUserId));
     if (!has?.marked && !has?.pending) throw new ListingError("They have no second step to reset.");
     await tx.delete(session).where(eq(session.userId, row.OsmlsUserId));
+    await forgetTrustedDevices(tx, row.OsmlsUserId);
     // The secret and the codes go. The library's mark on the account stays, so that until the link is used
     // sign-in asks this account for a code that nothing can give.
     await tx.delete(twoFactor).where(eq(twoFactor.userId, row.OsmlsUserId));

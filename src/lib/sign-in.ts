@@ -5,6 +5,7 @@ import { recordAccountEvent, type AccountEventKind, type Source } from "./accoun
 import { auth } from "./auth";
 import { passwordProblem } from "./password-rules";
 import { SIGN_IN_FAILURES_ALLOWED, SIGN_IN_WINDOW_MINUTES } from "./rules/local";
+import { latestSignInSettings } from "./sign-in-settings";
 
 /*
  * Signing in with a password, with a limit on guessing.
@@ -54,8 +55,13 @@ export const cookiesSet = (headers: Headers) => headers.getSetCookie().map((cook
  * sign-in library makes no session, and gives the browser only a marker of a
  * sign-in half done, good for ten minutes. The count of tries is not started
  * again until the second step is given too.
+ *
+ * `cookie` is what the browser sent. It matters for one thing: a member who finished an earlier
+ * sign-in with "Trust this device" ticked carries a mark of it, and where this MLS allows devices to
+ * be trusted the library, shown that mark, does not ask this browser for a code. Where it does not
+ * allow it the mark is not shown to the library at all, so a code is always asked.
  */
-export async function signInWithPassword(email: string, password: string, options: { now?: Date; from?: Source } = {}): Promise<SignInResult> {
+export async function signInWithPassword(email: string, password: string, options: { now?: Date; from?: Source; cookie?: string | null } = {}): Promise<SignInResult> {
   const now = options.now ?? new Date();
   // The address as an account is found by: without the spaces and capitals a person may type.
   const address = email.trim().toLowerCase().slice(0, 320);
@@ -74,7 +80,8 @@ export async function signInWithPassword(email: string, password: string, option
   let answer: { twoFactorRedirect?: boolean; token?: string };
   let marker: string;
   try {
-    const signedIn = await auth.api.signInEmail({ body: { email: address, password }, returnHeaders: true });
+    const trusting = options.cookie && (await latestSignInSettings()).trustedDevicesAllowed;
+    const signedIn = await auth.api.signInEmail({ body: { email: address, password }, returnHeaders: true, ...(trusting ? { headers: new Headers({ cookie: options.cookie! }) } : {}) });
     answer = signedIn.response as typeof answer;
     marker = cookiesSet(signedIn.headers);
   } catch {
@@ -83,7 +90,7 @@ export async function signInWithPassword(email: string, password: string, option
   }
   // The password was right. Whose it is, and what stands against the account.
   const [whose] = await db
-    .select({ id: user.id, status: member.MemberStatus, name: member.MemberFullName, locked: accountSecurity.LockedDown, setupPending: accountSecurity.SecondStepSetupPending })
+    .select({ id: user.id, marked: user.twoFactorEnabled, status: member.MemberStatus, name: member.MemberFullName, locked: accountSecurity.LockedDown, setupPending: accountSecurity.SecondStepSetupPending })
     .from(user)
     .leftJoin(member, eq(member.OsmlsUserId, user.id))
     .leftJoin(accountSecurity, eq(accountSecurity.UserId, user.id))
@@ -124,7 +131,8 @@ export async function signInWithPassword(email: string, password: string, option
   if (answer.twoFactorRedirect) return { ok: false, reason: "second-step", marker };
   // Signed in: the count starts again.
   await forgetAttempts(address);
-  await recordAccountEvent(db, { userId, kind: "Signed in", from: options.from });
+  // An account with a second step that was not asked for one: this browser was trusted.
+  await recordAccountEvent(db, { userId, kind: whose!.marked ? "Signed in on a trusted device" : "Signed in", from: options.from });
   return { ok: true, mustChangePassword };
 }
 

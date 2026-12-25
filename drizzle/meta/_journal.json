@@ -274,6 +274,13 @@
       "when": 1798176012830,
       "tag": "0038_second_step",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798179581109,
+      "tag": "0039_trusted_devices",
+      "breakpoints": true
     }
   ]
 }

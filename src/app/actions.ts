@@ -14,7 +14,7 @@ import { withOneSettingsVersion } from "@/lib/market-time";
 import { sendForgottenPasswordLink } from "@/lib/members";
 import { getCurrentMember } from "@/lib/session";
 import { changeOwnPassword, sourceOf } from "@/lib/account";
-import { completeSecondStep, confirmSecondStep, signInWithSetUpLink, startSecondStep, turnOffSecondStep, type SecondStepSetUp } from "@/lib/second-step";
+import { completeSecondStep, confirmSecondStep, forgetOwnTrustedDevices, signInWithSetUpLink, startSecondStep, turnOffSecondStep, type SecondStepSetUp } from "@/lib/second-step";
 import { signInWithPassword } from "@/lib/sign-in";
 
 export type FormState = {
@@ -34,7 +34,8 @@ export type FormState = {
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  const result = await signInWithPassword(email, password, { from: sourceOf(await headers()) });
+  const asked = await headers();
+  const result = await signInWithPassword(email, password, { from: sourceOf(asked), cookie: asked.get("cookie") });
   if (!result.ok && result.reason === "second-step") return { secondStep: true, values: { email } };
   if (!result.ok)
     return {
@@ -52,7 +53,7 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
 /** The second step of a sign-in: a code from the member's authenticator, or a recovery code. */
 export async function finishSignIn(_prev: FormState, formData: FormData): Promise<FormState> {
   const recovery = formData.get("kind") === "recovery";
-  const result = await completeSecondStep(formData.get("code"), recovery ? "recovery" : "code");
+  const result = await completeSecondStep(formData.get("code"), recovery ? "recovery" : "code", { trust: formData.get("trust") === "yes" });
   if (result.ok) redirect(result.mustChangePassword ? "/account" : "/search");
   const minutes = result.reason === "too-many" ? result.retryInMinutes : 0;
   if (result.reason === "start-over") return { message: "That sign-in has run out, or had too many wrong codes. Sign in again from the start." };
@@ -93,6 +94,12 @@ export async function proveSecondStep(setUp: SecondStepSetUp, _prev: FormState, 
   }
   // Turning it on begins a new session, so the page is asked for afresh (as after a password change).
   redirect("/account?changed=second-step");
+}
+
+/** A member has every device they trusted forgotten. */
+export async function forgetDevices(): Promise<FormState> {
+  await forgetOwnTrustedDevices();
+  return { ok: true, message: "Forgotten. Every device will be asked for a code at its next sign-in." };
 }
 
 export async function endSecondStep(_prev: FormState, formData: FormData): Promise<FormState> {

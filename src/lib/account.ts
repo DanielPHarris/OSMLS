@@ -5,6 +5,7 @@ import { accountSecurity, session, user } from "@/db/schema";
 import { recordAccountEvent, type Source } from "./account-events";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
+import { forgetTrustedDevices } from "./members";
 import { asStored, passwordProblem } from "./password-rules";
 import { getMemberChoosingPassword } from "./session";
 import { admitAttempt, forgetAttempts } from "./sign-in";
@@ -42,6 +43,8 @@ export async function changeOwnPassword(currentPassword: unknown, newPassword: u
     await recordAccountEvent(db, { userId: current.OsmlsUserId, kind: "Password change refused: wrong current password", from });
     throw new ListingError("That is not your current password.", { current: "That is not your current password." });
   }
+  // A device trusted under the old password is trusted no longer.
+  await forgetTrustedDevices(db, current.OsmlsUserId);
   await recordAccountEvent(db, { userId: current.OsmlsUserId, kind: "Password changed", from });
   await forgetAttempts(address);
   await db.update(accountSecurity).set({ PasswordChangeRequired: false, ModificationTimestamp: new Date() }).where(eq(accountSecurity.UserId, current.OsmlsUserId));
