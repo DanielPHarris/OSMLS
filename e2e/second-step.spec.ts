@@ -181,10 +181,12 @@ test("a member turns on two-step sign-in, signs in with it, loses it, and is let
   await expect(theirs).toHaveURL(/\/search/);
   await signOut(theirs);
   await password(theirs, EMAIL, PASSWORD);
-  await second.getByRole("button", { name: "I have lost my phone: use a recovery code" }).click();
-  await second.getByLabel("Recovery code").fill(first.codes[0]!);
+  // A recovery code typed where the authenticator's code is asked for is still taken for what it is. This one is
+  // used up, and the member is left on the recovery screen, told so in words that fit a recovery code.
+  await second.getByLabel("Code", { exact: true }).fill(first.codes[0]!);
   await second.getByRole("button", { name: "Finish signing in" }).click();
-  await expect(second.getByRole("alert")).toContainText("That recovery code is not right, or has been used already.");
+  await expect(second.getByRole("alert")).toContainText("That recovery code is not right, or has been used already. Enter another one that you have not used.");
+  await expect(second.getByRole("alert")).not.toContainText("Wait for the next one");
   await second.getByLabel("Recovery code").fill(first.codes[1]!);
   await second.getByRole("button", { name: "Finish signing in" }).click();
   await expect(theirs).toHaveURL(/\/search/);

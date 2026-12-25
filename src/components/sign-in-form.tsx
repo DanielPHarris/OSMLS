@@ -37,6 +37,13 @@ export function SignInForm({ trustAllowed }: { trustAllowed: boolean }) {
 function SecondStep({ trustAllowed }: { trustAllowed: boolean }) {
   const [state, action, pending] = useActionState<FormState, FormData>(finishSignIn, { secondStep: true });
   const [recovery, setRecovery] = useState(false);
+  // A recovery code typed where the authenticator's code is asked for is checked as a recovery code, and one that is
+  // refused leaves the member on the recovery screen, where the message makes sense.
+  const [answered, setAnswered] = useState(state);
+  if (answered !== state) {
+    setAnswered(state);
+    if (state.values?.kind === "recovery") setRecovery(true);
+  }
   // Run out, or ended by too many wrong codes: there is nothing left to finish.
   if (!state.secondStep)
     return (
@@ -54,7 +61,6 @@ function SecondStep({ trustAllowed }: { trustAllowed: boolean }) {
         {recovery ? "Enter one of the recovery codes you saved when you set up two-step sign-in. Each works once." : "Your password is right. Now enter the six-digit code from your authenticator app."}
       </p>
       <Outcome state={state} />
-      <input type="hidden" name="kind" value={recovery ? "recovery" : "code"} />
       <label className="label">
         {recovery ? "Recovery code" : "Code"}
         <input

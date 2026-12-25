@@ -52,7 +52,9 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
 
 /** The second step of a sign-in: a code from the member's authenticator, or a recovery code. */
 export async function finishSignIn(_prev: FormState, formData: FormData): Promise<FormState> {
-  const recovery = formData.get("kind") === "recovery";
+  // What was typed says which it is, whichever box it was typed in: a code from an authenticator is six digits, and a
+  // recovery code never is. So a recovery code typed where the authenticator's code is asked for is still checked as one.
+  const recovery = !/^\d{6}$/.test(String(formData.get("code") ?? "").replace(/\s+/g, ""));
   const result = await completeSecondStep(formData.get("code"), recovery ? "recovery" : "code", { trust: formData.get("trust") === "yes" });
   if (result.ok) redirect(result.mustChangePassword ? "/account" : "/search");
   const minutes = result.reason === "too-many" ? result.retryInMinutes : 0;
@@ -68,7 +70,7 @@ export async function finishSignIn(_prev: FormState, formData: FormData): Promis
           : result.reason === "no-access"
             ? "Your access is suspended, so you cannot use the MLS. Contact MLS staff."
             : recovery
-              ? "That recovery code is not right, or has been used already."
+              ? "That recovery code is not right, or has been used already. Enter another one that you have not used."
               : "That code is not right. Wait for the next one and try again.",
   };
 }
