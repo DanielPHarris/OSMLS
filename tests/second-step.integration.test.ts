@@ -486,15 +486,39 @@ describe("a device the member trusts", () => {
     expect(await asksForCode(other, cookie)).toBe(true);
   });
 
-  it("is trusted for 30 days from the last sign-in on it, and no longer", async () => {
+  it("is spared the code for 30 days after the account last gave one, and not a day longer however often it signs in", async () => {
     const { m, key } = await withSecondStep();
     const cookie = await trusting(m, key);
-    // The library keeps a trusted device as a row that runs out. Thirty days from now, to within a minute.
-    const rows = await db.select().from(verification).where(eq(verification.value, m.OsmlsUserId));
-    const until = Math.max(...rows.map((row) => row.expiresAt.getTime()));
-    expect(Math.abs(until - (Date.now() + 30 * 24 * 60 * MINUTE))).toBeLessThan(MINUTE);
-    await db.update(verification).set({ expiresAt: new Date(Date.now() - MINUTE) }).where(eq(verification.value, m.OsmlsUserId));
-    expect(await asksForCode(m, cookie)).toBe(true);
+    const provedAt = async () => (await db.select().from(accountSecurity).where(eq(accountSecurity.UserId, m.OsmlsUserId)))[0]!.SecondStepProvedAt!;
+    const daysAgo = (days: number) => db.update(accountSecurity).set({ SecondStepProvedAt: new Date(Date.now() - days * 24 * 60 * MINUTE) }).where(eq(accountSecurity.UserId, m.OsmlsUserId));
+    expect(Date.now() - (await provedAt()).getTime()).toBeLessThan(MINUTE);
+    // Signing in on the trusted device does not start the time again.
+    // (The mark a trusted browser carries is renewed each time it signs in; `device` is that browser, keeping the newest.)
+    const device = { cookie };
+    const here = () => signInWithPassword(m.MemberEmail, PASSWORD, { cookie: device.cookie, given: (cookies) => void (/trust_device/.test(cookies) && (device.cookie = cookies)) });
+    await daysAgo(29);
+    const before = await provedAt();
+    expect(await here()).toMatchObject({ ok: true });
+    expect(await here()).toMatchObject({ ok: true });
+    expect(device.cookie).not.toBe(cookie);
+    expect((await provedAt()).getTime()).toBe(before.getTime());
+    // Thirty days on, the same device is asked for a code, though it signed in only "yesterday".
+    await daysAgo(30);
+    const open = await sessions(m);
+    const asked = await here();
+    if (asked.ok || asked.reason !== "second-step") throw new Error(`expected to be asked for a code, got ${JSON.stringify(asked)}`);
+    const marker = asked.marker;
+    expect(await sessions(m)).toBe(open);
+    // Giving the code starts the thirty days again, and the device is trusted as before without ticking anything.
+    expect((await completeSecondStep(codeFor(key), "code", { marker })).ok).toBe(true);
+    expect(Date.now() - (await provedAt()).getTime()).toBeLessThan(MINUTE);
+    expect(await here()).toMatchObject({ ok: true });
+    expect(await lastEvent(m)).toBe("Signed in on a trusted device");
+    // A wrong code starts nothing again.
+    await daysAgo(45);
+    const again = await passwordStep(m);
+    expect((await completeSecondStep("not-a-code", "recovery", { marker: again })).ok).toBe(false);
+    expect(Date.now() - (await provedAt()).getTime()).toBeGreaterThan(44 * 24 * 60 * MINUTE);
   });
 
   it("is trusted no longer once the account's protection changes: password, authenticator, a reset, a lock-down, or the member's own word", async () => {

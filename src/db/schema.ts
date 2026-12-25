@@ -1142,6 +1142,9 @@ export const accountSecurity = pgTable("OsmlsAccountSecurity", {
   SecondStepSetupPending: boolean().notNull().default(false),
   SecondStepSetupLink: text(),
   SecondStepSetupLinkExpires: timestamptz(),
+  // When this account last gave a code at sign-in, from its authenticator or a recovery code, or proved a new
+  // authenticator. A trusted device goes without a code only for so many days after this, however often it signs in.
+  SecondStepProvedAt: timestamptz(),
   ModificationTimestamp: timestamptz().notNull().defaultNow(),
 });
 

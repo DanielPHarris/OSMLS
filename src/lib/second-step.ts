@@ -69,8 +69,8 @@ export async function completeSecondStep(code: unknown, kind: "code" | "recovery
     await note("Sign-in refused: too many tries");
     return { ok: false, reason: "too-many", retryInMinutes: admitted.retryInMinutes };
   }
-  // "Trust this device for 30 days", where the member ticked it and this MLS allows it: the browser is given a mark,
-  // kept by the library, that lets its next sign-ins here go without a code. Each such sign-in renews the 30 days.
+  // "Trust this device", where the member ticked it and this MLS allows it: the browser is given a mark, kept by the
+  // library, that lets it sign in here without a code until 30 days after the account last gave one.
   const trustDevice = options.trust === true && (await latestSignInSettings()).trustedDevicesAllowed;
   let token: string;
   let cookies: string;
@@ -102,8 +102,9 @@ export async function completeSecondStep(code: unknown, kind: "code" | "recovery
     await note("Sign-in refused: account locked down");
     return { ok: false, reason: "start-over" };
   }
-  // Finished: the count starts again.
+  // Finished: the count starts again, and so does the time a trusted device may go without a code.
   await forgetAttempts(address);
+  await proved(whose.id);
   if (now?.status !== "Active") {
     await note("Sign-in refused: access suspended");
     return { ok: false, reason: "no-access" };
@@ -111,6 +112,13 @@ export async function completeSecondStep(code: unknown, kind: "code" | "recovery
   await note(kind === "recovery" ? "Signed in with a recovery code" : "Signed in");
   return { ok: true, mustChangePassword: now.mustChangePassword === true, cookies };
 }
+
+/** Notes that an account has just given a code: the time a trusted device may go without one runs from now (src/lib/sign-in.ts). */
+const proved = (userId: string) =>
+  db
+    .insert(accountSecurity)
+    .values({ UserId: userId, SecondStepProvedAt: new Date() })
+    .onConflictDoUpdate({ target: accountSecurity.UserId, set: { SecondStepProvedAt: new Date(), ModificationTimestamp: new Date() } });
 
 /** Whether this password is the account's, asked of the stored hash and not by signing in. */
 async function passwordIs(userId: string, password: string): Promise<boolean> {
@@ -190,6 +198,7 @@ export async function confirmSecondStep(code: unknown): Promise<void> {
     throw new ListingError("That code is not right. Check the time on your phone, wait for the next code, and try again.", { code: "That code is not right." });
   }
   await forgetAttempts(address);
+  await proved(current.OsmlsUserId);
   await db
     .update(accountSecurity)
     .set({ SecondStepSetupPending: false, SecondStepSetupLink: null, SecondStepSetupLinkExpires: null, ModificationTimestamp: new Date() })

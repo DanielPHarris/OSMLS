@@ -144,11 +144,11 @@ test("a member turns on two-step sign-in, signs in with it, loses it, and is let
   await elsewhere.goto("/search");
   await expect(elsewhere).toHaveURL(/\/sign-in/);
   await elsewhere.close();
-  await second.getByLabel("Code").fill(wrongCodeFor(first.key));
+  await second.getByLabel("Code", { exact: true }).fill(wrongCodeFor(first.key));
   await second.getByRole("button", { name: "Finish signing in" }).click();
   await expect(second.getByRole("alert")).toContainText("That code is not right.");
   // This is their own computer: they tick "Trust this device".
-  await second.getByLabel("Code").fill(codeFor(first.key));
+  await second.getByLabel("Code", { exact: true }).fill(codeFor(first.key));
   await second.getByRole("checkbox", { name: /Trust this device for 30 days/ }).check();
   await second.getByRole("button", { name: "Finish signing in" }).click();
   await expect(theirs).toHaveURL(/\/search/);
@@ -206,7 +206,7 @@ test("a member turns on two-step sign-in, signs in with it, loses it, and is let
   await theirs.goto("/search");
   await expect(theirs).toHaveURL(/\/sign-in/);
   await password(theirs, EMAIL, PASSWORD);
-  await second.getByLabel("Code").fill(codeFor(first.key));
+  await second.getByLabel("Code", { exact: true }).fill(codeFor(first.key));
   await second.getByRole("button", { name: "Finish signing in" }).click();
   await expect(second.getByRole("alert")).toContainText("That code is not right.");
   await theirs.goto("/search");
@@ -253,7 +253,7 @@ test("a member turns on two-step sign-in, signs in with it, loses it, and is let
   await second.getByRole("button", { name: "Finish signing in" }).click();
   await expect(second.getByRole("alert")).toContainText("That recovery code is not right, or has been used already.");
   await second.getByRole("button", { name: "Use a code from my authenticator app" }).click();
-  await second.getByLabel("Code").fill(codeFor(again.key));
+  await second.getByLabel("Code", { exact: true }).fill(codeFor(again.key));
   await second.getByRole("button", { name: "Finish signing in" }).click();
   await expect(theirs).toHaveURL(/\/search/);
 });

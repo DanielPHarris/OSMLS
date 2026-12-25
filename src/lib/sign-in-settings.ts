@@ -12,8 +12,8 @@ import { SettingsMovedOn } from "./settings";
  * of nobody, so installing or upgrading changes nothing for anyone: any member
  * may turn it on for themself.
  *
- * A member with a second step may have a device of their own trusted for 30 days, so that
- * it is asked for their password and not for a code. That is allowed as installed, and an
+ * A member with a second step may have a device of their own trusted, so that it is asked
+ * for their password and not for a code, until 30 days after they last gave a code. That is allowed as installed, and an
  * MLS can switch it off here.
  *
  * It is changed by whoever manages staff. It decides who may sign in to the

@@ -71,7 +71,7 @@ function SecondStep({ trustAllowed }: { trustAllowed: boolean }) {
         <label className="flex items-start gap-2 text-sm">
           <input type="checkbox" name="trust" value="yes" className="mt-1" />
           <span>
-            Trust this device for 30 days: sign in here with your password alone.{" "}
+            Trust this device for 30 days: sign in here with your password alone, and a code once a month.{" "}
             <span className="text-muted">Only on a computer or phone that is yours alone.</span>
           </span>
         </label>

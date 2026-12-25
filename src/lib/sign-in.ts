@@ -4,7 +4,7 @@ import { accountSecurity, member, session, signInAttempt, user } from "@/db/sche
 import { recordAccountEvent, type AccountEventKind, type Source } from "./account-events";
 import { auth } from "./auth";
 import { passwordProblem } from "./password-rules";
-import { SIGN_IN_FAILURES_ALLOWED, SIGN_IN_WINDOW_MINUTES } from "./rules/local";
+import { SIGN_IN_FAILURES_ALLOWED, SIGN_IN_WINDOW_MINUTES, TRUSTED_DEVICE_DAYS } from "./rules/local";
 import { latestSignInSettings } from "./sign-in-settings";
 
 /*
@@ -58,10 +58,16 @@ export const cookiesSet = (headers: Headers) => headers.getSetCookie().map((cook
  *
  * `cookie` is what the browser sent. It matters for one thing: a member who finished an earlier
  * sign-in with "Trust this device" ticked carries a mark of it, and where this MLS allows devices to
- * be trusted the library, shown that mark, does not ask this browser for a code. Where it does not
- * allow it the mark is not shown to the library at all, so a code is always asked.
+ * be trusted, and the account gave a code within the last 30 days, the library, shown that mark,
+ * does not ask this browser for a code. Otherwise the mark is not shown to the library at all, so
+ * a code is always asked.
  */
-export async function signInWithPassword(email: string, password: string, options: { now?: Date; from?: Source; cookie?: string | null } = {}): Promise<SignInResult> {
+export async function signInWithPassword(
+  email: string,
+  password: string,
+  /** `given` is told what the browser was given back, for whoever stands in for a browser: a trusted device's mark is renewed at each sign-in. */
+  options: { now?: Date; from?: Source; cookie?: string | null; given?: (cookies: string) => void } = {},
+): Promise<SignInResult> {
   const now = options.now ?? new Date();
   // The address as an account is found by: without the spaces and capitals a person may type.
   const address = email.trim().toLowerCase().slice(0, 320);
@@ -80,10 +86,18 @@ export async function signInWithPassword(email: string, password: string, option
   let answer: { twoFactorRedirect?: boolean; token?: string };
   let marker: string;
   try {
-    const trusting = options.cookie && (await latestSignInSettings()).trustedDevicesAllowed;
+    // A trusted device is spared the code for a fixed time after the account last gave one, and not a day longer,
+    // however often it signs in meanwhile: the library would renew its trust at every sign-in, so past that time the
+    // mark is simply not shown to it, and the code is asked. Giving the code starts the time again.
+    const [proved] = options.cookie
+      ? await db.select({ at: accountSecurity.SecondStepProvedAt }).from(user).innerJoin(accountSecurity, eq(accountSecurity.UserId, user.id)).where(eq(user.email, address))
+      : [];
+    const fresh = proved?.at != null && now.getTime() - proved.at.getTime() < TRUSTED_DEVICE_DAYS * 24 * 60 * MINUTE;
+    const trusting = options.cookie && fresh && (await latestSignInSettings()).trustedDevicesAllowed;
     const signedIn = await auth.api.signInEmail({ body: { email: address, password }, returnHeaders: true, ...(trusting ? { headers: new Headers({ cookie: options.cookie! }) } : {}) });
     answer = signedIn.response as typeof answer;
     marker = cookiesSet(signedIn.headers);
+    options.given?.(marker);
   } catch {
     await refused("Sign-in refused: wrong password");
     return { ok: false, reason: "no-match" };

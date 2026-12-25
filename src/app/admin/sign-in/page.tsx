@@ -52,7 +52,7 @@ export default async function SignInSettingsPage() {
                 <input type="radio" name="trustedDevicesAllowed" value={answer} defaultChecked={settings.trustedDevicesAllowed === (answer === "yes")} className="mt-1" />
                 <span>
                   {answer === "yes"
-                    ? "Yes. At the code, a member may tick “Trust this device”: that browser then signs in with their password alone, for 30 days from their last sign-in on it."
+                    ? "Yes. At the code, a member may tick “Trust this device”: that browser then signs in with their password alone until 30 days after they last entered a code, however often they sign in."
                     : "No. A code is asked at every sign-in. Devices trusted before are trusted no longer, from the moment this is saved."}
                 </span>
               </label>
