@@ -13,7 +13,10 @@ RESO certified.
 
 Roadmap items 1 to 11 (section 10) are delivered. Item 12 is implemented, tested
 and running on the hosted demonstration, and two of its proofs are still to be done: a
-month-long rehearsal with five readers, and a walk through its scenarios by hand. What follows is a
+month-long rehearsal with five readers, and a walk through its scenarios by hand. Item 13,
+account security, is implemented and tested, and is not yet on the hosted demonstration.
+Its passwords and two-step sign-in were walked through by hand, and its staff screens
+by automated tests only. What follows is a
 record in the order things were built, and each entry was true when it was written. The
 first five are about version 0.1 as it was released on 2026-11-18. Since then OSMLS has
 gained a Web API endpoint and runs of RESO's certification tool, phone layouts for the
@@ -168,6 +171,20 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
   not been done, and the scenarios were walked through by a script driving the real
   screens, not yet by a person. This is not a certification, and
   RESO's own tool was not run on the log.
+- Account security (roadmap item 13) is implemented and tested. A password must be at
+  least 15 characters and not a commonly used or breached one, checked inside the
+  installation. A member changes their
+  own, and may add a second step at sign-in: a code from an authenticator app, with
+  recovery codes, and a device of their own trusted for 30 days at a time. An MLS
+  chooses who must have a second step. Staff see each account's sign-ins, lock down an
+  account believed stolen, and reset a second step its owner has lost. It has been
+  tested by automated tests through the real screens, and a code drawn for an
+  authenticator was read back by one independent reader. The maintainer walked through
+  passwords and two-step sign-in by hand in Safari on 2026-12-25 and scanned a code with
+  an iPhone; lock-down, the staff reset and the MLS's rule were tried by automated tests
+  only. Setting up an authenticator worked, and was judged more than most agents should
+  be asked to do. It is not on the hosted demonstration, and it has had no independent
+  security review.
 
 ## 1. Purpose
 
@@ -1078,6 +1095,93 @@ The maintainer has since added one phase:
     listings for one particular reader; sending to portals; a brokerage opting all its
     listings out of public display; the seller's choices on automated valuations and
     visitor comments; writing through the feed; a push to readers.
+
+13. Account security. An account is hard to take over and safe to recover, and staff
+    can see what one did.
+
+    Approved by the maintainer on 2026-12-25. A trial first, then four steps on one
+    branch, reviewed after each, with one pull request for the phase.
+
+    | Step | Delivers | Status |
+    | --- | --- | --- |
+    | 0 | A trial of the sign-in library's second step, called the way OSMLS calls the library, before anything was built on it | Done 2026-12-25 |
+    | 1 | What a password must be: 15 characters, not commonly used or breached, not the member's own name or address. A member changes their own. A password from older rules that does not meet these is replaced at its owner's next sign-in; one that does is left alone | Built 2026-12-25 and reviewed |
+    | 2 | A record of each account's sign-ins and security changes, which cannot be altered. Locking down an account believed stolen | Built 2026-12-25 and reviewed |
+    | 3 | A second step at sign-in: an authenticator app, recovery codes, a trusted device, replacing and turning off, a reset by staff, and the MLS's rule about who must have one | Built 2026-12-25 and reviewed |
+    | 4 | Instructions to the browser on every answer, guides for members, staff and installers, and the proofs | Headers and guides built 2026-12-25 and reviewed. Passwords and two-step sign-in walked through by hand in Safari on 2026-12-25, with a code scanned by an iPhone; lock-down, the staff reset and the MLS's rule by automated tests only |
+
+    Rules across the phase:
+    - **A password is checked inside the installation, and is never sent to an outside
+      service to be checked.** The list of refused passwords ships with OSMLS, as marks
+      and not passwords. It was made from a public
+      collection of 2015 and knows nothing chosen since: a floor, replaced with a release.
+    - **No rules about capitals, digits or symbols, and no changes forced on a schedule.**
+    - **A password that is merely too weak is not treated like one that is stolen.** The
+      first still reaches the page where its owner replaces it. The second reaches
+      nothing: the account is locked down, and its owner returns only by a link that
+      staff send.
+    - **An account meant to have a second step is never open to its password alone,**
+      not while an authenticator is being replaced and not after staff reset one.
+    - **Getting back in does not go round the second step.** A recovery code needs the
+      password. An emailed link signs nobody in. After a reset by staff the member needs
+      the link and their password together, and is let in only as far as setting a new
+      authenticator up.
+    - **Every guess counts once, wherever it is typed.** Codes are counted with
+      passwords for the same address, and a right password does not start the count
+      again: only a finished sign-in does.
+    - **A trusted device gives a fresh code every 30 days,** counted from the last code
+      the account gave and not from its last sign-in. The 30 days are the account's:
+      a code given on one device starts them again for every device the member has
+      trusted. An MLS can switch trusted devices off.
+    - **Staff act on an account's security by the rule for everything else on it:**
+      "Manage staff" for a staff account, "Manage members" otherwise, and never their own.
+    - **OSMLS cannot check who someone is.** Before resetting a second step staff confirm
+      it by a way set up beforehand, and that check is the only thing between the account
+      and someone holding both its password and its mailbox.
+    - **The requirement is on people signing in, not on software.** A feed's token is
+      not asked for a code.
+    - **As installed, nothing is asked of anyone** beyond the password rules: a second
+      step is each member's choice until the MLS requires it.
+
+    What was tried, and its limits. Automated tests drive the real screens through
+    turning a second step on, signing in with it and with a recovery code, trusting and
+    forgetting a device, and a member who has lost their authenticator and their
+    recovery codes being let back in by staff. A member who has lost both their password
+    and their authenticator is covered by a test of the code beneath the screens, not
+    through them. Three
+    things were shown by re-creating a state and not by doing two things at the same
+    instant: a link from before a lock-down finishing after it, a second step replaced
+    part-way, and a device trusted between a password link being sent and used. The
+    code drawn for an authenticator was read back by the library that drew it and, once,
+    by the operating system's own reader on a Mac.
+
+    The walk through. On 2026-12-25 the maintainer walked through passwords and two-step
+    sign-in by hand in Safari on a Mac, and scanned a code with an iPhone, which keeps
+    the authenticator in its own Passwords. Lock-down, the reset by staff and the MLS's
+    rule were not walked through by hand: they were run once more as automated tests in
+    Chromium, at the maintainer's request. Three faults were found by hand and fixed:
+    Safari put the member's email address in the box for a code; the set-up screen said
+    nothing of what an iPhone asks; and a refused recovery code was answered in words
+    meant for an authenticator's code. One finding is not a fault and is not fixed: a
+    member can set up an authenticator, and it takes more care than most agents should
+    be asked for. Several will not save their recovery codes. No MLS should require a
+    second step of its agents on the strength of this phase alone.
+
+    A change from what was approved, accepted by the maintainer: an account has one
+    authenticator, kept as the sign-in library keeps it, and not a list of methods.
+    Another kind of second step would be kept beside it, and that is to be shown when
+    one is proposed.
+
+    For anyone upgrading: a member whose password is shorter than 15 characters chooses
+    a new one at their next sign-in, and nobody is locked out; a password that already meets
+    the rules is untouched. The secret an
+    installation was set up with must not change afterwards, since authenticators'
+    secrets are kept encrypted with it.
+
+    Not included: passkeys and sign-in by fingerprint or face, which are to be proposed
+    separately; single sign-on through another organization; codes by text message or email; a
+    list of a member's trusted devices; a policy on which scripts a page may run; and an
+    independent security review, which this phase had to come before.
 
 Nothing else is planned here until the maintainer sets a new scope. Other ideas are
 kept in [docs/proposals](docs/proposals/README.md) and are not commitments.
