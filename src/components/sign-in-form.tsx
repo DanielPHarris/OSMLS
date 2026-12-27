@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Outcome } from "@/components/messages";
+import { Message, Outcome } from "@/components/messages";
 import { useActionState } from "react";
 import { finishSignIn, finishSignInQuiet, signIn, signInQuiet, type FormState } from "@/app/actions";
 import { deviceCan, remember, remembered, setUpHere, shown, signInHere, stopped, withinLimit } from "@/components/passkey";
@@ -123,9 +123,9 @@ export function SignInForm({ trustAllowed }: { trustAllowed: boolean }) {
         {pending ? "Signing in…" : "Sign in"}
       </button>
       {faceProblem && (
-        <p role="alert" className="text-sm text-red-700" data-testid="face-problem">
+        <Message tone="refused" testId="face-problem">
           {faceProblem}
-        </p>
+        </Message>
       )}
       <label className={`flex items-start gap-2 text-sm ${canFaster ? "" : "invisible"}`} data-testid="faster-box" aria-hidden={!canFaster}>
         {/* Ticked and staying ticked on a device that is set up; unticking it there turns it off for this device. */}

@@ -2,6 +2,7 @@
 
 import { platformAuthenticatorIsAvailable, startAuthentication, startRegistration, WebAuthnAbortService } from "@simplewebauthn/browser";
 import { useEffect, useState } from "react";
+import { Message } from "@/components/messages";
 import { passkeyRemove, passkeySetUpBegin, passkeySetUpFinish, passkeySignInBegin, passkeySignInFinish, type PasskeyAnswer } from "@/app/passkey-actions";
 
 /*
@@ -230,9 +231,9 @@ export function PasskeyManage({ held }: { held: { id: string; added: string; syn
         </form>
       )}
       {problem && (
-        <p role="alert" className="text-sm text-red-700" data-testid="passkey-problem">
+        <Message tone="refused" testId="passkey-problem">
           {problem}
-        </p>
+        </Message>
       )}
       {!waiting &&
         (can ? (
@@ -300,9 +301,9 @@ export function PasskeyAsSecondStep() {
           </label>
         )}
         {problem && (
-          <p role="alert" className="text-sm text-red-700" data-testid="passkey-problem">
+          <Message tone="refused" testId="passkey-problem">
             {problem}
-          </p>
+          </Message>
         )}
         <div className="flex justify-end">
           <button className="btn" disabled={busy}>

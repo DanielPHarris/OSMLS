@@ -9,7 +9,7 @@ import { ListingError } from "./listings";
 import { PASSKEY_AFTER_SIGN_IN_SECONDS } from "./rules/local";
 import { passwordIs, tryAtPassword, typed, WRONG_PASSWORD } from "./second-step";
 import { getMemberSettingUp } from "./session";
-import { admitAttempt, forgetAttempts } from "./sign-in";
+import { admitAttempt, cookiesSet, forgetAttempts } from "./sign-in";
 import { latestSignInSettings, secondStepAskedOf } from "./sign-in-settings";
 
 /*
@@ -34,6 +34,8 @@ import { latestSignInSettings, secondStepAskedOf } from "./sign-in-settings";
  */
 
 type Options = Record<string, unknown>;
+/** `given` is told what the browser was given back, for whoever stands in for a browser: the library keeps what it asked a device under a mark given to that browser alone. */
+type Given = { given?: (cookies: string) => void };
 
 /** A member's passkeys, oldest first. */
 export const passkeysOf = (userId: string, on: Tx | typeof db = db) =>
@@ -42,8 +44,10 @@ export const passkeysOf = (userId: string, on: Tx | typeof db = db) =>
 export const removePasskeysOf = (on: Tx | typeof db, userId: string) => on.delete(passkey).where(eq(passkey.userId, userId)).returning({ id: passkey.id });
 
 /** What a device is asked at sign-in. Anyone may ask: it names no account and says nothing about any. */
-export async function passkeySignInOptions(): Promise<Options> {
-  return (await auth.api.generatePasskeyAuthenticationOptions({ headers: await headers() })) as unknown as Options;
+export async function passkeySignInOptions(options: Given = {}): Promise<Options> {
+  const made = await auth.api.generatePasskeyAuthenticationOptions({ headers: await headers(), returnHeaders: true });
+  options.given?.(cookiesSet(made.headers));
+  return made.response as unknown as Options;
 }
 
 export type PasskeySignInResult = { ok: true; mustChangePassword: boolean } | { ok: false; reason: "no-match" | "no-access" } | { ok: false; reason: "too-many"; retryInMinutes: number };
@@ -54,7 +58,7 @@ export type PasskeySignInResult = { ok: true; mustChangePassword: boolean } | { 
  * the passkey belongs to: a device's answer cannot be guessed, but one that keeps being refused is
  * something for the record and for the limit all the same.
  */
-export async function signInWithPasskey(response: unknown, options: { from?: Source } = {}): Promise<PasskeySignInResult> {
+export async function signInWithPasskey(response: unknown, options: { from?: Source } & Given = {}): Promise<PasskeySignInResult> {
   const asked = await headers();
   const from = options.from ?? sourceOf(asked);
   const credential = typeof (response as { id?: unknown })?.id === "string" ? (response as { id: string }).id : "";
@@ -73,6 +77,7 @@ export async function signInWithPasskey(response: unknown, options: { from?: Sou
   try {
     const done = await auth.api.verifyPasskeyAuthentication({ body: { response: response as never }, headers: asked, returnHeaders: true });
     made = (done.response as { session: { token: string } }).session;
+    options.given?.(cookiesSet(done.headers));
     // Whatever session this browser came with is ended: it has just been replaced.
     const before = await auth.api.getSession({ headers: asked }).catch(() => null);
     if (before && before.session.token !== made.token && before.user.id === whose.id) await db.delete(session).where(eq(session.token, before.session.token));
@@ -165,9 +170,11 @@ async function mayChangePasskeys(proof: { password?: unknown; code?: unknown }):
  * Begins setting a passkey up on the device in hand: what that device is to be asked. Only a face,
  * fingerprint or PIN of the device's own is asked for, not a key plugged in or another phone.
  */
-export async function startPasskeySetUp(proof: { password?: unknown; code?: unknown } = {}): Promise<Options> {
+export async function startPasskeySetUp(proof: { password?: unknown; code?: unknown } = {}, options: Given = {}): Promise<Options> {
   await mayChangePasskeys(proof);
-  return (await auth.api.generatePasskeyRegistrationOptions({ headers: await headers(), query: { authenticatorAttachment: "platform" } })) as unknown as Options;
+  const made = await auth.api.generatePasskeyRegistrationOptions({ headers: await headers(), query: { authenticatorAttachment: "platform" }, returnHeaders: true });
+  options.given?.(cookiesSet(made.headers));
+  return made.response as unknown as Options;
 }
 
 /**
