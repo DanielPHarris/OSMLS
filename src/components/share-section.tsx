@@ -68,7 +68,7 @@ export async function ShareSection({
                   · made {formatDateTime(s.OriginalEntryTimestamp)} · works until {formatDateTime(s.ExpirationTimestamp)}
                 </span>
                 <ActionForm action={revokeShareAction.bind(null, s.ShareKey)} goes className="flex flex-wrap items-center gap-3">
-                  <button className="btn-secondary !px-3 !py-1">Revoke</button>
+                  <button className="btn-secondary !px-3">Revoke</button>
                 </ActionForm>
               </li>
             ))}

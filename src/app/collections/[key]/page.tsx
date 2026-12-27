@@ -103,7 +103,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ key
                     </td>
                     <td className="td">
                       <ActionForm action={removeFromCollectionAction.bind(null, collection.CollectionKey, listing.ListingKey)} goes>
-                        <button className="btn-secondary !px-3 !py-1" aria-label={`Remove ${listing.ListingId} from this collection`}>
+                        <button className="btn-secondary !px-3" aria-label={`Remove ${listing.ListingId} from this collection`}>
                           Remove
                         </button>
                       </ActionForm>

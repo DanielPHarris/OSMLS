@@ -37,7 +37,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <div className="card mx-auto max-w-md" data-testid="change-password">
         <PageDone title="Your password is changed">
           <p>You are still signed in here, and have been signed out everywhere else.</p>
-          <Link href="/search" className="btn w-full !py-3 !text-base">
+          <Link href="/search" className="btn w-full">
             Carry on
           </Link>
         </PageDone>

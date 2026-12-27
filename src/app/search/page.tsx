@@ -271,7 +271,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                     ))}
                   </select>
                 </label>
-                <button className="btn !py-1.5">Add to collection</button>
+                <button className="btn">Add to collection</button>
               </>
             )}
           </ActionForm>

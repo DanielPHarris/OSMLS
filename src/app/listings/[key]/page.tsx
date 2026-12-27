@@ -241,7 +241,7 @@ export default async function ListingPage({
                 {c.contains ? (
                   <ActionForm action={removeFromCollectionAction.bind(null, c.CollectionKey, listing.ListingKey)} className="flex items-center gap-3">
                     <span className="text-sm text-muted">In this collection</span>
-                    <button className="btn-secondary !px-3 !py-1" aria-label={`Remove from ${c.CollectionName}`}>
+                    <button className="btn-secondary !px-3" aria-label={`Remove from ${c.CollectionName}`}>
                       Remove
                     </button>
                   </ActionForm>
@@ -249,7 +249,7 @@ export default async function ListingPage({
                   <ActionForm action={addToCollectionAction}>
                     <input type="hidden" name="collection" value={c.CollectionKey} />
                     <input type="hidden" name="listing" value={listing.ListingKey} />
-                    <button className="btn-secondary !px-3 !py-1" aria-label={`Add to ${c.CollectionName}`}>
+                    <button className="btn-secondary !px-3" aria-label={`Add to ${c.CollectionName}`}>
                       Add
                     </button>
                   </ActionForm>

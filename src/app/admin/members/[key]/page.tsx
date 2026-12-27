@@ -242,7 +242,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
                   {a.Status === "Requested" && <span className="block text-xs text-muted">Named by the agent, and waiting for approval</span>}
                 </span>
                 <ActionForm action={endAssistantAction.bind(null, a.AssistantKey)}>
-                  <button className="btn-secondary !px-3 !py-1">{a.Status === "Active" ? "End" : "Decline"}</button>
+                  <button className="btn-secondary !px-3">{a.Status === "Active" ? "End" : "Decline"}</button>
                 </ActionForm>
               </li>
             ))}

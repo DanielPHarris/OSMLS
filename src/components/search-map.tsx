@@ -231,11 +231,11 @@ function OpenMap({ config, query, keep, activeBounds }: Props) {
   return (
     <section className="overflow-hidden rounded-lg border border-line bg-white" aria-label="Map of results">
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-2">
-        <button type="button" className="btn-secondary !py-1.5" onClick={searchThisArea} disabled={status !== "ready"}>
+        <button type="button" className="btn-secondary" onClick={searchThisArea} disabled={status !== "ready"}>
           Search this area
         </button>
         {activeBounds && (
-          <Link href={withArea(null)} scroll={false} className="btn-secondary !py-1.5">
+          <Link href={withArea(null)} scroll={false} className="btn-secondary">
             Clear area
           </Link>
         )}

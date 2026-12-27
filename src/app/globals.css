@@ -18,7 +18,8 @@ body {
 
 @layer components {
   .card { @apply rounded-lg border border-line bg-white p-5; }
-  .btn { @apply inline-flex items-center justify-center rounded-md bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-60; }
+  /* One height for every button. The main button has a border it does not show, because the other kind shows one: without it the two differ by two pixels. Nothing overrides a button's height or text size where it is used. */
+  .btn { @apply inline-flex items-center justify-center rounded-md border border-transparent bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-60; }
   .btn-secondary { @apply inline-flex items-center justify-center rounded-md border border-line bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-paper; }
   /*
    * Where the buttons are. The button that finishes a form is at its right-hand end, and so is a group of buttons,

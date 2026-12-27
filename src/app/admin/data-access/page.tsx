@@ -98,7 +98,7 @@ export default async function DataAccessPage() {
                     <td className="py-2">
                       {c.state !== "Revoked" && (
                         <ActionForm action={revokeDataConsumerAction.bind(null, c.consumerKey)} goes>
-                          <button className="btn-secondary !px-3 !py-1">Revoke</button>
+                          <button className="btn-secondary !px-3">Revoke</button>
                         </ActionForm>
                       )}
                     </td>

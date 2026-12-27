@@ -25,7 +25,7 @@ export default async function AssistantsPage() {
   const { mine, assisting, theirListings, inReach, candidates, appointedBy, isAgent } = shown;
   const End = ({ a, label }: { a: Appointment; label: string }) => (
     <ActionForm action={endAssistantAction.bind(null, a.AssistantKey)}>
-      <button className="btn-secondary !px-3 !py-1">{label}</button>
+      <button className="btn-secondary !px-3">{label}</button>
     </ActionForm>
   );
   return (
@@ -120,7 +120,7 @@ export default async function AssistantsPage() {
                 <span className="flex flex-wrap gap-2">
                   {a.Status === "Requested" && (
                     <ActionForm action={decideAssistantAction.bind(null, a.AssistantKey, true)}>
-                      <button className="btn-secondary !px-3 !py-1">Approve</button>
+                      <button className="btn-secondary !px-3">Approve</button>
                     </ActionForm>
                   )}
                   <End a={a} label={a.Status === "Active" ? "End" : "Decline"} />

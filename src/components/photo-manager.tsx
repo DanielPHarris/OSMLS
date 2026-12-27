@@ -17,7 +17,7 @@ function RemoveButton({ remove, order, reason, onRemoved }: { remove: (prev: For
   return (
     <form action={action}>
       {reason !== null && <input type="hidden" name="correctionReason" value={reason} />}
-      <button className="btn-secondary mt-1 w-full !py-2" disabled={pending} aria-label={`Remove photo ${order}`}>
+      <button className="btn-secondary mt-1 w-full" disabled={pending} aria-label={`Remove photo ${order}`}>
         Remove
       </button>
       {!state.ok && <Outcome state={state} className="mt-1" />}
@@ -160,7 +160,7 @@ export function PhotoManager({ photos, actions, isStaffCorrection = false, draft
   const again = failed.filter((f) => f.again);
   const choose = (files: Iterable<File>) => add([...files].map((file) => ({ file, key: newKey() })));
   const movable = shown.length > 1 && !saving;
-  const small = "btn-secondary !px-0 !py-2 disabled:opacity-40";
+  const small = "btn-secondary !px-0 disabled:opacity-40";
   return (
     <section
       ref={section}
