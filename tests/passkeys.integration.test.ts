@@ -21,7 +21,7 @@ vi.mock("next/navigation", () => ({
 
 import { db, pool } from "../src/db";
 import { accountEvent, accountSecurity, member, passkey, session, signInAttempt, type Member } from "../src/db/schema";
-import { createMember, lockDownAccount, removePasskeysByStaff, resetSecondStep, setMemberStatus, setPasswordWithLink } from "../src/lib/members";
+import { createMember, listMembers, lockDownAccount, removePasskeysByStaff, resetSecondStep, setMemberStatus, setPasswordWithLink } from "../src/lib/members";
 import { finishPasskeySetUp, passkeySignInOptions, passkeysOf, removeOwnPasskey, signInWithPasskey, startPasskeySetUp } from "../src/lib/passkeys";
 import { completeSecondStep, confirmSecondStep, signInWithSetUpLink, startSecondStep } from "../src/lib/second-step";
 import { getCurrentMember, getMemberSettingUp } from "../src/lib/session";
@@ -334,11 +334,14 @@ describe("what staff do", () => {
     const { m, device } = await withPasskey();
     await signInOn(device);
     signOut();
+    // The Members list says who has it, to staff who may act on that account, and to nobody else.
+    expect((await listMembers(staff, { q: m.MemberEmail }))![0]).toMatchObject({ secondStep: false, passkey: true });
     expect(await said(removePasskeysByStaff(staff, m.MemberKey, ""))).not.toBe("allowed");
     await removePasskeysByStaff(staff, m.MemberKey, "phone sold");
     expect(await held(m)).toBe(0);
     expect(await sessions(m)).toBe(0);
     expect(await lastEvent(m)).toBe("Face or fingerprint sign-in removed by staff");
+    expect((await listMembers(staff, { q: m.MemberEmail }))![0]).toMatchObject({ secondStep: false, passkey: false });
     expect(await said(removePasskeysByStaff(staff, m.MemberKey, "again"))).toBe("They have no face or fingerprint sign-in to remove.");
     expect(await said(removePasskeysByStaff(staff, staff.MemberKey, "mine"))).toBe("You cannot do this to your own account here. Remove it on your account page.");
     const agent = await add();

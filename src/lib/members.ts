@@ -404,7 +404,7 @@ export async function listMembers(actor: Member | null, filters: MemberFilters =
   const q = filters.q?.trim();
   const like = q ? `%${q.replace(/[\\%_]/g, "\\$&")}%` : null;
   const rows = await db
-    .select({ member, officeName: office.OfficeName, marked: user.twoFactorEnabled, proved: twoFactor.verified })
+    .select({ member, officeName: office.OfficeName, marked: user.twoFactorEnabled, proved: twoFactor.verified, held: sql<boolean>`exists (select 1 from ${passkey} where ${passkey.userId} = ${user.id})` })
     .from(member)
     .innerJoin(user, eq(user.id, member.OsmlsUserId))
     .leftJoin(twoFactor, eq(twoFactor.userId, member.OsmlsUserId))
@@ -419,7 +419,11 @@ export async function listMembers(actor: Member | null, filters: MemberFilters =
     )
     .orderBy(asc(member.MemberLastName), asc(member.MemberFirstName));
   // Whether an account has a second step is part of its security, shown to whoever may act on that account: null for the rest.
-  return rows.map(({ marked, proved, ...row }) => ({ ...row, secondStep: can(actor, capabilityOver(row.member)) ? marked === true && proved === true : null }));
+  // `passkey`: face or fingerprint sign-in, which stands as a second step where one is asked.
+  return rows.map(({ marked, proved, held, ...row }) => {
+    const may = can(actor, capabilityOver(row.member));
+    return { ...row, secondStep: may ? marked === true && proved === true : null, passkey: may ? held === true : null };
+  });
 }
 
 /** A member's administrative change record, newest first. Null for anyone who may not administer. */
