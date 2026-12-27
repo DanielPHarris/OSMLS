@@ -149,7 +149,7 @@ function Questions({ review }: Pick<Props, "review">) {
             </label>
             {/* The rest: offered once some have been decided and some have not. Before that it is the same as all. */}
             {undecided.length > 0 && undecided.length < people.length && (
-              <button type="button" className="btn-secondary !px-3 !py-1" onClick={() => setTicked(undecided.map((p) => p.MemberKey))}>
+              <button type="button" className="btn-secondary !px-3" onClick={() => setTicked(undecided.map((p) => p.MemberKey))}>
                 Select the remaining {undecided.length}
               </button>
             )}
@@ -164,11 +164,11 @@ function Questions({ review }: Pick<Props, "review">) {
                   Clear selection
                 </button>
                 {offices.map((o) => (
-                  <button key={o.OfficeKey} type="button" className="btn-secondary !px-3 !py-1" onClick={() => apply(o.OfficeKey)}>
+                  <button key={o.OfficeKey} type="button" className="btn-secondary !px-3" onClick={() => apply(o.OfficeKey)}>
                     Move to {o.OfficeName}
                   </button>
                 ))}
-                <button type="button" className="btn-secondary !px-3 !py-1" onClick={() => apply(SUSPEND)}>
+                <button type="button" className="btn-secondary !px-3" onClick={() => apply(SUSPEND)}>
                   Suspend
                 </button>
                 </span>
@@ -265,7 +265,7 @@ function Questions({ review }: Pick<Props, "review">) {
                   Select all
                 </label>
                 {unassigned.length > 0 && unassigned.length < needing.length && (
-                  <button type="button" className="btn-secondary !px-3 !py-1" onClick={() => setTickedListings(unassigned.map((l) => l.ListingKey))}>
+                  <button type="button" className="btn-secondary !px-3" onClick={() => setTickedListings(unassigned.map((l) => l.ListingKey))}>
                     Select the remaining {unassigned.length}
                   </button>
                 )}
@@ -286,7 +286,7 @@ function Questions({ review }: Pick<Props, "review">) {
                       value={chosen}
                       onChange={setRecipient}
                     />
-                    <button type="button" className="btn-secondary !px-3 !py-1" disabled={!chosen} onClick={assign}>
+                    <button type="button" className="btn-secondary !px-3" disabled={!chosen} onClick={assign}>
                       Give to this agent
                     </button>
                     </span>

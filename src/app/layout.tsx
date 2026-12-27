@@ -47,7 +47,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const who = current ? `${current.MemberFullName} · ${roleLabel(current.OsmlsRole)}` : "";
   const signOutButton = (
     <form action={signOut}>
-      <button className="btn-secondary !px-3 !py-1">Sign out</button>
+      <button className="btn-secondary !px-3">Sign out</button>
     </form>
   );
   return (

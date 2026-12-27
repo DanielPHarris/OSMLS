@@ -498,7 +498,7 @@ export function SearchControls({
   );
   const hidden = [...params.entries()].map(([name, value], i) => <input key={`${name}-${i}`} type="hidden" name={name} value={value} />);
   const saveButton = (className: string) => (
-    <button type="button" className={`btn !py-1.5 ${className}`} aria-expanded={saving} onClick={() => setSaving(!saving)}>
+    <button type="button" className={`btn ${className}`} aria-expanded={saving} onClick={() => setSaving(!saving)}>
       Save search
     </button>
   );
@@ -527,7 +527,7 @@ export function SearchControls({
             />
           </form>
           <div className="mt-2 flex gap-2 md:hidden">
-            <button type="button" data-filter="more" className="btn-secondary !px-3 !py-1.5" aria-haspopup="dialog" onClick={() => setOpen(open === "more" ? null : "more")}>
+            <button type="button" data-filter="more" className="btn-secondary !px-3" aria-haspopup="dialog" onClick={() => setOpen(open === "more" ? null : "more")}>
               Filters ({asked.length + extras.length})
             </button>
             <ViewButtons className="ml-auto" views={["list", "map"]} view={phone} setView={setPhone} />
@@ -642,7 +642,7 @@ export function SearchControls({
               {saving && (
                 <ActionForm action={updateSavedSearch.bind(null, saved.key)}>
                   {hidden}
-                  <button className="btn !py-1.5" disabled={updating}>Update &ldquo;{saved.name}&rdquo; with these filters</button>
+                  <button className="btn" disabled={updating}>Update &ldquo;{saved.name}&rdquo; with these filters</button>
                 </ActionForm>
               )}
             </div>

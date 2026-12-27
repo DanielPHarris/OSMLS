@@ -14,7 +14,7 @@ export function SetPassword({ token }: { token: string }) {
     return (
       <PageDone title="Your password is set">
         <p>You can sign in with it now.</p>
-        <Link href="/sign-in" className="btn w-full !py-3 !text-base">
+        <Link href="/sign-in" className="btn w-full">
           Sign in
         </Link>
       </PageDone>
