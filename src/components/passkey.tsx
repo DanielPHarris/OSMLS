@@ -287,10 +287,8 @@ export function PasskeyAsSecondStep() {
   return (
     <section className="card space-y-3" data-testid="passkey-as-second-step">
       <h2 className="text-lg font-semibold">Use your face or fingerprint</h2>
-      <p className="text-sm">
-        The quickest way. Your phone or computer asks for your face, your fingerprint or its PIN, and from then on that is how you sign in. Nothing to
-        install and no codes. Only on a device that is yours alone.
-      </p>
+      <p className="text-sm">Sign in using your face, fingerprint or device PIN. No additional app or verification codes needed.</p>
+      <p className="text-sm">Only enable this on a device you do not share.</p>
       <form
         className="space-y-3"
         onSubmit={(event) => {
