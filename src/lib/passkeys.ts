@@ -57,8 +57,11 @@ export type PasskeySignInResult = { ok: true; mustChangePassword: boolean } | { 
  * password (src/lib/sign-in.ts), and tries are counted with tries at the password, for the account
  * the passkey belongs to: a device's answer cannot be guessed, but one that keeps being refused is
  * something for the record and for the limit all the same.
+ *
+ * With nothing typed, whichever passkey the member's device gives is the account signed in to:
+ * the device shows whose it is, and where it holds several, asks which.
  */
-export async function signInWithPasskey(response: unknown, options: { from?: Source } & Given = {}): Promise<PasskeySignInResult> {
+export async function signInWithPasskey(response: unknown, options: { from?: Source; expected?: string } & Given = {}): Promise<PasskeySignInResult> {
   const asked = await headers();
   const from = options.from ?? sourceOf(asked);
   const credential = typeof (response as { id?: unknown })?.id === "string" ? (response as { id: string }).id : "";
@@ -68,6 +71,11 @@ export async function signInWithPasskey(response: unknown, options: { from?: Sou
   // Not a passkey of this installation: removed since, or made for another. Nothing is kept of it.
   if (!whose) return { ok: false, reason: "no-match" };
   const address = whose.email.toLowerCase();
+  // `expected`: the address a member has just typed, with its password, on the sign-in page. A device may hold
+  // passkeys for several accounts, and the one it offers, or the one picked, may be somebody else's. Whoever gave
+  // one member's address and password is not then signed in as another. Nothing is wrong with the other account,
+  // and nothing is recorded against it.
+  if (options.expected !== undefined && options.expected.trim().toLowerCase() !== address) return { ok: false, reason: "no-match" };
   const admitted = await admitAttempt(address);
   if (admitted !== true) {
     await recordAccountEvent(db, { userId: whose.id, kind: "Sign-in refused: too many tries", from });

@@ -76,10 +76,11 @@ export async function setUpHere(proof?: { password?: string; code?: string }) {
 }
 
 /** Signs in with the passkey this device holds, and says where to go. Throws if the device says no or the MLS refuses it. */
-export async function signInHere(): Promise<string> {
+export async function signInHere(expected?: string): Promise<string> {
   const options = given(await passkeySignInBegin());
   const response = await startAuthentication({ optionsJSON: options as unknown as Asked<typeof startAuthentication> });
-  const next = given(await passkeySignInFinish(response));
+  // `expected`: the address just typed with its password. A passkey for any other account is refused.
+  const next = given(await passkeySignInFinish(response, expected));
   remember(true);
   return next;
 }

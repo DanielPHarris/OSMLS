@@ -89,7 +89,8 @@ export function SignInForm({ trustAllowed }: { trustAllowed: boolean }) {
     // was cleared. So it is asked, and if it has one they are in. If not, they are told what the account needs.
     if (result.usePasskey) {
       try {
-        return window.location.assign(await withinLimit(signInHere()));
+        // Only a passkey for the account whose password was just given: the device may hold someone else's too.
+        return window.location.assign(await withinLimit(signInHere(String(data.get("email") ?? ""))));
       } catch {}
     }
     asking(false);

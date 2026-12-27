@@ -25,9 +25,9 @@ export async function passkeySignInBegin(): Promise<PasskeyAnswer<Record<string,
   return { ok: true, value: await passkeySignInOptions() };
 }
 
-/** Signs in with the device's answer. `value` is where to go. */
-export async function passkeySignInFinish(response: unknown): Promise<PasskeyAnswer<string>> {
-  const result = await signInWithPasskey(response);
+/** Signs in with the device's answer. `value` is where to go. `expected`: the address just typed with its password, where one was (signInWithPasskey). */
+export async function passkeySignInFinish(response: unknown, expected?: string): Promise<PasskeyAnswer<string>> {
+  const result = await signInWithPasskey(response, typeof expected === "string" ? { expected } : {});
   if (result.ok) return { ok: true, value: result.mustChangePassword ? "/account" : "/search" };
   return {
     ok: false,

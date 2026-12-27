@@ -162,6 +162,27 @@ describe("setting it up and signing in", () => {
     expect(await getCurrentMember()).toBeNull();
   });
 
+  it("does not sign one member in with another's passkey where an address was typed first", async () => {
+    // Two members with passkeys on one shared device. One types their address and password; the device answers with the other's.
+    const mine = await withPasskey();
+    const theirs = await withPasskey();
+    signOut();
+    const before = [await sessions(mine.m), await sessions(theirs.m)];
+    const asked = await passkeySignInOptions({ given: take });
+    expect(await signInWithPasskey(theirs.device.answer(asked as never), { given: take, expected: mine.m.MemberEmail })).toEqual({ ok: false, reason: "no-match" });
+    expect(await getCurrentMember()).toBeNull();
+    // No session was begun for either of them.
+    expect([await sessions(mine.m), await sessions(theirs.m)]).toEqual(before);
+    // Nothing is wrong with the other account: nothing is recorded against it, and nothing counted.
+    expect(await lastEvent(theirs.m)).toBe("Face or fingerprint sign-in set up");
+    expect(await tries(theirs.m)).toBe(0);
+    // Their own passkey is accepted, however the address was typed.
+    signOut();
+    const again = await passkeySignInOptions({ given: take });
+    expect(await signInWithPasskey(mine.device.answer(again as never), { given: take, expected: `  ${mine.m.MemberEmail.toUpperCase()} ` })).toEqual({ ok: true, mustChangePassword: false });
+    expect((await getCurrentMember())?.MemberKey).toBe(mine.m.MemberKey);
+  });
+
   it("counts refusals with tries at the password, and stops checking after too many", async () => {
     const { m, device } = await withPasskey();
     device.checksThePerson = false;
