@@ -57,6 +57,9 @@ test("a member who owes a second step sets up their face or fingerprint, and tha
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/account\/second-step$/);
   await expect(page.getByTestId("must-set-up-second-step")).toContainText("Choose one of the two ways below.");
+  // Nothing above the two ways says an authenticator app is what it takes.
+  await expect(page.locator("h1 + p")).toHaveText(/Your face or fingerprint is one\. A code from an authenticator app is the other\./);
+  await expect(page.locator("h1 + p")).not.toContainText("signing in takes your password and then a six-digit code");
   // The easy way is first, and the authenticator app is still there below it.
   const easy = page.getByTestId("passkey-as-second-step");
   await expect(easy).toBeVisible();

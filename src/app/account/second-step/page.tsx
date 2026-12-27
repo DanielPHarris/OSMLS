@@ -25,8 +25,9 @@ export default async function SecondStepPage() {
     <div className="mx-auto max-w-lg space-y-4">
       <h1 className="text-2xl font-semibold">Two-step sign-in</h1>
       <p className="text-sm text-muted">
-        With it on, signing in takes your password and then a six-digit code from an authenticator app on your phone. Someone who learns your
-        password still cannot get in.
+        {offerPasskey
+          ? "A second step when you sign in, so that someone who learns your password still cannot get in. Your face or fingerprint is one. A code from an authenticator app is the other."
+          : "With it on, signing in takes your password and then a six-digit code from an authenticator app on your phone. Someone who learns your password still cannot get in."}
       </p>
       {mustSetUpSecondStep && (
         <Message tone="attention" testId="must-set-up-second-step">
