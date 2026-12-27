@@ -23,6 +23,10 @@ export type FormState = {
   message?: string;
   errors?: FieldErrors;
   values?: Record<string, string>;
+  /** Signed in, and not sent on: where the page is to go by its own hand (signInQuiet, finishSignInQuiet). */
+  next?: string;
+  /** The password was right, and this account signs in with a passkey: on a device that can, the page asks it for one there and then. */
+  usePasskey?: boolean;
   /** Refused because what it was typed over has changed: the form goes back to what is there now. */
   startOver?: boolean;
   /** The password was right and the account has a second step: the sign-in form asks for it. */
@@ -32,11 +36,22 @@ export type FormState = {
 };
 
 export async function signIn(_prev: FormState, formData: FormData): Promise<FormState> {
+  const answer = await signInQuiet(formData);
+  if (answer.next) redirect(answer.next);
+  return answer;
+}
+
+/**
+ * The same sign-in, answered and not sent on. The sign-in page uses it when the member ticked "Use my face or
+ * fingerprint to sign in next time": the page then asks their device, from that same press, before it moves on.
+ */
+export async function signInQuiet(formData: FormData): Promise<FormState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const asked = await headers();
   const result = await signInWithPassword(email, password, { from: sourceOf(asked), cookie: asked.get("cookie") });
-  if (!result.ok && result.reason === "second-step") return { secondStep: true, values: { email } };
+  // The tick is carried to the second step, where the sign-in is finished.
+  if (!result.ok && result.reason === "second-step") return { secondStep: true, values: { email, faster: formData.get("faster") === "yes" ? "yes" : "" } };
   if (!result.ok)
     return {
       message:
@@ -44,19 +59,29 @@ export async function signIn(_prev: FormState, formData: FormData): Promise<Form
           ? `Too many sign-in attempts for this email address. Try again in ${result.retryInMinutes} ${result.retryInMinutes === 1 ? "minute" : "minutes"}.`
           : result.reason === "no-access"
             ? "Your access is suspended, so you cannot use the MLS. Contact MLS staff."
-            : "That email and password do not match an account.",
+            : result.reason === "use-passkey"
+              ? "This account signs in with your face or fingerprint, on a phone or computer where you set that up. If you no longer have one, ask MLS staff to reset your second step."
+              : "That email and password do not match an account.",
       values: { email },
+      usePasskey: result.reason === "use-passkey",
     };
-  redirect(result.mustChangePassword ? "/account" : "/search");
+  return { next: result.mustChangePassword ? "/account" : "/search" };
 }
 
 /** The second step of a sign-in: a code from the member's authenticator, or a recovery code. */
 export async function finishSignIn(_prev: FormState, formData: FormData): Promise<FormState> {
+  const answer = await finishSignInQuiet(formData);
+  if (answer.next) redirect(answer.next);
+  return answer;
+}
+
+/** The same, answered and not sent on, for a member who ticked the face or fingerprint box (see signInQuiet). */
+export async function finishSignInQuiet(formData: FormData): Promise<FormState> {
   // What was typed says which it is, whichever box it was typed in: a code from an authenticator is six digits, and a
   // recovery code never is. So a recovery code typed where the authenticator's code is asked for is still checked as one.
   const recovery = !/^\d{6}$/.test(String(formData.get("code") ?? "").replace(/\s+/g, ""));
   const result = await completeSecondStep(formData.get("code"), recovery ? "recovery" : "code", { trust: formData.get("trust") === "yes" });
-  if (result.ok) redirect(result.mustChangePassword ? "/account" : "/search");
+  if (result.ok) return { next: result.mustChangePassword ? "/account" : "/search" };
   const minutes = result.reason === "too-many" ? result.retryInMinutes : 0;
   if (result.reason === "start-over") return { message: "That sign-in has run out, or had too many wrong codes. Sign in again from the start." };
   return {

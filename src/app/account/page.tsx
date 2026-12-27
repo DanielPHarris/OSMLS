@@ -11,6 +11,8 @@ import { latestSignInSettings, secondStepAskedOf } from "@/lib/sign-in-settings"
 import { ForgetDevices } from "@/components/forget-devices";
 import { TurnOffSecondStep } from "@/components/turn-off-second-step";
 import { redirect } from "next/navigation";
+import { PasskeyManage } from "@/components/passkey";
+import { passkeysOf } from "@/lib/passkeys";
 
 /*
  * A member's own account. It is also the one page open to a member whose password no longer
@@ -21,7 +23,7 @@ import { redirect } from "next/navigation";
 export const metadata: Metadata = { title: "Your account" };
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ changed?: string }> }) {
-  const { current, mustChangePassword, mustSetUpSecondStep, hasSecondStep } = await getMemberChoosingPassword();
+  const { current, mustChangePassword, mustSetUpSecondStep, hasSecondStep, hasPasskey } = await getMemberChoosingPassword();
   // A new password comes first; then, for whoever owes one, a second step.
   if (!mustChangePassword && mustSetUpSecondStep) redirect("/account/second-step");
   const what = (await searchParams).changed;
@@ -31,6 +33,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const elsewhere = await otherSessions(current.OsmlsUserId);
   const signIns = mustChangePassword ? [] : await ownRecentSignIns(current.OsmlsUserId);
   const formatDateTime = await mlsTimes();
+  const passkeys = mustChangePassword ? [] : (await passkeysOf(current.OsmlsUserId)).map((k) => ({ id: k.id, added: k.createdAt ? formatDateTime(k.createdAt) : "", synced: k.synced }));
   if (changed)
     return (
       // The whole page says it, and the boxes are gone, so that it cannot look as if it were still to be done.
@@ -58,14 +61,17 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           </p>
         </Message>
       )}
+      {/* The easy way to protect an account comes first. */}
+      {!mustChangePassword && <PasskeyManage held={passkeys} />}
       <section className="card space-y-3" data-testid="change-password">
         <h2 className="text-lg font-semibold">Change your password</h2>
         <ChangePassword elsewhere={elsewhere} email={current.MemberEmail} />
       </section>
       {!mustChangePassword && (
         <section className="card space-y-3" aria-labelledby="second-step-heading" data-testid="own-second-step">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Other ways to protect your account</p>
           <h2 id="second-step-heading" className="text-lg font-semibold">
-            Two-step sign-in: <span data-testid="second-step-state">{hasSecondStep ? "On" : "Off"}</span>
+            Authenticator app: <span data-testid="second-step-state">{hasSecondStep ? "On" : "Off"}</span>
           </h2>
           {what === "second-step" && hasSecondStep && (
             <Message tone="done" testId="second-step-done">
@@ -82,7 +88,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             {hasSecondStep
               ? "Signing in takes your password and then a six-digit code from your authenticator app. If you lose your phone, your password and one of your recovery codes sign you in."
               : "With it on, signing in takes your password and then a six-digit code from an authenticator app on your phone, so someone who learns your password still cannot get in."}
-            {secondStepAsked && " This MLS requires it for your account."}
+            {secondStepAsked && (hasPasskey && !hasSecondStep ? " This MLS requires a second step for your account, and your face or fingerprint sign-in is one." : " This MLS requires a second step for your account.")}
           </p>
           <p>
             <Link href="/account/second-step" className={hasSecondStep ? "text-sm text-brand underline" : "btn"}>

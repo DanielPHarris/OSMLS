@@ -146,7 +146,8 @@ Details: [agent workflows](docs/agent-workflows.md).
 - **Add listing fields without programming.** An operator can describe a new field in a
   small file and load it while OSMLS runs. There is no screen for this yet.
 - **Protect accounts.** See each account's sign-ins, lock down one believed stolen,
-  reset a lost second step, and decide who must use two-step sign-in.
+  reset a lost second step, and decide who must use two-step sign-in. Members can
+  sign in with their face or fingerprint (a passkey), turned on with one tick box.
 - **Divide administration between staff.** Seven separate permissions decide what
   each staff account may do.
 - **Set when listings expire** for your MLS, by status, and how much warning agents get.

@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor } from "better-auth/plugins/two-factor";
+import { passkey } from "@better-auth/passkey";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "../db";
 import * as schema from "../db/schema";
@@ -52,7 +53,12 @@ export function createAuth(options: { allowSignUp?: boolean } = {}) {
     // A second step at sign-in: a code from an authenticator app, and recovery codes. "Remember this device" is in
     // the library and is never offered. OSMLS does not expose the library's own web addresses, so every use of
     // this goes through OSMLS's pages, and its limit on guesses (src/lib/second-step.ts).
-    plugins: [twoFactor({ issuer: "OSMLS" }), nextCookies()],
+    //
+    // Passkeys: sign-in by face, fingerprint or device PIN (src/lib/passkeys.ts). Two things are insisted on here and
+    // checked by the library on every use: the device must itself have checked the person ("required"), so that a
+    // passkey is something they hold and something they are or know; and the passkey must be one the device can
+    // offer without being told whose it is, since sign-in asks before anyone has typed an address.
+    plugins: [twoFactor({ issuer: "OSMLS" }), passkey({ rpName: "OSMLS", authenticatorSelection: { userVerification: "required", residentKey: "required" } }), nextCookies()],
   });
 }
 

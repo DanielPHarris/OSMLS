@@ -288,6 +288,13 @@
       "when": 1798181075094,
       "tag": "0040_second_step_proved_at",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798355042480,
+      "tag": "0041_passkeys",
+      "breakpoints": true
     }
   ]
 }

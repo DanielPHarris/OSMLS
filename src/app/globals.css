@@ -197,3 +197,7 @@ li.osmls-hot {
 .fold[open] > summary::before {
   transform: rotate(45deg);
 }
+
+/* The sign-in page's face or fingerprint box has two wordings, and which shows is decided before the first draw (src/app/sign-in/page.tsx). */
+html[data-faster="yes"] .faster-first { display: none; }
+html:not([data-faster="yes"]) .faster-set { display: none; }

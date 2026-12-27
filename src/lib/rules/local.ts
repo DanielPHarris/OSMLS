@@ -50,6 +50,9 @@ export const MIN_PASSWORD_LENGTH = 15;
 export const ACCOUNT_EVENTS_KEPT_DAYS = 365;
 // How long after an account last gave a code a trusted device may sign in without one. Signing in does not restart it.
 export const TRUSTED_DEVICE_DAYS = 30;
+// Face or fingerprint sign-in (src/lib/passkeys.ts). A member who has just signed in in full may set it up without
+// being asked for anything again, for this long: long enough for the device to ask and be answered, and no longer.
+export const PASSKEY_AFTER_SIGN_IN_SECONDS = 120;
 
 // Compliance flags.
 export const MAX_FLAGS_PER_MEMBER_PER_DAY = 20;

@@ -201,7 +201,7 @@ test("a member turns on two-step sign-in, signs in with it, loses it, and is let
   await reset.getByLabel("Reason").fill("Lost their phone and their recovery codes");
   await reset.getByRole("checkbox").check();
   await reset.getByRole("button", { name: "Reset their second step" }).click();
-  await expect(reset.getByRole("status")).toContainText(`a link to set up a new one was emailed to ${EMAIL}`);
+  await expect(reset.getByRole("status")).toContainText(`a link to set up a new second step was emailed to ${EMAIL}`);
   await page.reload();
   await expect(theirSecondStep.getByTestId("member-second-step-state")).toHaveText("Reset, waiting to be set up again");
   await expect(page.getByTestId("member-account-events").locator("tbody tr").first()).toContainText("Second step reset by staff");

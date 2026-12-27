@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "../db";
-import { accountSecurity, member, twoFactor, user, type Member } from "../db/schema";
+import { accountSecurity, member, passkey, twoFactor, user, type Member } from "../db/schema";
 import type { InBrokerage, WithAssisting, WithPositions } from "./access";
 import { auth } from "./auth";
 import { assistsOf, brokerageKeyOf, positionsOf } from "./brokerage";
@@ -17,8 +17,10 @@ type SignedIn = {
   mustChangePassword: boolean;
   /** They must set up a second step before anything else: only the page for that is open to them. */
   mustSetUpSecondStep: boolean;
-  /** They have a second step, proved and working. */
+  /** They have an authenticator, proved and working. */
   hasSecondStep: boolean;
+  /** They have a passkey: face, fingerprint or device PIN sign-in, which is a second step in itself. */
+  hasPasskey: boolean;
 };
 
 /** Who holds this request's session, and what they must do before anything else. */
@@ -48,10 +50,14 @@ const signedIn = cache(async (): Promise<SignedIn | null> => {
   if (found.lockedDown === true) return null;
   const current = await withBrokerage(row);
   const hasSecondStep = found.marked === true && found.proved === true;
+  const [held] = await db.select({ id: passkey.id }).from(passkey).where(eq(passkey.userId, session.user.id)).limit(1);
+  const hasPasskey = held !== undefined;
   // Three ways to owe one: staff reset theirs and they came in by the link; they began replacing theirs and have
-  // not proved the new one; or this MLS asks one of them and they have none.
-  const mustSetUpSecondStep = found.setUpPending === true || (found.marked === true && !hasSecondStep) || (!hasSecondStep && secondStepAskedOf(row, await latestSignInSettings()));
-  return { current, mustChangePassword: found.mustChangePassword === true, mustSetUpSecondStep, hasSecondStep };
+  // not proved the new one; or this MLS asks one of them and they have none. A passkey is one: whoever has it does
+  // not owe an authenticator as well.
+  const mustSetUpSecondStep =
+    found.setUpPending === true || (found.marked === true && !hasSecondStep) || (!hasSecondStep && !hasPasskey && secondStepAskedOf(row, await latestSignInSettings()));
+  return { current, mustChangePassword: found.mustChangePassword === true, mustSetUpSecondStep, hasSecondStep, hasPasskey };
 });
 
 /**

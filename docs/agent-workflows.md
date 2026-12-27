@@ -665,9 +665,30 @@ Your name at the top of every page opens your account.
 - **Recent sign-ins.** Each sign-in and each refused try, with when, from what
   network address and in what browser. If one was not you, change your password
   and tell MLS staff.
-- **Two-step sign-in.** With it on, signing in takes your password and then a
-  six-digit code from an authenticator app on your phone, so someone who learns
-  your password still cannot get in. Your MLS may require it.
+- **Face or fingerprint sign-in.** Sign in with your face, your fingerprint or
+  your device's PIN, and type nothing. It is the easiest way to protect your
+  account, and it cannot be typed into a fake site.
+  - **Turning it on:** on the sign-in page, tick **Use my face or fingerprint to
+    sign in next time** and sign in as usual. Your phone or computer asks once,
+    and you carry on. If you say no, or it does not answer, you are signed in all
+    the same and can tick the box another time.
+  - **Afterwards** the box stays ticked on that device. Press **Sign in** with
+    nothing typed and your device asks for your face or fingerprint. Your password
+    still works too.
+  - **Turning it off on one device:** untick the box there. To remove it
+    altogether, use **Remove** on this page; it asks for your password.
+  - **Only on a phone or computer that is yours alone.** Anyone who can unlock the
+    device can sign in as you.
+  - **Your other devices.** A passkey is usually kept in your Apple, Google or
+    Microsoft account, so your other devices on that account may already have it.
+    If one does not, sign in there with your password and tick the box.
+  - **A device that cannot do it** does not show the box.
+  - **Lost or sold a device?** Remove it here, or ask MLS staff to remove it.
+- **Two-step sign-in with an authenticator app.** The other way to protect your
+  account. With it on, signing in takes your password and then a six-digit code
+  from an authenticator app on your phone, so someone who learns your password
+  still cannot get in. Your MLS may require a second step: face or fingerprint
+  sign-in counts as one, and you are offered it first.
   - **Turning it on:** choose **Set up two-step sign-in**, give your password, scan
     the code on the screen with the app (or type the key shown under it), save the
     ten recovery codes somewhere away from your phone, and enter the code the app

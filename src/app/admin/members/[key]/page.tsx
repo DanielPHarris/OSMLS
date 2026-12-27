@@ -16,7 +16,9 @@ import { mailEnabled } from "@/lib/mail";
 import { getMemberForAdmin, getMemberHistory, listOffices } from "@/lib/members";
 import { ACCOUNT_EVENTS_KEPT_DAYS, PASSWORD_LINK_HOURS } from "@/lib/rules/local";
 import { requireMember } from "@/lib/session";
-import { changeMemberEmailAction, lockDownAccountAction, resetSecondStepAction, moveMemberAction, sendPasswordLinkAction, setCapabilitiesAction, setMemberStatusAction, updateMemberAction } from "../../../admin-actions";
+import { passkeysOf } from "@/lib/passkeys";
+import { latestSignInSettings, secondStepAskedOf } from "@/lib/sign-in-settings";
+import { changeMemberEmailAction, lockDownAccountAction, removePasskeysAction, resetSecondStepAction, moveMemberAction, sendPasswordLinkAction, setCapabilitiesAction, setMemberStatusAction, updateMemberAction } from "../../../admin-actions";
 
 export default async function MemberPage({ params }: { params: Promise<{ key: string }> }) {
   const formatDateTime = await mlsTimes();
@@ -40,6 +42,9 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
   const events = await getAccountEvents(current, m);
   const lockedDown = events ? await isLockedDown(m.OsmlsUserId) : false;
   const secondStep = events ? await secondStepOf(m.OsmlsUserId) : null;
+  const passkeys = events ? (await passkeysOf(m.OsmlsUserId)).length : 0;
+  // A passkey stands as their second step where this MLS asks one of them and they have no authenticator.
+  const passkeyStandsIn = passkeys > 0 && secondStep === "off" && secondStepAskedOf(m, await latestSignInSettings());
   // To or from MLS staff is managing staff. Between agent and brokerage staff is managing members.
   const mayChangeRole = can(current, "staff") || (can(current, "members") && !isStaffAccount);
   const kinds = (["agent", "brokerage", "staff"] as const).filter((k) => k !== "staff" || can(current, "staff"));
@@ -332,7 +337,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
             <>
               <p className="text-sm text-muted">
                 If this account may be in someone else&rsquo;s hands, lock it down. At once they are signed out everywhere, their password stops
-                working, and any link to set one stops working. From then on &ldquo;Forgot password?&rdquo; sends them nothing: they get back in only
+                working, any link to set one stops working, and their face or fingerprint sign-in is removed. From then on &ldquo;Forgot password?&rdquo; sends them nothing: they get back in only
                 with a password link that you send, above, when you are sure of who you are dealing with. If their mailbox may be in the wrong hands
                 too, change their sign-in address first.
               </p>
@@ -352,21 +357,54 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
             <h3 className="text-sm font-semibold">
               Two-step sign-in: <span data-testid="member-second-step-state">{secondStep === "on" ? "On" : secondStep === "waiting" ? "Reset, waiting to be set up again" : "Off"}</span>
             </h3>
-            {secondStep === "off" ? (
-              <p className="text-sm text-muted">They sign in with their password alone. There is nothing to reset.</p>
+            {secondStep === "off" && !passkeyStandsIn ? (
+              <p className="text-sm text-muted">{passkeys > 0 ? "They have no authenticator app. Their password, or their face or fingerprint, signs them in." : "They sign in with their password alone. There is nothing to reset."}</p>
             ) : self ? (
               <p className="text-sm">You cannot reset your own second step. Another member of staff can.</p>
             ) : (
               <>
                 <p className="text-sm text-muted">
+                  {passkeyStandsIn && "Their face or fingerprint sign-in is their second step, which this MLS requires of them. "}
                   For someone who has lost their phone and their recovery codes. Resetting ends their sessions and cancels the old authenticator and
-                  codes. They are sent a link that works once: with it and their password they set up a new authenticator. Their password alone, or
-                  the link alone, opens nothing. If their mailbox may be in the wrong hands, change their sign-in address first.
+                  codes, and their face or fingerprint sign-in. They are sent a link that works once: with it and their password they set up a
+                  second step again. Their password alone, or the link alone, opens nothing. If their mailbox may be in the wrong hands, change
+                  their sign-in address first.
                 </p>
                 <ResetSecondStep action={resetSecondStepAction.bind(null, m.MemberKey)} />
               </>
             )}
           </div>
+          <SaysWhatWent className="space-y-2 border-t border-line pt-3">
+          <div className="space-y-2" data-testid="member-passkeys">
+            <h3 className="text-sm font-semibold">
+              Face or fingerprint sign-in: <span data-testid="member-passkey-state">{passkeys === 0 ? "Off" : passkeys === 1 ? "On, set up once" : `On, set up ${passkeys} times`}</span>
+            </h3>
+            {passkeys === 0 ? (
+              <p className="text-sm text-muted">Nothing to remove.</p>
+            ) : passkeyStandsIn ? (
+              <p className="text-sm text-muted">It is their second step. To take it away, reset their second step, above.</p>
+            ) : self ? (
+              <p className="text-sm">Remove your own on your account page.</p>
+            ) : (
+              <>
+                <p className="text-sm text-muted">
+                  For a phone or computer that is lost or sold, or a sign-in they do not recognise. Every one is removed, they are signed out everywhere,
+                  and they sign in next with their password. They can set it up again when they like.
+                </p>
+                <ActionForm action={removePasskeysAction.bind(null, m.MemberKey)} className="space-y-3" goes>
+                  <label className="label block">
+                    Reason
+                    <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
+                    <FieldError name="reason" />
+                  </label>
+                  <div className="flex justify-end">
+                    <button className="btn">Remove their face or fingerprint sign-in</button>
+                  </div>
+                </ActionForm>
+              </>
+            )}
+          </div>
+          </SaysWhatWent>
           {events.length === 0 ? (
             <p className="text-sm text-muted">Nothing is recorded for this account yet.</p>
           ) : (
