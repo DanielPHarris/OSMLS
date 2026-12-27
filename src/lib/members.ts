@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, type Tx } from "../db";
-import { account, accountSecurity, historyTransactional, member, office, session, signInAttempt, twoFactor, user, verification, type Member, type Property } from "../db/schema";
+import { account, accountSecurity, historyTransactional, member, office, passkey, session, signInAttempt, twoFactor, user, verification, type Member, type Property } from "../db/schema";
 import { can, canSeeMembers, capabilityOver } from "./access";
 import { auth } from "./auth";
 import { ListingError } from "./listings";
@@ -13,6 +13,7 @@ import { endPositionsNoLongerHeld, mayStillHold } from "./positions";
 import { recordAccountEvent, type Source } from "./account-events";
 import { asStored, passwordProblem } from "./password-rules";
 import { FORGOTTEN_LINKS_PER_HOUR, PASSWORD_LINK_HOURS } from "./rules/local";
+import { latestSignInSettings, secondStepAskedOf } from "./sign-in-settings";
 
 /*
  * Member administration: adding members, and suspending or reinstating their
@@ -315,6 +316,7 @@ export async function restoreAdministrator(input: unknown): Promise<{ member: Me
     // Their second step goes too: whoever runs this is on the server itself, and an administrator who has lost
     // their authenticator has nobody else to reset it. Where the MLS asks one of staff, they set one up on the way in.
     await tx.delete(twoFactor).where(eq(twoFactor.userId, target.OsmlsUserId));
+    await tx.delete(passkey).where(eq(passkey.userId, target.OsmlsUserId));
     await tx.update(user).set({ twoFactorEnabled: false }).where(eq(user.id, target.OsmlsUserId));
     await tx
       .update(accountSecurity)
@@ -775,12 +777,18 @@ export async function resetSecondStep(actor: Member | null, key: unknown, reason
       .from(user)
       .leftJoin(accountSecurity, eq(accountSecurity.UserId, user.id))
       .where(eq(user.id, row.OsmlsUserId));
-    if (!has?.marked && !has?.pending) throw new ListingError("They have no second step to reset.");
+    // A passkey is a second step to reset only where it is standing in for one: this MLS asks a second step of them.
+    // Anywhere else their password signs them in, and a passkey is removed by itself (removePasskeysByStaff).
+    const held = await tx.select({ id: passkey.id }).from(passkey).where(eq(passkey.userId, row.OsmlsUserId));
+    const passkeyStandsIn = held.length > 0 && secondStepAskedOf(row, await latestSignInSettings(tx));
+    if (!has?.marked && !has?.pending && !passkeyStandsIn) throw new ListingError("They have no second step to reset.");
     await tx.delete(session).where(eq(session.userId, row.OsmlsUserId));
     await forgetTrustedDevices(tx, row.OsmlsUserId);
     // The secret and the codes go. The library's mark on the account stays, so that until the link is used
     // sign-in asks this account for a code that nothing can give.
     await tx.delete(twoFactor).where(eq(twoFactor.userId, row.OsmlsUserId));
+    // Their passkeys go with it: a phone that is lost, or in the wrong hands, may hold one.
+    await tx.delete(passkey).where(eq(passkey.userId, row.OsmlsUserId));
     await tx.update(user).set({ twoFactorEnabled: true }).where(eq(user.id, row.OsmlsUserId));
     const waiting = { SecondStepSetupPending: true, SecondStepSetupLink: setUpLinkIdentifier(token), SecondStepSetupLinkExpires: new Date(Date.now() + PASSWORD_LINK_HOURS * 60 * 60 * 1000) };
     await tx
@@ -825,7 +833,8 @@ export async function resetSecondStep(actor: Member | null, key: unknown, reason
  * sign-in address first. Using that link, and no other, is what ends the lock-down
  * (setPasswordWithLink). While it stands the account is refused everywhere, whatever
  * session or password it may somehow hold (src/lib/session.ts, src/lib/sign-in.ts).
- * Their second step at sign-in, where they have one, is left as it is.
+ * Their authenticator, where they have one, is left as it is. Their passkeys are removed: one may
+ * have been added by whoever had the account.
  *
  * Not the same as a password that is merely too weak for the rules, which its owner
  * replaces at their next sign-in (src/lib/sign-in.ts): there the old password is trusted to
@@ -846,6 +855,9 @@ export async function lockDownAccount(actor: Member | null, key: unknown, reason
     await tx.delete(session).where(eq(session.userId, target.OsmlsUserId));
     await tx.delete(account).where(eq(account.userId, target.OsmlsUserId));
     await tx.delete(verification).where(eq(verification.value, target.OsmlsUserId));
+    // Every passkey goes: whoever had the account may have added one of their own. The member sets it up again
+    // once they are back in.
+    await tx.delete(passkey).where(eq(passkey.userId, target.OsmlsUserId));
     await endSetUpLink(tx, target.OsmlsUserId);
     await tx
       .insert(accountSecurity)
@@ -855,5 +867,37 @@ export async function lockDownAccount(actor: Member | null, key: unknown, reason
     await record(tx, by, target, [{ field: "Password", previous: null, next: null, type: "Account Locked Down", reason: why }]);
     // Where the member of staff was when they did it, as for anything else on the record.
     await recordAccountEvent(tx, { userId: target.OsmlsUserId, kind: "Account locked down", by, from });
+  });
+}
+
+/**
+ * Staff remove a member's passkeys: every one, since staff cannot tell which device is which. They
+ * are signed out everywhere, and sign in next with their password. For a phone lost or sold, or
+ * a passkey the member does not recognise.
+ *
+ * Not where a passkey is the member's only second step and this MLS asks one of them: then their
+ * password alone must not be what lets them back in, and it is a reset (resetSecondStep), which
+ * removes the passkeys and sends a link besides.
+ *
+ * The same staff may do it as may do anything else to that account, and nobody does it to their own
+ * by this route: they remove their own on their account page, where their password is asked.
+ */
+export async function removePasskeysByStaff(actor: Member | null, key: unknown, reason: unknown, from?: Source): Promise<void> {
+  if (!canSeeMembers(actor) || !isKey(key)) throw notFound();
+  const why = checkedReason(reason);
+  await db.transaction(async (tx) => {
+    await takeAuthorityTurn(tx);
+    const [target] = await tx.select().from(member).where(eq(member.MemberKey, key)).for("update");
+    if (!target) throw notFound();
+    const by = await actingOver(tx, actor, target);
+    if (target.MemberKey === by.MemberKey) throw new ListingError("You cannot do this to your own account here. Remove it on your account page.");
+    const [has] = await tx.select({ marked: user.twoFactorEnabled, proved: twoFactor.verified }).from(user).leftJoin(twoFactor, eq(twoFactor.userId, user.id)).where(eq(user.id, target.OsmlsUserId));
+    const hasAuthenticator = has?.marked === true && has.proved === true;
+    if (!hasAuthenticator && secondStepAskedOf(target, await latestSignInSettings(tx))) throw new ListingError("It is their second step, which this MLS requires of them. Reset their second step instead.");
+    const gone = await tx.delete(passkey).where(eq(passkey.userId, target.OsmlsUserId)).returning({ id: passkey.id });
+    if (gone.length === 0) throw new ListingError("They have no face or fingerprint sign-in to remove.");
+    await tx.delete(session).where(eq(session.userId, target.OsmlsUserId));
+    await record(tx, by, target, [{ field: "Passkey", previous: null, next: null, type: "Face Or Fingerprint Sign-In Removed", reason: why }]);
+    await recordAccountEvent(tx, { userId: target.OsmlsUserId, kind: "Face or fingerprint sign-in removed by staff", by, from });
   });
 }

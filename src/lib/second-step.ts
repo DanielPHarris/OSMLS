@@ -37,7 +37,7 @@ export type SecondStepResult =
   | { ok: false; reason: "too-many"; retryInMinutes: number };
 
 const refusalOf = (error: unknown) => (error as { body?: { code?: string } }).body?.code ?? "";
-const typed = (code: unknown) => (typeof code === "string" ? code.replace(/\s+/g, "") : "");
+export const typed = (code: unknown) => (typeof code === "string" ? code.replace(/\s+/g, "") : "");
 
 /** Whose sign-in is half done, from the marker the browser was given after the right password. Null if there is none, or it has run out. */
 async function halfSignedIn(asked: Headers): Promise<{ id: string; email: string } | null> {
@@ -114,22 +114,22 @@ export async function completeSecondStep(code: unknown, kind: "code" | "recovery
 }
 
 /** Notes that an account has just given a code: the time a trusted device may go without one runs from now (src/lib/sign-in.ts). */
-const proved = (userId: string) =>
+export const proved = (userId: string) =>
   db
     .insert(accountSecurity)
     .values({ UserId: userId, SecondStepProvedAt: new Date() })
     .onConflictDoUpdate({ target: accountSecurity.UserId, set: { SecondStepProvedAt: new Date(), ModificationTimestamp: new Date() } });
 
 /** Whether this password is the account's, asked of the stored hash and not by signing in. */
-async function passwordIs(userId: string, password: string): Promise<boolean> {
+export async function passwordIs(userId: string, password: string): Promise<boolean> {
   const [held] = await db.select({ hash: account.password }).from(account).where(and(eq(account.userId, userId), eq(account.providerId, "credential")));
   return held?.hash ? (await auth.$context).password.verify({ hash: held.hash, password }) : false;
 }
 
-const WRONG_PASSWORD = "That is not your password.";
+export const WRONG_PASSWORD = "That is not your password.";
 
 /** Counts a try at the signed-in member's password, and refuses when there have been too many. Returns the address tries are counted for. */
-async function tryAtPassword(userId: string): Promise<string> {
+export async function tryAtPassword(userId: string): Promise<string> {
   const [mine] = await db.select({ email: user.email }).from(user).where(eq(user.id, userId));
   const address = mine!.email.toLowerCase();
   const admitted = await admitAttempt(address);

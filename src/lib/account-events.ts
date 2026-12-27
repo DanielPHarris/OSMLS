@@ -12,7 +12,7 @@ import { ACCOUNT_EVENTS_KEPT_DAYS } from "./rules/local";
  * for the guess limit and recorded nowhere, so the record holds nobody's mistyped address.
  */
 
-export const SIGN_IN_EVENTS = ["Signed in", "Sign-in refused: wrong password", "Sign-in refused: too many tries", "Sign-in refused: access suspended", "Sign-in refused: account locked down", "Sign-in refused: wrong code", "Sign-in refused: second step locked for a while", "Sign-in refused: second step not set up", "Signed in with a recovery code", "Signed in with a set-up link", "Signed in on a trusted device"] as const;
+export const SIGN_IN_EVENTS = ["Signed in", "Sign-in refused: wrong password", "Sign-in refused: too many tries", "Sign-in refused: access suspended", "Sign-in refused: account locked down", "Sign-in refused: wrong code", "Sign-in refused: second step locked for a while", "Sign-in refused: second step not set up", "Signed in with a recovery code", "Signed in with a set-up link", "Signed in on a trusted device", "Signed in with face or fingerprint", "Sign-in refused: face or fingerprint not accepted", "Sign-in refused: password alone is not enough"] as const;
 export const ACCOUNT_EVENTS = [
   ...SIGN_IN_EVENTS,
   "Second step turned on",
@@ -20,6 +20,9 @@ export const ACCOUNT_EVENTS = [
   "Authenticator replaced",
   "Second step reset by staff",
   "Trusted devices forgotten",
+  "Face or fingerprint sign-in set up",
+  "Face or fingerprint sign-in removed",
+  "Face or fingerprint sign-in removed by staff",
   "Password changed",
   "Password change refused: wrong current password",
   "Password set by link",

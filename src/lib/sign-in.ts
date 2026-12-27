@@ -1,11 +1,11 @@
 import { and, eq, gt, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accountSecurity, member, session, signInAttempt, user } from "@/db/schema";
+import { accountSecurity, member, passkey, session, signInAttempt, twoFactor, user } from "@/db/schema";
 import { recordAccountEvent, type AccountEventKind, type Source } from "./account-events";
 import { auth } from "./auth";
 import { passwordProblem } from "./password-rules";
 import { SIGN_IN_FAILURES_ALLOWED, SIGN_IN_WINDOW_MINUTES, TRUSTED_DEVICE_DAYS } from "./rules/local";
-import { latestSignInSettings } from "./sign-in-settings";
+import { latestSignInSettings, secondStepAskedOf } from "./sign-in-settings";
 
 /*
  * Signing in with a password, with a limit on guessing.
@@ -41,7 +41,9 @@ export type SignInResult =
   | { ok: false; reason: "no-match" }
   | { ok: false; reason: "too-many"; retryInMinutes: number }
   /** The password was right, and this account has a second step: nobody is signed in until it is given (src/lib/second-step.ts). */
-  | { ok: false; reason: "second-step"; marker: string };
+  | { ok: false; reason: "second-step"; marker: string }
+  /** The password was right, but this MLS asks a second step of this member and the only one they have is a passkey: they sign in with that. */
+  | { ok: false; reason: "use-passkey" };
 
 /** The cookies a response set, as a request would send them back. */
 export const cookiesSet = (headers: Headers) => headers.getSetCookie().map((cookie) => cookie.split(";")[0]).filter((cookie) => !cookie.endsWith("=")).join("; ");
@@ -104,7 +106,7 @@ export async function signInWithPassword(
   }
   // The password was right. Whose it is, and what stands against the account.
   const [whose] = await db
-    .select({ id: user.id, marked: user.twoFactorEnabled, status: member.MemberStatus, name: member.MemberFullName, locked: accountSecurity.LockedDown, setupPending: accountSecurity.SecondStepSetupPending })
+    .select({ id: user.id, marked: user.twoFactorEnabled, status: member.MemberStatus, name: member.MemberFullName, role: member.OsmlsRole, locked: accountSecurity.LockedDown, setupPending: accountSecurity.SecondStepSetupPending })
     .from(user)
     .leftJoin(member, eq(member.OsmlsUserId, user.id))
     .leftJoin(accountSecurity, eq(accountSecurity.UserId, user.id))
@@ -143,6 +145,20 @@ export async function signInWithPassword(
     .onConflictDoUpdate({ target: accountSecurity.UserId, set: { PasswordChangeRequired: mustChangePassword, ModificationTimestamp: new Date() } });
   // Half done: the count of tries stands, so that a right password does not wipe out wrong guesses made before it.
   if (answer.twoFactorRedirect) return { ok: false, reason: "second-step", marker };
+  // Where this MLS asks a second step of this member, and the only one they have is a passkey, the password alone is
+  // not enough: they sign in with the passkey, which is both steps at once. (With an authenticator as well, the
+  // library has already asked for its code, above. With neither, they are let in only as far as setting one up:
+  // src/lib/session.ts.) The password was right, so the count of tries starts again.
+  if (whose!.role && secondStepAskedOf({ OsmlsRole: whose!.role }, await latestSignInSettings())) {
+    const [authenticator] = await db.select({ proved: twoFactor.verified }).from(twoFactor).where(eq(twoFactor.userId, userId));
+    const [held] = await db.select({ id: passkey.id }).from(passkey).where(eq(passkey.userId, userId)).limit(1);
+    if (held && !(whose!.marked && authenticator?.proved)) {
+      await endSession();
+      await forgetAttempts(address);
+      await recordAccountEvent(db, { userId, kind: "Sign-in refused: password alone is not enough", from: options.from });
+      return { ok: false, reason: "use-passkey" };
+    }
+  }
   // Signed in: the count starts again.
   await forgetAttempts(address);
   // An account with a second step that was not asked for one: this browser was trusted.

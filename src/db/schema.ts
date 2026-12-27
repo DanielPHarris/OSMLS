@@ -621,6 +621,29 @@ export const twoFactor = pgTable("twoFactor", {
   lockedUntil: timestamp(),
 });
 
+// The sign-in library's table for passkeys: face, fingerprint or device PIN sign-in (src/lib/passkeys.ts). It holds
+// public keys only: nothing here can be used to sign in, and the private half never leaves the member's device or
+// the Apple, Google or Microsoft account that keeps it for them.
+export const passkey = pgTable(
+  "passkey",
+  {
+    id: text().primaryKey(),
+    name: text(),
+    publicKey: text().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    credentialID: text().notNull(),
+    counter: integer().notNull(),
+    deviceType: text().notNull(),
+    backedUp: boolean().notNull(),
+    transports: text(),
+    createdAt: timestamp(),
+    aaguid: text(),
+  },
+  (t) => [index("passkey_user").on(t.userId), uniqueIndex("passkey_credential").on(t.credentialID)],
+);
+
 export const session = pgTable("session", {
   id: text().primaryKey(),
   expiresAt: timestamp().notNull(),
