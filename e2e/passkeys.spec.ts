@@ -6,7 +6,7 @@
  */
 import { expect, test, type BrowserContext, type CDPSession, type Page } from "@playwright/test";
 import { hashPassword } from "better-auth/crypto";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { openAdmin } from "./admin-menu";
 
@@ -20,6 +20,19 @@ test.beforeAll(async () => {
   await db.connect();
 });
 test.afterAll(() => db.end());
+
+/** A six-digit code for a setup key, as an authenticator app works it out. */
+function codeFor(key: string) {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const c of key.replace(/=+$/, "")) bits += alphabet.indexOf(c).toString(2).padStart(5, "0");
+  const secret = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const mac = createHmac("sha1", secret).update(counter).digest();
+  const offset = mac[mac.length - 1]! & 15;
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
 
 async function password(page: Page, email: string, pw: string, tick = false) {
   await page.goto("/sign-in");
@@ -210,6 +223,41 @@ test("staff take a member's face or fingerprint sign-in away, with a reason", as
   await expect(p.getByTestId("faster-box").getByRole("checkbox")).not.toBeChecked();
   await p.getByLabel("Email").fill(member.email);
   await p.getByLabel("Password").fill(PASSWORD);
+  await p.getByRole("button", { name: "Sign in" }).click();
+  await expect(p).toHaveURL(/\/search/);
+});
+
+test("a member who signs in with a code ticks the box, and it is set up once the code is given", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const member = await addMember(page);
+  const theirs = await device(await browser.newContext());
+  const p = theirs.page;
+  // They turn on an authenticator app first, the long way.
+  await password(p, member.email, PASSWORD);
+  await expect(p).toHaveURL(/\/search/);
+  await p.goto("/account/second-step");
+  const card = p.getByTestId("second-step-set-up");
+  await card.getByLabel("Your password").fill(PASSWORD);
+  await card.getByRole("button", { name: /^Set up/ }).click();
+  const key = (await card.getByTestId("second-step-key").innerText()).trim();
+  await card.getByLabel("Code").fill(codeFor(key));
+  await card.getByRole("button", { name: "Turn on two-step sign-in" }).click();
+  await expect(p.getByTestId("second-step-state")).toHaveText("On");
+  await signOut(p);
+
+  // Ticked at the password: nothing is asked of the device until the code is right, and then it is, from that press.
+  await password(p, member.email, PASSWORD, true);
+  const second = p.getByTestId("second-step");
+  await expect(second).toBeVisible();
+  expect(await saved(theirs)).toBe(0);
+  await second.getByLabel("Code", { exact: true }).fill(codeFor(key));
+  await second.getByRole("button", { name: "Finish signing in" }).click();
+  await expect(p).toHaveURL(/\/search/);
+  expect(await saved(theirs)).toBe(1);
+
+  // From then on: nothing typed, and no code asked.
+  await signOut(p);
+  await says(p, "set up");
   await p.getByRole("button", { name: "Sign in" }).click();
   await expect(p).toHaveURL(/\/search/);
 });

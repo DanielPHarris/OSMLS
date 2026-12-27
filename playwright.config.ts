@@ -19,10 +19,12 @@ export default defineConfig({
   // every other test depend on, and the compliance test changes one of those
   // figures, so each runs alone, after the rest have finished.
   projects: [
-    { name: "main", testIgnore: /(listing-fields|permissions|compliance|long-form|operations)\.spec\.ts/ },
+    { name: "main", testIgnore: /(listing-fields|permissions|passkey-rule|compliance|long-form|operations)\.spec\.ts/ },
     // Describing or renaming a field changes every form, and every review of a draft that is open.
     { name: "fields", testMatch: /listing-fields\.spec\.ts/, dependencies: ["main"] },
-    { name: "settings", testMatch: /permissions\.spec\.ts/, dependencies: ["fields"] },
+    // The passkey-rule test makes the MLS ask a second step of everyone, which would send every other test's
+    // members to set one up, so it runs here too, and puts the rule back.
+    { name: "settings", testMatch: /(permissions|passkey-rule)\.spec\.ts/, dependencies: ["fields"] },
     { name: "compliance", testMatch: /compliance\.spec\.ts/, dependencies: ["settings"] },
     // The long-form test describes over a hundred fields, which every form then asks, and takes them away again.
     { name: "long form", testMatch: /long-form\.spec\.ts/, dependencies: ["compliance"] },
