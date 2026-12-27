@@ -24,7 +24,10 @@ import { passkeyRemove, passkeySetUpBegin, passkeySetUpFinish, passkeySignInBegi
 
 export const DEVICE_ANSWER_LIMIT_MS = 30_000;
 
-/** `asked`, or a refusal like the device's own once the limit has passed. The request is ended, so that no prompt appears afterwards. */
+/**
+ * `asked`, or a refusal like the device's own once the limit has passed. The request is ended, so that no prompt
+ * appears afterwards. Everything here that asks a device goes through it.
+ */
 export function withinLimit<T>(asked: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     // Tests set a short limit of their own.
@@ -143,7 +146,7 @@ export function PasskeyManage({ held }: { held: { id: string; added: string; syn
     setProblem("");
     setErrors({});
     try {
-      if (what === "set-up") await setUpHere(proof);
+      if (what === "set-up") await withinLimit(setUpHere(proof));
       else {
         const done = await passkeyRemove(id!, proof);
         if (!done.ok) throw new Refused(done);
@@ -155,7 +158,7 @@ export function PasskeyManage({ held }: { held: { id: string; added: string; syn
       if (needs === "passkey" && again) {
         // A passkey is what proves them: asked for now, and then the same thing is tried once more.
         try {
-          await signInHere();
+          await withinLimit(signInHere());
         } catch (inner) {
           setBusy(false);
           return setProblem(stopped(inner) ? "Nothing was changed. Use your face or fingerprint to confirm it is you." : said(inner));
@@ -266,7 +269,7 @@ export function PasskeyAsSecondStep() {
     setBusy(true);
     setProblem("");
     try {
-      await setUpHere(password ? { password } : undefined);
+      await withinLimit(setUpHere(password ? { password } : undefined));
       // A whole new page: what this session may open has just changed.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign("/search");

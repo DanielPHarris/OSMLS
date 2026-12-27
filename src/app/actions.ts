@@ -25,6 +25,8 @@ export type FormState = {
   values?: Record<string, string>;
   /** Signed in, and not sent on: where the page is to go by its own hand (signInQuiet, finishSignInQuiet). */
   next?: string;
+  /** The password was right, and this account signs in with a passkey: on a device that can, the page asks it for one there and then. */
+  usePasskey?: boolean;
   /** Refused because what it was typed over has changed: the form goes back to what is there now. */
   startOver?: boolean;
   /** The password was right and the account has a second step: the sign-in form asks for it. */
@@ -61,6 +63,7 @@ export async function signInQuiet(formData: FormData): Promise<FormState> {
               ? "This account signs in with your face or fingerprint, on a phone or computer where you set that up. If you no longer have one, ask MLS staff to reset your second step."
               : "That email and password do not match an account.",
       values: { email },
+      usePasskey: result.reason === "use-passkey",
     };
   return { next: result.mustChangePassword ? "/account" : "/search" };
 }

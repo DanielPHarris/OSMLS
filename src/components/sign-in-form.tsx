@@ -71,20 +71,30 @@ export function SignInForm({ trustAllowed }: { trustAllowed: boolean }) {
       event.preventDefault();
       return signInWithFace();
     }
-    // Not ticked, or set up already and a password typed: the form signs in as it always has.
-    if (setUp || data.get("faster") !== "yes") return setOwn(null);
-    // Ticked, on a device not yet set up. The page signs in by its own hand and asks the device from this same
-    // press, then goes on. Nothing in between.
+    // A device that cannot do any of this: the form signs in as it always has.
+    if (!canFaster) return setOwn(null);
+    // One that can. The page signs in by its own hand, so that whatever is to be asked of the device is asked from
+    // this same press.
     event.preventDefault();
     setBusy(true);
     asking(true);
     const result = await signInQuiet(data);
-    if (!result.next) {
-      asking(false);
-      setBusy(false);
-      return setOwn(result);
+    if (result.next) {
+      // Ticked, on a device not yet set up: the device is asked to save a passkey, and then they go on. Nothing in between.
+      if (!setUp && data.get("faster") === "yes") return setUpThenGo(result.next);
+      return window.location.assign(result.next);
     }
-    await setUpThenGo(result.next);
+    // The password was right, and this account signs in with a passkey. This device may hold one without the page
+    // knowing: kept in their Apple or Google account and brought here, or set up here before the browser's memory
+    // was cleared. So it is asked, and if it has one they are in. If not, they are told what the account needs.
+    if (result.usePasskey) {
+      try {
+        return window.location.assign(await withinLimit(signInHere()));
+      } catch {}
+    }
+    asking(false);
+    setBusy(false);
+    setOwn(result);
   }
 
   async function signInWithFace() {
