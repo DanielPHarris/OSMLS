@@ -85,6 +85,11 @@ backups, and you need it to restore one.
 and every member who has set up two-step sign-in would have to have it reset by MLS staff:
 their authenticators' secrets are kept encrypted with it.
 
+**Choose the address in `BETTER_AUTH_URL` to last.** Face or fingerprint sign-in belongs to
+that address. If it changes, nobody is locked out: members sign in with their passwords
+and turn it on again. It is offered only over `https://`, or on this computer at
+`http://localhost`.
+
 ### 3. Start it
 
 ```bash
@@ -254,6 +259,9 @@ you choose to. One thing does change by itself. A password must now be at least 
 characters and not a commonly used one, so a member whose password is shorter is taken,
 at their next sign-in, to choose a new one before anything else opens. Nobody is locked
 out. It is worth telling people before you upgrade.
+
+If you are coming from a version before face or fingerprint sign-in: nothing changes for
+anyone until they tick the new box on the sign-in page.
 
 **5. Check it yourself, at once, before telling anyone it is back.** `docker compose ps`
 should again show four services, with `app` and `db` `(healthy)`. Sign in, open a listing

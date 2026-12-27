@@ -122,7 +122,9 @@ members" sees none of this for a staff account.
   - A member sees their own recent sign-ins and refusals on their account page.
 - **An account believed stolen: lock it down.** With a reason. At once the member
   is signed out everywhere, their password is removed, and any link to set a
-  password or a second step stops working. Their second step is left as it is.
+  password or a second step stops working. Their face or fingerprint sign-in is
+  removed, since whoever had the account may have added a device of their own.
+  Their authenticator app, where they have one, is left as it is.
   - While it is locked down the account opens nothing, whatever session or
     password it may hold, and "Forgot password?" sends it nothing: the mailbox may
     be in the same hands. Whoever asks is told nothing different.
@@ -158,6 +160,9 @@ nobody in. Members set it up, replace it and turn it off themselves
   resets their password, replaces their authenticator, or asks; and when staff
   reset their second step or lock the account down. A wrong password is refused on
   a trusted device as anywhere.
+- **Face or fingerprint sign-in counts as a second step.** A member it covers who
+  has none is offered that first, and an authenticator app as the other way. With
+  either, they owe nothing more. See [below](#face-or-fingerprint-sign-in).
 - **Who has it on** is shown on the Members list and on each member's page, to
   staff who may act on that account.
 - **A member who has lost their phone** signs in with their password and one of the
@@ -178,6 +183,44 @@ nobody in. Members set it up, replace it and turn it off themselves
     be in the wrong hands, change their sign-in address first: that ends a link
     already sent.
   - Someone who uses the link and does not finish needs you to reset again.
+
+### Face or fingerprint sign-in
+
+A member may sign in with their face, their fingerprint or their device's PIN, and
+type nothing. This is a passkey. Their own phone or computer checks them, and
+OSMLS holds only a public key, which signs nobody in. It cannot be typed into a
+fake site. Members turn it on with a tick box as they sign in, and manage it
+themselves ([your account](agent-workflows.md#your-account)).
+
+- **The password goes on working beside it.** A member with a passkey may use
+  either. So a passkey makes signing in easier and safer where it is used, and a
+  stolen password is as much use as it was before. An MLS that wants more
+  requires a second step, above.
+- **Where a second step is required,** a passkey is one by itself: the device
+  must have checked the person, and OSMLS refuses an answer from one that did
+  not. A member whose only second step is a passkey cannot sign in with their
+  password alone. They use the passkey, or you reset their second step.
+- **It needs HTTPS,** and it belongs to this installation's web address. If the
+  address changes, members sign in with their passwords and turn it on again.
+- **Shared computers.** Anyone who can unlock a device can use a passkey on it.
+  The screens say to use it only on a device that is the member's alone.
+- **Kept by Apple, Google or Microsoft.** Most passkeys are kept in the member's
+  account with one of those, and follow them to their other devices. That is
+  outside OSMLS. The member's page shows how many times it is set up, not where.
+- **Every use is in the account's record:** set up, removed, signed in, and
+  refused.
+- **Changing it asks for proof.** Straight after signing in a member may set one
+  up with nothing more asked. Later, adding or removing one asks for their
+  password, and a code as well where they have an authenticator app. A member
+  whose only second step is a passkey proves themself with it.
+- **Removing a member's.** On their page, **Remove their face or fingerprint
+  sign-in**, with a reason: for a device lost or sold, or a sign-in they do not
+  recognise. Every one is removed, they are signed out everywhere, and they sign
+  in next with their password. Where it is their required second step, reset
+  their second step instead: that removes it and sends the link.
+- **Locking an account down removes it too.**
+- **Not tried:** Windows and Android devices, and security keys that plug in.
+  It has been used on a Mac and an iPhone.
   - Nobody resets their own.
 - **A member who has lost their password and their authenticator** can set a new
   password with "Forgot password?", and it will sign them in nowhere until you
