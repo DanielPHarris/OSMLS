@@ -374,7 +374,8 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
               </>
             )}
           </div>
-          <div className="space-y-2 border-t border-line pt-3" data-testid="member-passkeys">
+          <SaysWhatWent className="space-y-2 border-t border-line pt-3">
+          <div className="space-y-2" data-testid="member-passkeys">
             <h3 className="text-sm font-semibold">
               Face or fingerprint sign-in: <span data-testid="member-passkey-state">{passkeys === 0 ? "Off" : passkeys === 1 ? "On, set up once" : `On, set up ${passkeys} times`}</span>
             </h3>
@@ -390,7 +391,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
                   For a phone or computer that is lost or sold, or a sign-in they do not recognise. Every one is removed, they are signed out everywhere,
                   and they sign in next with their password. They can set it up again when they like.
                 </p>
-                <ActionForm action={removePasskeysAction.bind(null, m.MemberKey)} className="space-y-3">
+                <ActionForm action={removePasskeysAction.bind(null, m.MemberKey)} className="space-y-3" goes>
                   <label className="label block">
                     Reason
                     <textarea name="reason" required maxLength={500} rows={2} className="field w-full" />
@@ -403,6 +404,7 @@ export default async function MemberPage({ params }: { params: Promise<{ key: st
               </>
             )}
           </div>
+          </SaysWhatWent>
           {events.length === 0 ? (
             <p className="text-sm text-muted">Nothing is recorded for this account yet.</p>
           ) : (
