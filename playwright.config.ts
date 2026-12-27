@@ -22,10 +22,11 @@ export default defineConfig({
     { name: "main", testIgnore: /(listing-fields|permissions|passkey-rule|compliance|long-form|operations)\.spec\.ts/ },
     // Describing or renaming a field changes every form, and every review of a draft that is open.
     { name: "fields", testMatch: /listing-fields\.spec\.ts/, dependencies: ["main"] },
+    { name: "settings", testMatch: /permissions\.spec\.ts/, dependencies: ["fields"] },
     // The passkey-rule test makes the MLS ask a second step of everyone, which would send every other test's
-    // members to set one up, so it runs here too, and puts the rule back.
-    { name: "settings", testMatch: /(permissions|passkey-rule)\.spec\.ts/, dependencies: ["fields"] },
-    { name: "compliance", testMatch: /compliance\.spec\.ts/, dependencies: ["settings"] },
+    // members to set one up, so it runs by itself, and puts the rule back.
+    { name: "sign-in rule", testMatch: /passkey-rule\.spec\.ts/, dependencies: ["settings"] },
+    { name: "compliance", testMatch: /compliance\.spec\.ts/, dependencies: ["sign-in rule"] },
     // The long-form test describes over a hundred fields, which every form then asks, and takes them away again.
     { name: "long form", testMatch: /long-form\.spec\.ts/, dependencies: ["compliance"] },
     // The operations test runs the whole scheduled command, which would send the
