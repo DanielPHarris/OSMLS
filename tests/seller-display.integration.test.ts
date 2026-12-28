@@ -279,7 +279,8 @@ describe("an address withheld from the public", () => {
     const listing = await make({ InternetAddressDisplayYN: "no", PostalCode: "96571-4321" });
     const page = (await getSharedPage(await linkTo({ listing: listing.ListingKey })))!;
     expect(page.listings[0]).toMatchObject({ PostalCode: "96571", UnparsedAddress: `Address withheld, ${CITY}, WA 96571` });
-    expect(JSON.stringify(page)).not.toContain("4321");
+    // The whole ZIP+4 is looked for, not its last four digits, which a made-up name or a time can hold by chance.
+    expect(JSON.stringify(page)).not.toContain("96571-4321");
     // Where the address is shown, the ZIP code is as entered.
     const shown = await make({ PostalCode: "96571-4321" });
     expect((await getSharedPage(await linkTo({ listing: shown.ListingKey })))!.listings[0].PostalCode).toBe("96571-4321");
