@@ -965,6 +965,19 @@ export const visibilitySettings = pgTable("OsmlsVisibilitySettings", {
 });
 
 /**
+ * Whether listing remarks are read for wording about who should live in a home
+ * (fair-housing.ts): this MLS's choice, kept like its other settings. A row for
+ * each change, never edited. Version 1, as installed, is that they are.
+ */
+export const fairHousingSettings = pgTable("OsmlsFairHousingSettings", {
+  Version: integer().primaryKey(),
+  RemindersOn: boolean().notNull(),
+  ChangedByMemberKey: uuid().references(() => member.MemberKey),
+  Reason: text(),
+  ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
+
+/**
  * Who must have a second step at sign-in: this MLS's policy, kept like the others. A row for
  * each change, never edited. Version 1, as installed, asks it of nobody.
  */

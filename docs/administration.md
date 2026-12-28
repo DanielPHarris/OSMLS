@@ -724,6 +724,50 @@ Who may move a listing from one status to another is this MLS's policy, kept at
 - The setting is by standard status. An MLS's own names for statuses are not yet
   supported.
 
+## Fair housing reminders
+
+OSMLS reads a listing's public remarks as they are written, for common wording
+about who should live in a home, and shows the writer a reminder that quotes the
+wording and says why it may matter. The
+[agent guide](agent-workflows.md#fair-housing-reminders) describes what an agent
+sees.
+
+**What it is for.** Helping an agent notice wording before it is published.
+Together with members' reports (below), it is a way for an MLS to identify
+possible fair housing problems in remarks and have them corrected.
+
+**What it is not.** It is not a compliance check, and OSMLS does not decide
+whether a listing complies with fair housing law.
+
+- It knows eleven kinds of plain statement and nothing else. When tried on
+  invented remarks it caught about half of plainly worded concerns, and none
+  that were only hinted at. Wording it has no rule for passes without a word.
+- It reads words, not meaning, and does not look at photographs.
+- It follows the federal Fair Housing Act's classes, and also points out
+  wording about age, marital status and housing vouchers, which many states and
+  some federal housing programs protect. It does not know your state's or
+  city's law, and says so where rules vary.
+- A listing with no reminder has not been cleared.
+
+**It only advises.** Nothing is blocked, changed or removed. OSMLS keeps no
+record of which reminders a member saw or what they did, and notifies no one.
+Acting on a listing's wording is the MLS's decision, taken the ordinary way.
+
+**Turning it on or off.** Staff who hold *Manage settings* choose at
+**Fair housing** in the administration menu. It is on as installed. A change
+needs a reason, takes effect the next time a listing or draft is opened, and is
+kept with who made it and when. Off, OSMLS says nothing about the wording of
+remarks.
+
+**Reports.** Any member can flag a listing with the category **Fair housing**
+(see [compliance flags](#compliance-flags-and-relisting-links)). Those flags
+come to **Flags** like any other, and staff who may correct a listing can
+change its remarks, with a reason that is kept in its history.
+
+**What stays with the MLS.** Deciding what its rules require, handling reports,
+telling a member when wording must change, and treating members and applicants
+alike in access to the MLS itself. OSMLS does none of these for you.
+
 ## Compliance flags and relisting links
 
 The charter's "basic compliance workflow": a member flags a problem with a
@@ -732,8 +776,8 @@ was done about them. It does not find problems by itself, and it is not legal
 compliance.
 
 **Flags.** On any listing, under **Flags**, any active member can report a
-problem: a category from a fixed list (incorrect information, photos, remarks,
-status not updated, duplicate listing, market time or relisting link, other) and
+problem: a category from a fixed list (incorrect information, photos, remarks, fair
+housing, status not updated, duplicate listing, market time or relisting link, other) and
 a description.
 
 - **A flag changes nothing.** It does not change, hide, or penalise the listing.
@@ -795,8 +839,9 @@ can set one of three things, with a reason:
   correction with its reason, which staff can read. Members see the resulting
   figures and which listings they include, not that staff set them.
 
-Not included: finding problems automatically, fair-housing checks on remarks,
-redacting free text, fines, deadlines, appeals, email about flags, flags on
+Not included: finding problems automatically (but see
+[fair housing reminders](#fair-housing-reminders), which advise the writer and
+raise no flag), redacting free text, fines, deadlines, appeals, email about flags, flags on
 members or offices, bulk actions, and rules that two listings are never the same
 property.
 

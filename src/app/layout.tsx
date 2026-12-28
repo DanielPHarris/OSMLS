@@ -40,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         ...(can(current, "staff") ? [{ href: "/admin/sign-in", label: "Sign-in security" }] : []),
         ...(isStaff(current) ? [{ href: "/admin/expiration", label: "Listing expiry" }] : []),
         ...(can(current, "settings")
-          ? [{ href: "/admin/status-changes", label: "Status changes" }, { href: "/admin/assistants", label: "Assistants" }, { href: "/admin/listing-visibility", label: "Who sees a listing" }, { href: "/admin/settings", label: "Settings" }, { href: "/admin/operations", label: "Operations" }]
+          ? [{ href: "/admin/status-changes", label: "Status changes" }, { href: "/admin/assistants", label: "Assistants" }, { href: "/admin/listing-visibility", label: "Who sees a listing" }, { href: "/admin/fair-housing", label: "Fair housing" }, { href: "/admin/settings", label: "Settings" }, { href: "/admin/operations", label: "Operations" }]
           : []),
       ]
     : [];

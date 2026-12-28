@@ -157,6 +157,7 @@ export const FLAG_CATEGORIES = [
   "Incorrect information",
   "Photos",
   "Remarks",
+  "Fair housing",
   "Status not updated",
   "Duplicate listing",
   "Market time or relisting link",

@@ -209,6 +209,43 @@ Not included: time limits or rules about held-back listings, a listing kept out
 of the MLS altogether, choosing which sites or portals show a listing, and a
 seller's instructions about automated valuations or visitor comments.
 
+### Fair housing reminders
+
+Fair housing law is about what an advertisement says of the people who might
+live in a home. While you write a listing's **Public remarks**, on a draft or a
+listing, OSMLS reads them for common wording of that kind. The Remarks section
+says the one thing to keep in mind: *Describe the property, not the people who
+might live there.*
+
+Where it finds such wording, a **Fair housing reminder** appears under the box.
+It quotes your own words, says why they may matter, and where there is
+something better to write, suggests it:
+
+> "Perfect for empty nesters" may suggest that families with children are less
+> welcome. Consider describing what makes the home appealing, such as
+> single-level living or a low-maintenance yard.
+
+- **It is advice.** Change the wording and the reminder goes. Leave it and save,
+  and the listing saves exactly as it always did. Nothing is stopped.
+- **Nothing is kept.** OSMLS does not record that you saw a reminder or what you
+  did about it, and tells no one.
+- **What brings one.** Plain statements about who may or should live there:
+  excluding children; saying who a home is perfect for (empty nesters, a young
+  couple, a growing family); religion, race or national origin; a language
+  required of a buyer or tenant; sex; disability; refusing assistance animals or
+  housing vouchers; age or marital status. A stated 55+ or 62+ community may say
+  it has no children.
+- **What does not.** Describing the property and its location: a family room, a
+  children's playroom, a nearby church or school by name, a street or
+  neighborhood name, "perfect for entertaining".
+- **It does not check your listing.** It knows a short list of common wordings
+  and does not understand meaning. Remarks that draw no reminder have not been
+  cleared, and you remain responsible for what you publish.
+
+Your MLS may have turned the reminders off, in which case none of this appears.
+To report another listing's wording, flag it under **Flags** with the category
+**Fair housing**.
+
 ## Search
 
 - **One box** takes an address, city, ZIP code or listing number, in any order. Each word

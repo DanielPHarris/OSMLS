@@ -7,6 +7,7 @@ import { ActionForm } from "@/components/action-form";
 import { FieldError } from "@/components/messages";
 import { DocumentManager } from "@/components/document-manager";
 import { PhotoManager } from "@/components/photo-manager";
+import { latestFairHousingSettings } from "@/lib/fair-housing-settings";
 import { listFieldDefinitions } from "@/lib/field-definitions";
 import { formatFileSize, formatFileType } from "@/lib/format";
 import { answerAsInput, answersOf } from "@/lib/listing-fields";
@@ -78,6 +79,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
         mapConfig={getMapConfig()}
         showingChoices={{ requirements: SHOWING_REQUIREMENTS, contactTypes: SHOWING_CONTACT_TYPES, lockBoxTypes: LOCK_BOX_TYPES }}
         members={await listAgentChoices()}
+        fairHousing={(await latestFairHousingSettings()).remindersOn}
       />
       {isStaff && (
         <section className="card space-y-3" aria-labelledby="original-price-heading" data-testid="original-price">
