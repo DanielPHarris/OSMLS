@@ -2,9 +2,10 @@
 
 import { useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { ADDRESS, PHOTOS, PROPERTY, SHOWING, UNSORTED, type EntryField } from "@/lib/entry-form";
+import { ADDRESS, PHOTOS, PROPERTY, REMARKS, SHOWING, UNSORTED, type EntryField } from "@/lib/entry-form";
 import { MULTI_VALUE_SEPARATOR } from "@/lib/lookups";
 import type { MapConfig } from "@/lib/map-config";
+import { FAIR_HOUSING_ADVICE, FairHousingReminders } from "./fair-housing-reminders";
 import { LocationPicker } from "./location-picker";
 
 export type Choices = { statuses?: readonly string[]; propertyTypes: readonly string[]; requirements: readonly string[]; contactTypes: readonly string[]; lockBoxTypes: readonly string[]; /** Agents of this MLS, each as "Name, Office (member ID)". */ members?: readonly string[] };
@@ -24,6 +25,8 @@ type Props = {
   aboutType?: ReactNode;
   photos?: { count: number; content: ReactNode };
   open: OpenSections;
+  /** Whether this MLS has the remarks read for fair-housing wording as they are written. */
+  fairHousing?: boolean;
 };
 
 /** Forms longer than this open folded, but for the sections with something to do. */
@@ -101,7 +104,7 @@ export function FindQuestion({ sections, goTo }: { sections: Section[]; goTo: Op
 }
 
 /** The questions of a listing or a draft, on one page, in sections that fold. */
-export function EntrySections({ sections, values, onChange, errors, needed, choices, mapConfig, aboutType, photos, open }: Props) {
+export function EntrySections({ sections, values, onChange, errors, needed, choices, mapConfig, aboutType, photos, open, fairHousing = false }: Props) {
   // A question that always has an answer shows what it is until someone says otherwise.
   const always: Record<string, string | undefined> = Object.fromEntries(sections.flatMap((s) => s.questions).map((q) => [q.name, q.always]));
   const value = (name: string) => values[name] || always[name] || "";
@@ -214,6 +217,7 @@ export function EntrySections({ sections, values, onChange, errors, needed, choi
     return (
       <div key={q.name} className={`min-w-0 ${SPAN[q.width]}`}>
         {content}
+        {fairHousing && q.name === "PublicRemarks" && <FairHousingReminders remarks={value(q.name)} />}
       </div>
     );
   };
@@ -242,6 +246,7 @@ export function EntrySections({ sections, values, onChange, errors, needed, choi
             </summary>
             <div className="space-y-4 px-5 pb-5 max-sm:px-4">
               {NOTES[s.name] && <p className="text-sm text-muted">{NOTES[s.name]}</p>}
+              {fairHousing && s.name === REMARKS && <p className="text-sm text-muted">{FAIR_HOUSING_ADVICE}</p>}
               {s.name === PHOTOS && photos?.content}
               {s.questions.length > 0 && <div className="grid grid-cols-2 gap-4 sm:grid-cols-6">{s.questions.filter((q) => q.input !== "pin").map(question)}</div>}
               {s.name === PROPERTY && aboutType}

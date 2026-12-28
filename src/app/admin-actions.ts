@@ -13,6 +13,7 @@ import { saveSignInSettings } from "@/lib/sign-in-settings";
 import { lockDownAccount, removePasskeysByStaff, resetSecondStep, changeMemberEmail, createMember, moveMember, sendPasswordLink, setCapabilities, setMemberStatus, setPasswordWithLink, updateMember } from "@/lib/members";
 import { createOffice, setMainOffice, setOfficeStatus, updateOffice } from "@/lib/offices";
 import { getCurrentMember } from "@/lib/session";
+import { saveFairHousingSettings } from "@/lib/fair-housing-settings";
 import { SettingsMovedOn, saveMarketTimeSettings } from "@/lib/settings";
 import { saveVisibilitySettings } from "@/lib/visibility";
 import { saveExpirationSettings } from "@/lib/expiration";
@@ -331,6 +332,18 @@ export async function saveVisibilitySettingsAction(basedOn: number, _previous: F
     revalidatePath("/", "layout");
   }
   return { ok: true, message: "Saved. It decides how a listing can be filed from now on." };
+}
+
+export async function saveFairHousingSettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {
+  const current = await getCurrentMember();
+  try {
+    await saveFairHousingSettings(current, formData.get("remindersOn"), basedOn, formData.get("reason"));
+  } catch (err) {
+    return { ...failure(err), startOver: err instanceof SettingsMovedOn };
+  } finally {
+    revalidatePath("/", "layout");
+  }
+  return { ok: true, message: "Saved. It takes effect the next time a listing or draft is opened." };
 }
 
 export async function reassignListingAction(listingKey: string, _previous: FormState, formData: FormData): Promise<FormState> {

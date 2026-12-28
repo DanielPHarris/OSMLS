@@ -32,13 +32,15 @@ type Props = {
   fields: readonly FieldDefinition[];
   /** Whether filing for the listing brokerage only is offered: where this MLS takes such listings. */
   brokerageOnly: boolean;
+  /** Whether this MLS has the remarks read for fair-housing wording as they are written. */
+  fairHousing: boolean;
   photos: { key: string; order: number; url: string }[];
   photoActions: PhotoActions;
   choices: Choices;
   mapConfig: MapConfig;
 };
 
-export function DraftEditor({ draftKey, begun, initial, fields, brokerageOnly, photos, photoActions, choices, mapConfig }: Props) {
+export function DraftEditor({ draftKey, begun, initial, fields, brokerageOnly, fairHousing, photos, photoActions, choices, mapConfig }: Props) {
   const router = useRouter();
   // The page gone to may have been drawn before these changes.
   const draft = useDraft(draftKey, initial, begun, () => router.refresh());
@@ -177,6 +179,7 @@ export function DraftEditor({ draftKey, begun, initial, fields, brokerageOnly, p
             choices={choices}
             mapConfig={mapConfig}
             open={open}
+            fairHousing={fairHousing}
             aboutType={
               <>
                 {!values.PropertyType && <p className="text-sm text-muted">Choose a property type to see the other questions asked about it.</p>}
