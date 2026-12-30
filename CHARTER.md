@@ -14,9 +14,12 @@ RESO certified.
 Roadmap items 1 to 11 (section 10) are delivered. Item 12 is implemented, tested
 and running on the hosted demonstration, and two of its proofs are still to be done: a
 month-long rehearsal with five readers, and a walk through its scenarios by hand. Item 13,
-account security, is implemented and tested, and is not yet on the hosted demonstration.
+account security, is implemented, tested and on the hosted demonstration.
 Its passwords and two-step sign-in were walked through by hand, and its staff screens
-by automated tests only. What follows is a
+by automated tests only. Sign-in with a passkey (13B) was added to it and tried by hand
+on a Mac and an iPhone. Item 14, fair-housing reminders, is implemented, tested and on
+the hosted demonstration; it is advice to the person writing, not a compliance check.
+What follows is a
 record in the order things were built, and each entry was true when it was written. The
 first five are about version 0.1 as it was released on 2026-11-18. Since then OSMLS has
 gained a Web API endpoint and runs of RESO's certification tool, phone layouts for the
@@ -155,8 +158,9 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
 - Deployed: as a demonstration only. Since 2026-11-29 the maintainer runs a
   hosted demonstration on Railway with synthetic listings and photos. It has
   been checked for authenticated feed access and for keeping its data across a
-  restart. It was brought up to roadmap item 11 on 2026-12-20 and to item 12
-  on 2026-12-22. It has not been
+  restart. It was brought up to roadmap item 11 on 2026-12-20, to item 12
+  on 2026-12-22, to item 13 on 2026-12-26, to 13B on 2026-12-27 and to item 14 on
+  2026-12-29. It has not been
   validated for production MLS use, has no backups
   arranged, and no real MLS uses it.
 - Who sees a listing (roadmap item 12) is implemented and tested. A seller's choice of
@@ -183,8 +187,33 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
   passwords and two-step sign-in by hand in Safari on 2026-12-25 and scanned a code with
   an iPhone; lock-down, the staff reset and the MLS's rule were tried by automated tests
   only. Setting up an authenticator worked, and was judged more than most agents should
-  be asked to do. It is not on the hosted demonstration, and it has had no independent
-  security review.
+  be asked to do. It has been on the hosted demonstration since 2026-12-26. It has had no
+  independent security review.
+- Sign-in with a passkey (roadmap item 13B, an addition to item 13) is implemented and
+  tested. A member can sign in with their face, their fingerprint or their device's
+  PIN, turned on with one tick box on the sign-in page; the password still works. OSMLS
+  accepts a passkey only when the device has checked the person, and then counts it as
+  a second step where the MLS requires one. It has been tested by automated tests with
+  a software device, and tried by hand in Safari on a Mac and with Face ID on an iPhone,
+  the iPhone on the hosted demonstration (2026-12-27). It has not been tried on Windows
+  or Android, with a security key that plugs in, or by agents working unaided. Account
+  security has been on the hosted demonstration since 2026-12-26 and passkeys since
+  2026-12-27. Neither has had an independent security review.
+- Fair-housing reminders (roadmap item 14) are implemented and tested, and have been on
+  the hosted demonstration since 2026-12-29. While public remarks are written, OSMLS
+  reads them for common wording about who should live in a home, and shows the writer
+  a reminder that quotes their own words. It is advice: nothing is blocked, recorded or
+  reported, and an MLS can turn it off. A member can flag a listing as a fair-housing
+  concern. It is not a compliance check. It knows eleven kinds of plain statement and
+  does not understand meaning, so a listing that draws no reminder has not been
+  cleared. On 300 remarks written to test it, it flagged none of 210 legitimate ones,
+  31 of 60 plainly stated concerns and none of 30 worded indirectly. Run once,
+  unchanged, on about 11,800 real residential sales descriptions from one market, it
+  gave a reminder on 82, about 1 in 144; 43 were judged useful and 39 unnecessary. The
+  82 were read in two reviews made with AI assistance, and the maintainer decided the
+  kinds of wording on which the two disagreed. No working agent has yet said whether
+  the reminders help. Its scenarios were walked through in a real browser on the
+  maintainer's behalf, not by the maintainer himself.
 
 ## 1. Purpose
 
@@ -1183,8 +1212,109 @@ The maintainer has since added one phase:
     list of a member's trusted devices; a policy on which scripts a page may run; and an
     independent security review, which this phase had to come before.
 
+    **13B. Sign-in with a passkey.** An addition to this item, approved by the maintainer
+    on 2026-12-27 after a trial outside the repository, and built as one pull request.
+    A member signs in with their face, their fingerprint or their device's PIN.
+
+    - **One tick box.** Under the Sign in button, shown only on a device that can do it:
+      "Use my face or fingerprint to sign in next time". The usual sign-in completes, the
+      device asks once, and the member arrives. Afterwards, Sign in with nothing typed
+      uses the device. The password still works.
+    - **Setting it up never stands in the way of a sign-in that succeeded.** A device
+      that says no, or does not answer within 30 seconds, changes nothing.
+    - **The device must have checked the person.** An answer from one that did not is
+      refused, at set-up and at sign-in.
+    - **Where the MLS requires a second step, a passkey is one by itself.** A member
+      whose only second step is a passkey cannot sign in with their password alone.
+    - **The same things are asked after a passkey as after a password:** locked down,
+      reset and waiting, suspended. A sign-in with a passkey is in the account's record,
+      and so is a refusal that concerns the account. Two refusals leave no record: a
+      passkey the installation does not know, or one since removed; and a passkey that
+      belongs to a different account from the address just typed, since nothing is
+      wrong with that other account.
+    - **Adding or removing one later asks for the password again,** and a code where the
+      account has an authenticator. Locking an account down, a reset of the second step
+      by staff, and restoring an administrator all remove passkeys.
+    - **The sign-in page asks a device for nothing by itself,** only when the member
+      presses something.
+
+    What was tried, and its limits. Automated tests use a software device written for
+    them, including one that skips the check of the person and one answering for another
+    address, and the browser's built-in test device for the screens. It was tried by hand
+    in Safari on a Mac with Touch ID, and with Face ID on an iPhone, the iPhone on the
+    hosted demonstration, on 2026-12-27. One fault was found by hand and fixed: the page
+    for a member who owes a second step opened by asking for an authenticator app above
+    a card saying none was needed. It has not been tried on Windows or Android, or with
+    a security key that plugs in, and no agent has yet set one up unaided.
+
+    For anyone upgrading: a passkey belongs to the installation's web address. Changing
+    that address afterwards leaves members' passkeys unusable, and each would have to be
+    set up again.
+
+    Not included: an account with no password; and any new way back into an account.
+    This item's recovery codes and resets by staff stand unchanged.
+
+14. Fair-housing reminders. The person writing a listing's remarks is reminded about
+    common wording that describes who should live in a home, as opposed to the home.
+
+    Approved by the maintainer on 2026-12-27 and built as one pull request. It is the
+    first feature to act on section 8's requirement that fair-housing considerations
+    belong in the core design.
+
+    - **A standing line by the remarks box:** "Describe the property, not the people who
+      might live there."
+    - **Reminders from eleven built-in wording rules:** children excluded; who a home
+      suits; religion; race, color and national origin; who lives nearby; a language
+      required of a buyer or tenant; sex; disability; assistance animals refused;
+      housing vouchers refused; age or marital status as a limit. Each looks for a short
+      sequence of words, never a single word. A reminder quotes the writer's own words,
+      says why they may matter and, where there is something better to write, suggests
+      it.
+    - **Advice only.** Changing the wording takes the reminder away. Leaving it and
+      saving saves as before. Nothing is blocked, nothing is recorded, and no one is
+      told. The same on a new listing, an edit and a draft.
+    - **One setting for the MLS:** reminders on, as installed, or off; changed with a
+      reason and kept with who changed it and when.
+    - **A "Fair housing" category** when a member flags a listing, so that a concern
+      reaches staff by the route they already use.
+    - **When in doubt, no reminder.** An exception cancels only the match it touches, so
+      a children's playroom and a church named as a landmark draw nothing. Two exceptions
+      cover the whole description. Where it says in words that this is a community for
+      older persons, wording about children, about who the home suits and about older
+      people draws nothing; a bare "55+", as in "55+ acres", excuses nothing. Where
+      living space is shared, as with a roommate, wording about sex draws nothing.
+
+    What it is not. It is not a compliance check and does not decide whether a listing
+    complies with the law. It does not understand meaning: wording it has no rule for
+    passes without a word, and silence from it clears nothing. It does not look at
+    photographs. It follows the federal Fair Housing Act's classes and also points out
+    wording about age, marital status and housing vouchers; it does not know a state's
+    or a city's law. Acting on a listing's wording is the MLS's decision.
+
+    What was tried, and its limits. A sentence both ways for every rule and every
+    exception is an automated test, and a browser test drives the real screens through a
+    reminder, a rewording, a save, a flag raised and found by staff, and the setting
+    turned off. On 300 remarks written to test it and kept unseen while the rules were
+    written, it flagged none of 210 legitimate remarks, 31 of 60 plainly stated
+    concerns, and none of 30 worded indirectly. Run once, unchanged, on about 11,800
+    real residential sales descriptions from one market, it gave a reminder on 82, about
+    1 description in 144. Those 82 were read in two reviews made with AI assistance, and
+    the maintainer decided the kinds of wording on which the two disagreed: 43 were
+    judged useful and 39 unnecessary, an unnecessary reminder on about 1 description in
+    300. Most of the unnecessary ones used "family" of company, of gatherings or of a
+    room. Two wordings were found to draw no
+    reminder: "family-friendly neighborhood" and "families with children preferred".
+    No working agent has yet said whether the reminders help. The scenarios were walked
+    through in a real browser on the maintainer's behalf on 2026-12-29, not by the
+    maintainer himself.
+
+    Not included: a list of words an MLS can edit; automatic enforcement; notices to
+    brokers; any record of which reminders a person saw; limits on occupancy;
+    photographs; wording that only hints; and any outside service.
+
 Nothing else is planned here until the maintainer sets a new scope. Other ideas are
 kept in [docs/proposals](docs/proposals/README.md) and are not commitments.
 
-Fair-housing considerations (section 8) are a design requirement and are not yet
-implemented in any feature.
+Fair-housing considerations (section 8) are a design requirement. Item 14 is the first
+feature to act on them. It reminds the person writing; it does not check a listing for
+compliance.

@@ -204,8 +204,8 @@ It is **not production-ready**.
   RESO's own certification tool has been run against a local instance, with the
   results and limits given in the [data exchange guide](docs/data-exchange.md). A
   local run is not a certification.
-- **Not built.** Client accounts and scheduled email to clients, sign-in with passkeys or through another organization's sign-in, and migrating an existing MLS's historical
-  records.
+- **Not built.** Client accounts and scheduled email to clients, sign-in through
+  another organization's sign-in, and migrating an existing MLS's historical records.
 - **Not a fair housing compliance check.** OSMLS reminds an agent about common
   wording in remarks that describes who should live in a home. It catches
   plain, common wording and not everything, and it does not decide whether a
