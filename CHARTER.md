@@ -187,8 +187,8 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
   passwords and two-step sign-in by hand in Safari on 2026-12-25 and scanned a code with
   an iPhone; lock-down, the staff reset and the MLS's rule were tried by automated tests
   only. Setting up an authenticator worked, and was judged more than most agents should
-  be asked to do. It is not on the hosted demonstration, and it has had no independent
-  security review.
+  be asked to do. It has been on the hosted demonstration since 2026-12-26. It has had no
+  independent security review.
 - Sign-in with a passkey (roadmap item 13B, an addition to item 13) is implemented and
   tested. A member can sign in with their face, their fingerprint or their device's
   PIN, turned on with one tick box on the sign-in page; the password still works. OSMLS
@@ -1227,7 +1227,9 @@ The maintainer has since added one phase:
     - **Where the MLS requires a second step, a passkey is one by itself.** A member
       whose only second step is a passkey cannot sign in with their password alone.
     - **The same things are asked after a passkey as after a password:** locked down,
-      reset and waiting, suspended. Every use and refusal is in the account's record.
+      reset and waiting, suspended. Every use is in the account's record, and so is every
+      refusal of a passkey the installation knows. An answer from a passkey it does not
+      know, or one since removed, is refused and nothing is kept of it.
     - **Adding or removing one later asks for the password again,** and a code where the
       account has an authenticator. Locking an account down, a reset of the second step
       by staff, and restoring an administrator all remove passkeys.
@@ -1253,9 +1255,9 @@ The maintainer has since added one phase:
 14. Fair-housing reminders. The person writing a listing's remarks is reminded about
     common wording that describes who should live in a home, as opposed to the home.
 
-    Approved by the maintainer on 2026-12-27 and built as one pull request, with one of
-    its tests corrected in a second. It is the first feature to act on section 8's
-    requirement that fair-housing considerations belong in the core design.
+    Approved by the maintainer on 2026-12-27 and built as one pull request. It is the
+    first feature to act on section 8's requirement that fair-housing considerations
+    belong in the core design.
 
     - **A standing line by the remarks box:** "Describe the property, not the people who
       might live there."
@@ -1274,7 +1276,11 @@ The maintainer has since added one phase:
     - **A "Fair housing" category** when a member flags a listing, so that a concern
       reaches staff by the route they already use.
     - **When in doubt, no reminder.** An exception cancels only the match it touches, so
-      a children's playroom, a church named as a landmark and "55+ acres" draw nothing.
+      a children's playroom and a church named as a landmark draw nothing. Two exceptions
+      cover the whole description. Where it says in words that this is a community for
+      older persons, wording about children, about who the home suits and about older
+      people draws nothing; a bare "55+", as in "55+ acres", excuses nothing. Where
+      living space is shared, as with a roommate, wording about sex draws nothing.
 
     What it is not. It is not a compliance check and does not decide whether a listing
     complies with the law. It does not understand meaning: wording it has no rule for
