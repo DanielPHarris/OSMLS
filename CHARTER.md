@@ -1227,9 +1227,11 @@ The maintainer has since added one phase:
     - **Where the MLS requires a second step, a passkey is one by itself.** A member
       whose only second step is a passkey cannot sign in with their password alone.
     - **The same things are asked after a passkey as after a password:** locked down,
-      reset and waiting, suspended. Every use is in the account's record, and so is every
-      refusal of a passkey the installation knows. An answer from a passkey it does not
-      know, or one since removed, is refused and nothing is kept of it.
+      reset and waiting, suspended. A sign-in with a passkey is in the account's record,
+      and so is a refusal that concerns the account. Two refusals leave no record: a
+      passkey the installation does not know, or one since removed; and a passkey that
+      belongs to a different account from the address just typed, since nothing is
+      wrong with that other account.
     - **Adding or removing one later asks for the password again,** and a code where the
       account has an authenticator. Locking an account down, a reset of the second step
       by staff, and restoring an administrator all remove passkeys.
