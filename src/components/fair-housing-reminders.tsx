@@ -53,6 +53,8 @@ function useAiReading(remarks: string, ai: { provider: string; listing: string |
   return { read, untouched };
 }
 
+const REPLY = "You can change the wording, or leave it as written and save.";
+
 /**
  * Under the remarks box, as they are written: wording that describes who
  * should live in a home, in the writer's own words, with why it may matter.
@@ -76,12 +78,21 @@ export function FairHousingReminders({ remarks, reader }: { remarks: string; rea
   return (
     <Message tone="attention" className="mt-2" testId="fair-housing-reminders">
       <p className="font-semibold">Fair housing {reminders.length === 1 ? "reminder" : "reminders"}</p>
-      <ul className="mt-1 space-y-1">
-        {reminders.map((r) => (
-          <li key={r.key}>{r.message}</li>
-        ))}
-      </ul>
-      <p className="mt-1">You can change the wording, or leave it as written and save.</p>
+      {/* One reminder and what to do about it read as one paragraph, so the lines break only where the width does. */}
+      {reminders.length === 1 ? (
+        <p className="mt-1">
+          {reminders[0].message} {REPLY}
+        </p>
+      ) : (
+        <>
+          <ul className="mt-1 space-y-1">
+            {reminders.map((r) => (
+              <li key={r.key}>{r.message}</li>
+            ))}
+          </ul>
+          <p className="mt-1">{REPLY}</p>
+        </>
+      )}
     </Message>
   );
 }
