@@ -302,6 +302,13 @@
       "when": 1798435871500,
       "tag": "0042_fair_housing",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798676245792,
+      "tag": "0043_fair_housing_ai",
+      "breakpoints": true
     }
   ]
 }

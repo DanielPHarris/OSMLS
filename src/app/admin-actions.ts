@@ -337,7 +337,7 @@ export async function saveVisibilitySettingsAction(basedOn: number, _previous: F
 export async function saveFairHousingSettingsAction(basedOn: number, _previous: FormState, formData: FormData): Promise<FormState> {
   const current = await getCurrentMember();
   try {
-    await saveFairHousingSettings(current, formData.get("remindersOn"), basedOn, formData.get("reason"));
+    await saveFairHousingSettings(current, formData.get("reader"), formData.get("aiMonthlyLimit"), basedOn, formData.get("reason"));
   } catch (err) {
     return { ...failure(err), startOver: err instanceof SettingsMovedOn };
   } finally {

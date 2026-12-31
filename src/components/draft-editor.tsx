@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { PHOTOS, labelOf, questionsFor, sectionsOf } from "@/lib/entry-form";
 import type { DraftState } from "@/lib/drafts";
+import type { RemarksReader } from "@/lib/fair-housing";
 import type { FieldDefinition } from "@/lib/listing-fields";
 import type { MapConfig } from "@/lib/map-config";
 import { EntrySections, FindQuestion, useOpenSections, type Choices } from "./entry-sections";
@@ -32,8 +33,8 @@ type Props = {
   fields: readonly FieldDefinition[];
   /** Whether filing for the listing brokerage only is offered: where this MLS takes such listings. */
   brokerageOnly: boolean;
-  /** Whether this MLS has the remarks read for fair-housing wording as they are written. */
-  fairHousing: boolean;
+  /** Who reads the remarks for fair-housing wording as they are written, where this MLS has them read. */
+  fairHousing: RemarksReader | null;
   photos: { key: string; order: number; url: string }[];
   photoActions: PhotoActions;
   choices: Choices;

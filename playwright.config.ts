@@ -19,7 +19,7 @@ export default defineConfig({
   // every other test depend on, and the compliance test changes one of those
   // figures, so each runs alone, after the rest have finished.
   projects: [
-    { name: "main", testIgnore: /(listing-fields|permissions|passkey-rule|compliance|long-form|operations)\.spec\.ts/ },
+    { name: "main", testIgnore: /(listing-fields|permissions|passkey-rule|compliance|long-form|fair-housing-ai|operations)\.spec\.ts/ },
     // Describing or renaming a field changes every form, and every review of a draft that is open.
     { name: "fields", testMatch: /listing-fields\.spec\.ts/, dependencies: ["main"] },
     { name: "settings", testMatch: /permissions\.spec\.ts/, dependencies: ["fields"] },
@@ -29,9 +29,12 @@ export default defineConfig({
     { name: "compliance", testMatch: /compliance\.spec\.ts/, dependencies: ["sign-in rule"] },
     // The long-form test describes over a hundred fields, which every form then asks, and takes them away again.
     { name: "long form", testMatch: /long-form\.spec\.ts/, dependencies: ["compliance"] },
+    // The AI-reading test counts the month's checks against a small limit, which any other test writing
+    // remarks at the same moment would use up, so it runs by itself, and puts the setting back.
+    { name: "ai reading", testMatch: /fair-housing-ai\.spec\.ts/, dependencies: ["long form"] },
     // The operations test runs the whole scheduled command, which would send the
     // alerts other tests are in the middle of setting up, so it runs last.
-    { name: "operations", testMatch: /operations\.spec\.ts/, dependencies: ["long form"] },
+    { name: "operations", testMatch: /operations\.spec\.ts/, dependencies: ["ai reading"] },
   ],
   webServer: {
     // The production build, not the development server: the development server
@@ -52,6 +55,8 @@ export default defineConfig({
       MAP_DEFAULT_VIEW: "47.31,-122.26,10",
       // A blank local map style, so the tests do not depend on an outside map service.
       MAP_STYLE_URL: `${baseURL}/blank-map-style.json`,
+      // The stand-in AI provider, which calls nobody. Nothing uses it until a test chooses AI reading.
+      AI_PROVIDER: "stand-in",
     },
     reuseExistingServer: false,
     timeout: 120_000,
