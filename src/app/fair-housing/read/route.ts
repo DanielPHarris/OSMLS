@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MAX_REMARKS, readRemarks } from "@/lib/fair-housing-ai";
 import { getCurrentMember } from "@/lib/session";
 
-const body = z.object({ remarks: z.string().max(MAX_REMARKS) });
+const body = z.object({ remarks: z.string().max(MAX_REMARKS), provider: z.string().max(100), listing: z.string().max(40).nullable() });
 
 const answer = (status: number, content: object) => Response.json(content, { status, headers: { "Cache-Control": "private, no-store" } });
 
@@ -12,8 +12,9 @@ const answer = (status: number, content: object) => Response.json(content, { sta
  * take seconds, and must not hold up a draft being saved or a photo being
  * added behind it; and one that is no longer wanted can be given up on.
  *
- * It answers with a reminder, with none, or by saying the built-in rules
- * should answer, which the page does by itself. Nothing is kept of what was
+ * The page says which provider it told the writer about and whose remarks
+ * these are. It is answered with a reminder, with none, or by being told the
+ * built-in rules should answer, which the page does by itself. Nothing is kept of what was
  * sent or said.
  */
 export async function POST(request: Request) {
@@ -25,6 +26,6 @@ export async function POST(request: Request) {
   const actor = await getCurrentMember();
   const asked = body.safeParse(await request.json().catch(() => null));
   if (!asked.success) return answer(400, { message: "That could not be read." });
-  const read = await readRemarks(actor, asked.data.remarks);
+  const read = await readRemarks(actor, asked.data);
   return read ? answer(200, read) : answer(401, { message: "You are signed out." });
 }

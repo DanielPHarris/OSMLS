@@ -30,7 +30,7 @@ export default async function DraftPage({ params, searchParams }: { params: Prom
       initial={found ? { answers: found.answers, problems: found.problems, setAside: found.setAside, retired: found.retired } : draftState(fields, {})}
       fields={fields}
       brokerageOnly={await brokerageOnlyAllowed()}
-      fairHousing={await remarksReader()}
+      fairHousing={await remarksReader(null)}
       photos={(found?.photos ?? []).map((p) => ({ key: p.PhotoKey, order: p.Order, url: `/drafts/photo/${p.PhotoKey}` }))}
       photoActions={{ add: uploadDraftPhoto.bind(null, key), order: saveDraftPhotoOrder.bind(null, key), remove: deleteDraftPhoto.bind(null, key) }}
       choices={{ propertyTypes: PROPERTY_TYPES, requirements: SHOWING_REQUIREMENTS, contactTypes: SHOWING_CONTACT_TYPES, lockBoxTypes: LOCK_BOX_TYPES }}

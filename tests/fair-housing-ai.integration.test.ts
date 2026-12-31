@@ -12,10 +12,18 @@ import type { askAi } from "../src/lib/ai-provider";
 import { withBrokerage } from "../src/lib/brokerage";
 import { aiReadingStatus, readRemarks, readWithAi, remarksReader } from "../src/lib/fair-housing-ai";
 import { getFairHousingSettingsHistory, latestFairHousingSettings, saveFairHousingSettings } from "../src/lib/fair-housing-settings";
+import { createListing } from "../src/lib/listings";
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof withBrokerage<Member>>>>;
 let agent: Loaded;
+let outsider: Loaded;
 let staff: Loaded;
+let listingKey: string;
+
+const run = Date.now();
+const STAND_IN = "Stand-in for tests (sends nothing)";
+/** What a page asks: by default a draft's remarks, on a page that named the provider the server has. */
+const says = (remarks: unknown, where: { provider?: unknown; listing?: string | null } = {}) => ({ remarks, provider: STAND_IN, listing: null, ...where });
 
 const asInstalled = async () => {
   await db.delete(fairHousingSettings).where(sql`"Version" > 1`);
@@ -31,7 +39,13 @@ const counted = async () => {
 beforeAll(async () => {
   const members = await db.select().from(member);
   const loaded = async (id: string) => (await withBrokerage(db, members.find((m) => m.MemberMlsId === id)!))!;
-  [agent, staff] = [await loaded("AG1001"), await loaded("ST0001")];
+  [agent, outsider, staff] = [await loaded("AG1001"), await loaded("AG2001"), await loaded("ST0001")];
+  const listing = await createListing(agent, {
+    StandardStatus: "Active", PropertyType: "Residential", ListPrice: "410000", ListingContractDate: "2026-01-01", ExpirationDate: "2999-12-31",
+    StreetNumber: "15", StreetName: `Reader Way ${run}`, City: `Reading${run}`, StateOrProvince: "WA", PostalCode: "96577",
+    BedroomsTotal: "3", BathroomsTotalInteger: "2", Latitude: "26.6", Longitude: "86.6", PublicRemarks: "A new roof.",
+  });
+  listingKey = listing.ListingKey;
 });
 beforeEach(async () => {
   await asInstalled();
@@ -95,38 +109,39 @@ describe("choosing AI reading", () => {
   });
 
   it("decides how a page reads its remarks box", async () => {
-    expect(await remarksReader()).toEqual({ reader: "rules" });
+    expect(await remarksReader(null)).toEqual({ reader: "rules" });
     await aiOn(50);
-    expect(await remarksReader()).toEqual({ reader: "ai", provider: "Stand-in for tests (sends nothing)" });
+    expect(await remarksReader(null)).toEqual({ reader: "ai", provider: STAND_IN, listing: null });
+    expect(await remarksReader(listingKey)).toEqual({ reader: "ai", provider: STAND_IN, listing: listingKey });
     // The key taken away: the rules read, and the writer is not told an AI service does.
     vi.stubEnv("AI_PROVIDER", "");
-    expect(await remarksReader()).toEqual({ reader: "rules" });
+    expect(await remarksReader(null)).toEqual({ reader: "rules" });
     vi.stubEnv("AI_PROVIDER", "stand-in");
     await saveFairHousingSettings(staff, "off", "", 2, "Another tool is used");
-    expect(await remarksReader()).toBeNull();
+    expect(await remarksReader(null)).toBeNull();
   });
 });
 
 describe("reading remarks as they are written", () => {
   it("is for active members, and asks the AI only where the MLS has chosen it", async () => {
-    expect(await readRemarks(null, "A young couple will love it.")).toBeNull();
-    expect(await readRemarks({ ...agent, MemberStatus: "Inactive" }, "A young couple will love it.")).toBeNull();
+    expect(await readRemarks(null, says("A young couple will love it."))).toBeNull();
+    expect(await readRemarks({ ...agent, MemberStatus: "Inactive" }, says("A young couple will love it."))).toBeNull();
     // As installed, the built-in rules read, in the browser. Nothing is asked or counted here.
-    expect(await readRemarks(agent, "A young couple will love it.")).toEqual({ reader: "rules" });
+    expect(await readRemarks(agent, says("A young couple will love it."))).toEqual({ reader: "rules" });
     expect(await counted()).toEqual({ checks: 0, unanswered: 0, overLimit: 0 });
   });
 
   it("gives the AI's reminder, or none, and counts each check", async () => {
     await aiOn(50);
-    expect(await readRemarks(agent, "A new roof. A young couple will love this street.")).toEqual({
+    expect(await readRemarks(agent, says("A new roof. A young couple will love this street."))).toEqual({
       reader: "ai",
       reminder: { phrase: "young couple", message: "\u201cyoung couple\u201d may suggest a preference for who should live in the home. Consider describing the home instead." },
     });
-    expect(await readRemarks(staff, "A new roof and a fenced yard.")).toEqual({ reader: "ai", reminder: null });
+    expect(await readRemarks(staff, says("A new roof and a fenced yard.", { listing: listingKey }))).toEqual({ reader: "ai", reminder: null });
     // Nothing written is nothing to read.
-    expect(await readRemarks(agent, "   ")).toEqual({ reader: "ai", reminder: null });
+    expect(await readRemarks(agent, says("   "))).toEqual({ reader: "ai", reminder: null });
     expect(await counted()).toEqual({ checks: 2, unanswered: 0, overLimit: 0 });
-    expect(await aiReadingStatus()).toMatchObject({ provider: { label: "Stand-in for tests (sends nothing)" }, month: expect.stringMatching(/^\d{4}-\d{2}$/) });
+    expect(await aiReadingStatus()).toMatchObject({ provider: { label: STAND_IN }, month: expect.stringMatching(/^\d{4}-\d{2}$/) });
     expect((await aiReadingStatus()).inputTokens).toBeGreaterThan(0);
     // Numbers only: nothing of the remarks or the answer is anywhere in the row.
     const [row] = await db.select().from(aiUsage);
@@ -136,21 +151,50 @@ describe("reading remarks as they are written", () => {
   it("hands over to the built-in rules whenever the AI cannot answer", async () => {
     await aiOn(50);
     for (const remarks of ["No kids. provider outage", "No kids. provider refuses", "No kids. provider misquotes"]) {
-      expect(await readRemarks(agent, remarks), remarks).toEqual({ reader: "rules" });
+      expect(await readRemarks(agent, says(remarks)), remarks).toEqual({ reader: "rules" });
     }
     expect(await counted()).toEqual({ checks: 3, unanswered: 3, overLimit: 0 });
     // Not remarks at all, or longer than remarks can be: not sent.
-    expect(await readRemarks(agent, 42)).toEqual({ reader: "rules" });
-    expect(await readRemarks(agent, "x".repeat(4001))).toEqual({ reader: "rules" });
+    expect(await readRemarks(agent, says(42))).toEqual({ reader: "rules" });
+    expect(await readRemarks(agent, says("x".repeat(4001)))).toEqual({ reader: "rules" });
     // The key taken away while AI reading is still the setting.
     vi.stubEnv("AI_PROVIDER", "");
-    expect(await readRemarks(agent, "A young couple will love it.")).toEqual({ reader: "rules" });
+    expect(await readRemarks(agent, says("A young couple will love it."))).toEqual({ reader: "rules" });
     expect(await counted()).toEqual({ checks: 3, unanswered: 3, overLimit: 0 });
+  });
+
+  it("asks only for someone who may write those remarks, and nobody else spends a check", async () => {
+    await aiOn(50);
+    const FLAGGED = "A young couple will love it.";
+    // A draft is an agent's. MLS staff and brokerage staff have none.
+    expect(await readRemarks(staff, says(FLAGGED))).toEqual({ reader: "rules" });
+    expect(await readRemarks({ ...agent, OsmlsRole: "brokerage" }, says(FLAGGED))).toEqual({ reader: "rules" });
+    // A listing: its agent and MLS staff may change it. Another brokerage's agent, and brokerage staff with no position over it, may not.
+    expect(await readRemarks(outsider, says(FLAGGED, { listing: listingKey }))).toEqual({ reader: "rules" });
+    expect(await readRemarks({ ...agent, OsmlsRole: "brokerage", OsmlsPositions: [], OsmlsAssists: [] }, says(FLAGGED, { listing: listingKey }))).toEqual({ reader: "rules" });
+    // A listing that is not there, and something that is not a listing's key.
+    expect(await readRemarks(agent, says(FLAGGED, { listing: "00000000-0000-4000-8000-000000000000" }))).toEqual({ reader: "rules" });
+    expect(await readRemarks(agent, says(FLAGGED, { listing: "not a key" }))).toEqual({ reader: "rules" });
+    expect(await counted()).toEqual({ checks: 0, unanswered: 0, overLimit: 0 });
+
+    expect((await readRemarks(agent, says(FLAGGED, { listing: listingKey })))?.reader).toBe("ai");
+    expect((await readRemarks(staff, says(FLAGGED, { listing: listingKey })))?.reader).toBe("ai");
+    expect((await readRemarks(agent, says(FLAGGED)))?.reader).toBe("ai");
+    expect(await counted()).toEqual({ checks: 3, unanswered: 0, overLimit: 0 });
+  });
+
+  it("sends nothing from a page that named a different provider from the one the server now has", async () => {
+    await aiOn(50);
+    for (const provider of ["OpenAI", "Anthropic", "", undefined, 7]) {
+      expect(await readRemarks(agent, says("A young couple will love it.", { provider })), String(provider)).toEqual({ reader: "rules" });
+    }
+    expect(await counted()).toEqual({ checks: 0, unanswered: 0, overLimit: 0 });
+    expect((await readRemarks(agent, says("A young couple will love it.")))?.reader).toBe("ai");
   });
 
   it("stops asking at the month's limit, and says how often the rules answered instead", async () => {
     await aiOn(2);
-    const ask = () => readRemarks(agent, "A young couple will love it.");
+    const ask = () => readRemarks(agent, says("A young couple will love it."));
     expect((await ask())?.reader).toBe("ai");
     expect((await ask())?.reader).toBe("ai");
     expect(await ask()).toEqual({ reader: "rules" });
@@ -164,7 +208,7 @@ describe("reading remarks as they are written", () => {
 
   it("holds the limit when many members are writing at once", async () => {
     await aiOn(4);
-    const answers = await Promise.all(Array.from({ length: 12 }, () => readRemarks(agent, "A young couple will love it.")));
+    const answers = await Promise.all(Array.from({ length: 12 }, () => readRemarks(agent, says("A young couple will love it."))));
     expect(answers.filter((a) => a?.reader === "ai")).toHaveLength(4);
     expect(await counted()).toEqual({ checks: 4, unanswered: 0, overLimit: 8 });
   });

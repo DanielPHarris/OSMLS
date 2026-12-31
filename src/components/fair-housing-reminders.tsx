@@ -22,20 +22,23 @@ type Read = { text: string; answer: ReadingAnswer };
  * writer pauses, and only when the words have changed. Remarks that were
  * already there when the page opened are not sent until they are changed. An
  * answer for words that have since changed is dropped. Anything that goes
- * wrong on the way is the built-in rules' turn.
+ * wrong on the way is the built-in rules' turn. The page says which provider
+ * the writer was told about and whose remarks these are: a server since given
+ * another provider sends nothing from this page.
  */
-function useAiReading(remarks: string | null): { read: Read | null; untouched: boolean } {
+function useAiReading(remarks: string, ai: { provider: string; listing: string | null } | null): { read: Read | null; untouched: boolean } {
   const [opened] = useState(remarks);
   const [read, setRead] = useState<Read | null>(null);
   const asked = read?.text;
   const untouched = read === null && remarks === opened;
+  const [on, provider, listing] = [ai !== null, ai?.provider, ai?.listing ?? null];
   useEffect(() => {
-    if (remarks === null || !remarks.trim() || remarks === asked || untouched) return;
+    if (!on || !remarks.trim() || remarks === asked || untouched) return;
     const given = new AbortController();
     const waited = setTimeout(async () => {
       let answer: ReadingAnswer = { reader: "rules" };
       try {
-        const response = await fetch("/fair-housing/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ remarks }), signal: given.signal });
+        const response = await fetch("/fair-housing/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ remarks, provider, listing }), signal: given.signal });
         if (response.ok) answer = (await response.json()) as ReadingAnswer;
       } catch {
         // Given up on because the words changed, or the connection failed: either way the rules answer below.
@@ -46,7 +49,7 @@ function useAiReading(remarks: string | null): { read: Read | null; untouched: b
       clearTimeout(waited);
       given.abort();
     };
-  }, [remarks, asked, untouched]);
+  }, [remarks, asked, untouched, on, provider, listing]);
   return { read, untouched };
 }
 
@@ -59,12 +62,12 @@ function useAiReading(remarks: string | null): { read: Read | null; untouched: b
  * anywhere; or, where the MLS has chosen it, by its AI provider, with the
  * rules answering whenever the provider does not.
  */
-export function FairHousingReminders({ remarks, reader = "rules" }: { remarks: string; reader?: RemarksReader["reader"] }) {
+export function FairHousingReminders({ remarks, reader }: { remarks: string; reader: RemarksReader }) {
   // Read a moment after the typing, so that the typing itself is never held up.
   const settled = useDeferredValue(remarks);
-  const { read, untouched } = useAiReading(reader === "ai" ? remarks : null);
+  const { read, untouched } = useAiReading(remarks, reader.reader === "ai" ? reader : null);
   // The rules read where they are the MLS's reader, where the AI last could not answer, and what was there before anyone typed.
-  const byRules = reader === "rules" || untouched || read?.answer.reader === "rules";
+  const byRules = reader.reader === "rules" || untouched || read?.answer.reader === "rules";
   const fromRules = useMemo(() => (byRules ? fairHousingReminders(settled) : []), [byRules, settled]);
   // The AI points out one wording at a time. It stays while the words it quoted are still there, and goes when they go.
   const fromAi = !byRules && read?.answer.reader === "ai" && read.answer.reminder && remarks.includes(read.answer.reminder.phrase) ? [read.answer.reminder] : [];

@@ -79,7 +79,7 @@ export default async function EditListingPage({ params }: { params: Promise<{ ke
         mapConfig={getMapConfig()}
         showingChoices={{ requirements: SHOWING_REQUIREMENTS, contactTypes: SHOWING_CONTACT_TYPES, lockBoxTypes: LOCK_BOX_TYPES }}
         members={await listAgentChoices()}
-        fairHousing={await remarksReader()}
+        fairHousing={await remarksReader(listing.ListingKey)}
       />
       {isStaff && (
         <section className="card space-y-3" aria-labelledby="original-price-heading" data-testid="original-price">

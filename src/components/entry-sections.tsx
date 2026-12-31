@@ -218,7 +218,7 @@ export function EntrySections({ sections, values, onChange, errors, needed, choi
     return (
       <div key={q.name} className={`min-w-0 ${SPAN[q.width]}`}>
         {content}
-        {fairHousing && q.name === "PublicRemarks" && <FairHousingReminders remarks={value(q.name)} reader={fairHousing.reader} />}
+        {fairHousing && q.name === "PublicRemarks" && <FairHousingReminders remarks={value(q.name)} reader={fairHousing} />}
       </div>
     );
   };

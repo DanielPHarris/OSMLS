@@ -1349,8 +1349,11 @@ The maintainer has since added one phase:
       the rules answer until the next month, and staff are shown that it happened.
     - **What is sent:** the text of the public remarks box as it is typed, saved or
       not, and the instruction. Nothing else about the listing, the member or the MLS.
-      The writer is told under the remarks box before anything is sent. Remarks already
-      there when a page opens are not sent until they are changed.
+      Whatever the writer types there goes with it. The writer is told under the remarks
+      box, before anything is sent, which service reads it; a page that named one
+      provider sends nothing to another. Remarks already there when a page opens are not
+      sent until they are changed. Only someone who may write those remarks causes a
+      check.
     - **What is kept:** each month's counts. No remarks, no answers, and nothing about
       who saw a reminder.
 
@@ -1360,13 +1363,18 @@ The maintainer has since added one phase:
     on a local copy and invented remarks, on 2026-12-30: an agent typed wording the
     rules have no rule for and was shown a reminder quoting it; with the key taken
     away the same screen gave the rules' reminder; and with a key the provider rejected
-    the rules answered for that text. Before it was built, each reader was run once on
-    about 11,800 real residential sales descriptions from one market. The recommended
-    reader gave a reminder on about 1 description in 40, against the rules' 1 in 144. A
-    reviewer working with AI assistance, not told which reader had spoken, judged about
-    half of its reminders clearly useful, somewhat under half borderline and about 1 in
-    20 unnecessary; it kept every one of the rules' reminders that reviewer judged
-    useful. Every phrase it quoted was in the description exactly. On the 300 invented
+    the rules answered for that text. Before it was built, the rules were run once on
+    about 11,800 real residential sales descriptions from one market, and each AI reader
+    once on the same sample of about 2,100 of them: every description the rules flagged,
+    others chosen as likely to be harder, and a random draw of the rest. Its figures for
+    the whole set are estimates, counting each sampled description for as many as it
+    stands for. By that estimate the recommended reader would give a reminder on about 1
+    description in 40, against the rules' 1 in 144. The reminders were judged by an AI
+    reviewer that was not told which reader had spoken, and by no person: about half of
+    the recommended reader's were judged clearly useful, somewhat under half borderline
+    and about 1 in 20 unnecessary, and it kept every one of the rules' reminders that
+    reviewer judged useful. Every phrase it quoted in the sample was in the description
+    exactly. On the 300 invented
     remarks it flagged all 60 plainly stated concerns, 21 of 30 worded indirectly, and
     1 of 210 legitimate remarks. About half of what it points out is borderline, and it
     reminds on some wording the maintainer would let pass. No working agent has judged

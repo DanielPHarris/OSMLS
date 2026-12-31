@@ -2,12 +2,14 @@ import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { aiUsage } from "../db/schema";
-import { isActive, type Viewer } from "./access";
+import { isActive } from "./access";
 import { aiProvider, askAi, type AiProvider } from "./ai-provider";
 import { latestFairHousingSettings } from "./fair-housing-settings";
 import type { RemarksReader } from "./fair-housing";
-import { localDate } from "./listings";
+import { canEdit, getListing, localDate, type Actor } from "./listings";
+import type { StandardStatus } from "./lookups";
 import { currentSettings } from "./market-time";
+import { isTerminal } from "./rules/status";
 
 /*
  * The optional second reader of remarks for fair-housing wording: an AI
@@ -20,7 +22,9 @@ import { currentSettings } from "./market-time";
  * rules answer instead, with nobody doing anything, whenever the AI cannot:
  * no provider, the month's limit reached, a time limit, an error, a refusal,
  * an answer that is not the shape asked for, or one that points at words that
- * are not in the remarks.
+ * are not in the remarks. They also answer for anyone who may not write the
+ * listing, and on a page that named a different provider from the one the
+ * server now has: remarks go only where the writer was told they go.
  *
  * What the AI decides is small on purpose: whether to point something out, and
  * which of the writer's own words. OSMLS checks those words are in the remarks
@@ -94,27 +98,46 @@ const thisMonth = async (): Promise<string> => localDate(new Date(), (await curr
  * because the writer was told an AI service reads the box, and each reading
  * then comes back as the rules'.
  */
-export async function remarksReader(): Promise<RemarksReader | null> {
+export async function remarksReader(listing: string | null): Promise<RemarksReader | null> {
   const settings = await latestFairHousingSettings();
   if (settings.reader === "off") return null;
   const provider = settings.reader === "ai" ? aiProvider() : null;
-  return provider ? { reader: "ai", provider: provider.label } : { reader: "rules" };
+  return provider ? { reader: "ai", provider: provider.label, listing } : { reader: "rules" };
+}
+
+/**
+ * Whether these are remarks the member may write: a draft, which only an agent
+ * has (drafts.ts), or a listing they may change, as its edit page decides. A
+ * check costs the MLS money, so nobody else causes one.
+ */
+async function mayWriteRemarks(actor: Actor, listing: string | null): Promise<boolean> {
+  if (listing === null) return actor.OsmlsRole === "agent";
+  const found = await getListing(listing, actor);
+  if (!found || !canEdit(actor, found.listing)) return false;
+  return actor.OsmlsRole === "staff" || !isTerminal(found.listing.StandardStatus as StandardStatus);
 }
 
 export type ReadingAnswer = { reader: "ai"; reminder: AiReminder | null } | { reader: "rules" };
 
 const RULES: ReadingAnswer = { reader: "rules" };
 
+/** What a page asks: the remarks, the provider it told the writer about, and whose remarks they are. */
+export type ReadingAsked = { remarks: unknown; provider: unknown; listing: string | null };
+
 /**
- * Reads remarks as they are written, for the page. Any active member may ask.
- * Answers with the AI's reminder (or none), or says the built-in rules should
- * answer, which the page then does by itself. Null for anyone else.
+ * Reads remarks as they are written, for the page. Answers with the AI's
+ * reminder (or none), or says the built-in rules should answer, which the page
+ * then does by itself. Null for anyone who is not an active member.
  */
-export async function readRemarks(actor: Viewer, remarks: unknown, ask: typeof askAi = askAi): Promise<ReadingAnswer | null> {
-  if (!isActive(actor)) return null;
+export async function readRemarks(actor: Actor | null, asked: ReadingAsked, ask: typeof askAi = askAi): Promise<ReadingAnswer | null> {
+  if (!actor || !isActive(actor)) return null;
+  const { remarks, listing } = asked;
   if (typeof remarks !== "string" || remarks.length > MAX_REMARKS) return RULES;
   const settings = await latestFairHousingSettings();
-  if (settings.reader !== "ai" || !aiProvider()) return RULES;
+  const provider = settings.reader === "ai" ? aiProvider() : null;
+  // The page named a provider when it opened. If that is no longer the one, nothing is sent from that page.
+  if (!provider || asked.provider !== provider.label) return RULES;
+  if (!(await mayWriteRemarks(actor, listing))) return RULES;
   // Nothing written is nothing to read, and not a check.
   if (!remarks.trim()) return { reader: "ai", reminder: null };
 

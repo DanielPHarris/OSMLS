@@ -246,7 +246,8 @@ Your MLS may have an AI service read the remarks in place of the short list of
 common wordings. If so, the Remarks section says so, and names the service,
 before you type anything: what you type in the public remarks box is sent to
 that service as you type it, including remarks you never save. Nothing else
-about the listing is sent. The reminder then appears a second or two after you
+about the listing is sent, but anything you type there goes with it, so leave
+out names and other personal details. The reminder then appears a second or two after you
 pause, points out one wording at a time, and may catch wording the short list
 does not. Everything else above is the same: it is advice, nothing is kept, and
 it does not check your listing.

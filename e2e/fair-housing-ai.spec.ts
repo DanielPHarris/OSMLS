@@ -14,6 +14,7 @@ const password = process.env.DEMO_PASSWORD!;
 const run = Date.now();
 
 let db: Client;
+let listingKey: string;
 const asInstalled = async () => {
   await db.query(`delete from "OsmlsFairHousingSettings" where "Version" > 1`);
   await db.query(`delete from "OsmlsAiUsage"`);
@@ -23,6 +24,11 @@ test.beforeAll(async () => {
   db = new Client({ connectionString: process.env.TEST_DATABASE_URL });
   await db.connect();
   await asInstalled();
+  const { rows } = await db.query(
+    `select p."ListingKey" from "Property" p join "Member" m on m."MemberKey" = p."ListAgentKey"
+     where m."MemberEmail" = 'alex.rivera@osmls.example' and p."StandardStatus" = 'Active' order by p."ListingKey" limit 1`,
+  );
+  listingKey = rows[0].ListingKey;
 });
 test.afterAll(async () => {
   await asInstalled();
@@ -72,13 +78,13 @@ test("an MLS can have an AI service read remarks, and the built-in rules answer 
   await expect(morgan.getByTestId("fair-housing-ai-provider")).toHaveText("Stand-in for tests (sends nothing)");
   await expect(status).toContainText("AI reading is not on.");
   await morgan.getByRole("radio", { name: /by an AI service/ }).check();
-  await morgan.getByLabel("AI checks allowed each month").fill("4");
+  await morgan.getByLabel("AI checks allowed each month").fill("5");
   await morgan.getByLabel("Reason for the change").fill(`A better reader ${run}`);
   await morgan.getByRole("button", { name: "Save" }).click();
   await expect(morgan.getByTestId("fair-housing-rule-version")).toHaveText("2");
   await expect(status).toContainText("AI reading is on.");
-  await expect(morgan.getByTestId("fair-housing-ai-usage")).toContainText("0 of 4 checks used");
-  await expect(morgan.getByTestId("fair-housing-rule-history")).toContainText("Up to 4 AI checks a month.");
+  await expect(morgan.getByTestId("fair-housing-ai-usage")).toContainText("0 of 5 checks used");
+  await expect(morgan.getByTestId("fair-housing-rule-history")).toContainText("Up to 5 AI checks a month.");
 
   // ---- The agent is told an AI service reads the box, before anything is sent ----
   remarks = await draft();
@@ -97,7 +103,16 @@ test("an MLS can have an AI service read remarks, and the built-in rules answer 
   expect(await reworded).toEqual({ reader: "ai", reminder: null });
   await expect(reminders).toHaveCount(0);
 
-  // ---- One reader at a time: with the AI answering, the built-in rules' reminder is not added to it ----
+  // ---- A listing's remarks are read the same way, for someone who may change it, once they are changed ----
+  await alex.goto(`/listings/${listingKey}/edit`);
+  await alex.getByRole("button", { name: "Open all sections" }).click();
+  await expect(notice).toBeVisible();
+  const onListing = alex.getByLabel("Public remarks");
+  await write(onListing, `${await onListing.inputValue()} A young couple will love this street.`);
+  await expect(reminders).toContainText("\u201cyoung couple\u201d may suggest a preference for who should live in the home.");
+  // Left without saving: the listing is as it was.
+  remarks = await draft();
+
   // ---- When the provider fails, the built-in rules answer, and the writer is told nothing ----
   expect(await write(remarks, "No kids. A new roof. provider outage")).toEqual({ reader: "rules" });
   await expect(reminders).toContainText("\u201cNo kids\u201d may tell families with children they are not welcome.");
@@ -123,7 +138,7 @@ test("an MLS can have an AI service read remarks, and the built-in rules answer 
 
   await morgan.reload();
   await expect(morgan.getByTestId("fair-housing-ai-limit")).toContainText("This month\u2019s limit has been reached.");
-  await expect(morgan.getByTestId("fair-housing-ai-usage")).toContainText("4 of 4 checks used");
+  await expect(morgan.getByTestId("fair-housing-ai-usage")).toContainText("5 of 5 checks used");
   await expect(morgan.getByTestId("fair-housing-ai-usage")).toContainText("the provider did not answer 2 of them");
   await expect(morgan.getByTestId("fair-housing-ai-usage")).toContainText("1 more were answered by the built-in rules after the limit was reached");
 

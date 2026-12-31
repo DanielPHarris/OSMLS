@@ -788,9 +788,16 @@ shows nothing unless the quoted words are in the remarks exactly.
 
 **What is sent, and to whom.** The text in the public remarks box as it is
 typed, and the fixed instruction. That includes remarks that are never saved or
-published, and anything a member types there. No address, listing number,
-member, office or photograph is sent. Members are told this under the remarks
-box, before anything is sent.
+published. OSMLS adds no address, listing number, member, office or photograph,
+but whatever a member types into the remarks goes with them: a name, an
+address or a telephone number written there is sent. Members are told under the
+remarks box, before anything is sent, which service reads it. If the provider
+is changed while a member has a form open, nothing more is sent from that form,
+and the built-in rules answer there until it is reloaded.
+
+**Who causes a check.** Only someone writing remarks they may write: an agent
+on a draft, or whoever may change that listing. Nobody else's typing is sent or
+counted.
 
 **What OSMLS keeps.** For each month: how many checks were made, how many the
 provider did not answer, how many times the built-in rules answered after the
@@ -835,18 +842,24 @@ limit you can afford at the prices above, and read the count on the settings
 page after a few days. At the limit the built-in rules answer until the next
 month, by the MLS's own calendar, and the settings page says that it happened.
 
-**What the evidence says.** Each reader was run once on about 11,800 real
-residential sales descriptions from one market.
+**What the evidence says.** The built-in rules were run once on about 11,800
+real residential sales descriptions from one market. Each AI reader was run
+once on the same sample of about 2,100 of them: every description the rules
+flagged, others chosen as likely to be harder, and a random draw of the rest.
+The AI readers' figures for the whole set are estimates, made by counting each
+sampled description for as many as it stands for.
 
-- The built-in rules gave a reminder on about 1 description in 144. The
-  recommended AI reader gave one on about 1 in 40, and the other on about 1 in
-  36.
-- A reviewer working with AI assistance, who was not told which reader had
-  spoken, judged about half of the recommended reader's reminders clearly
-  useful, somewhat under half borderline, and about 1 in 20 unnecessary. It
-  kept every one of the built-in rules' reminders that reviewer judged useful.
-- Every phrase either AI reader quoted was in the description, character for
-  character.
+- The built-in rules gave a reminder on about 1 description in 144. By that
+  estimate the recommended AI reader would give one on about 1 in 40, and the
+  other on about 1 in 36.
+- The reminders were judged by an AI reviewer that was not told which reader
+  had spoken. No person judged them. By its judgment, and the same estimate,
+  about half of the recommended reader's reminders were clearly useful,
+  somewhat under half borderline, and about 1 in 20 unnecessary. The
+  recommended reader kept every one of the built-in rules' reminders that
+  reviewer judged useful.
+- Every phrase either AI reader quoted in the sample was in the description,
+  character for character.
 - On 300 remarks written to test it, the recommended reader flagged all 60
   plainly stated concerns, 21 of 30 worded indirectly, and 1 of 210 legitimate
   remarks. The other flagged 60, 29 and none. The built-in rules flag 31, none
@@ -855,9 +868,9 @@ residential sales descriptions from one market.
 **Its limits.** It is not a compliance check either, and a listing that draws
 no reminder has still not been cleared. About half of what it points out is
 borderline, and it reminds on some wording the maintainer would let pass, such
-as a home said to have room for a growing family. The judging was done with AI
-assistance; no working agent has yet said whether these reminders help or get
-in the way. The descriptions came from one market. Real listings contain almost
+as a home said to have room for a growing family. The judging was done by AI,
+and the figures for the whole set are estimates from a sample; no working
+agent has yet said whether these reminders help or get in the way. The descriptions came from one market. Real listings contain almost
 no indirectly worded concerns, so that strength is shown only on invented
 remarks. The instruction given to the AI is fixed and cannot be edited.
 

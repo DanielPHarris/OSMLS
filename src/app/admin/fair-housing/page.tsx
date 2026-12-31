@@ -106,8 +106,9 @@ export default async function FairHousingSettingsPage() {
         </p>
         <p className="text-sm text-muted">
           What is sent to the provider: the text in the public remarks box as it is typed, including remarks not yet saved or published, and a fixed
-          instruction. No address, listing number, member, office or photograph. OSMLS keeps the counts above and nothing of the remarks or the
-          answers. What the provider keeps is in its own terms.
+          instruction. OSMLS adds no address, listing number, member, office or photograph, but anything a member types into the remarks, a name or
+          an address included, goes with them. OSMLS keeps the counts above and nothing of the remarks or the answers. What the provider keeps is in
+          its own terms.
         </p>
       </section>
       <section className="card space-y-3" aria-labelledby="fair-housing-history-heading">
