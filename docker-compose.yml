@@ -28,6 +28,8 @@ x-osmls: &osmls
     SCHEDULED_OVERDUE_HOURS: ${SCHEDULED_OVERDUE_HOURS:-}
     MAP_STYLE_URL: ${MAP_STYLE_URL:-}
     MAP_DEFAULT_VIEW: ${MAP_DEFAULT_VIEW:-}
+    AI_PROVIDER: ${AI_PROVIDER:-}
+    AI_API_KEY: ${AI_API_KEY:-}
   volumes:
     - files:/data/files
     - backups:/data/backups

@@ -754,10 +754,112 @@ record of which reminders a member saw or what they did, and notifies no one.
 Acting on a listing's wording is the MLS's decision, taken the ordinary way.
 
 **Turning it on or off.** Staff who hold *Manage settings* choose at
-**Fair housing** in the administration menu. It is on as installed. A change
-needs a reason, takes effect the next time a listing or draft is opened, and is
-kept with who made it and when. Off, OSMLS says nothing about the wording of
-remarks.
+**Fair housing** in the administration menu. It is on as installed, read by the
+built-in rules. A change needs a reason, takes effect the next time a listing
+or draft is opened, and is kept with who made it and when. Off, OSMLS says
+nothing about the wording of remarks.
+
+### AI reading (optional)
+
+An MLS that wants a better reader than the eleven built-in rules can have an AI
+service read the remarks instead. OSMLS works fully without this, ships with no
+key, and has it off as installed. The MLS uses an account of its own with the
+provider and pays the provider itself.
+
+**What changes.** With AI reading on, about a second after a member stops
+typing, OSMLS sends the remarks to the provider with one fixed question: does
+any wording here suggest a preference about who should live in the home? If the
+answer is yes, the member sees a reminder that quotes their own words. The
+sentence around the quotation is written by OSMLS, not by the AI, and OSMLS
+shows nothing unless the quoted words are in the remarks exactly.
+
+- **One reader at a time.** With AI reading on, the AI's reminder is shown and
+  the built-in rules' are not. The AI points out one wording at a time, and
+  reads again after each change.
+- **The built-in rules answer whenever the AI cannot:** the provider is slow
+  (over eight seconds), fails, refuses, or gives an answer OSMLS cannot check;
+  the month's limit is reached; or the key is taken away. Nobody has to do
+  anything, and the member is not told which reader spoke. OSMLS does not try a
+  failed request again.
+- **Remarks already on a listing or draft when it is opened** are read by the
+  built-in rules, and sent nowhere, until someone changes them.
+- **It still only advises.** Nothing is blocked, and no record is kept of what a
+  member wrote, what the AI answered, or which reminders anyone saw.
+
+**What is sent, and to whom.** The text in the public remarks box as it is
+typed, and the fixed instruction. That includes remarks that are never saved or
+published, and anything a member types there. No address, listing number,
+member, office or photograph is sent. Members are told this under the remarks
+box, before anything is sent.
+
+**What OSMLS keeps.** For each month: how many checks were made, how many the
+provider did not answer, how many times the built-in rules answered after the
+limit, and the token counts the provider reported. Nothing else.
+
+**What the provider keeps** is in its own terms, which you should read before
+turning this on. As we read them on 2026-12-30:
+
+- OpenAI says data sent to its API is not used to train its models unless you
+  opt in, and that it may keep requests and answers for up to 30 days to watch
+  for abuse. Keeping nothing needs its approval. OSMLS asks it to store nothing
+  beyond that.
+- Anthropic says it deletes requests and answers within 30 days by default, and
+  that keeping nothing is arranged with each organization. The model OSMLS uses
+  requires 30 days' retention unless your organization qualifies otherwise.
+
+These terms change. Yours may differ. Turning this on is the MLS's decision.
+
+**Setting it up.** The person who runs the server chooses the provider and puts
+its key in the server's settings (see the
+[installation guide](installation.md#ai-reading-of-remarks-optional)). The key
+is never stored in the database and no screen shows it. Then staff who hold
+*Manage settings* choose **Yes, by an AI service** at **Fair housing**, set how
+many checks a month the MLS allows, and give a reason. Without a provider on
+the server that choice cannot be made. The page shows which provider is
+connected, this month's count against the limit, and how often the built-in
+rules had to answer.
+
+| Provider | Model | Time to answer, in our test | Cost for 1,000 checks, in our test |
+| --- | --- | --- | --- |
+| OpenAI (recommended) | GPT-6.2 Sol | about 1.1 seconds | about $1.29 |
+| Anthropic | Claude Opus 5.6 | about 0.8 seconds | about $4.77 |
+
+Prices are the providers' in December 2026, for text the length of a listing
+description. These two models are the ones that were tested, and no other can be
+chosen.
+
+**The monthly limit** is a count of checks, not an amount of money. Every pause
+while someone writes remarks is one check, so one listing's remarks are usually
+several. We have not measured how many checks a working MLS makes: start with a
+limit you can afford at the prices above, and read the count on the settings
+page after a few days. At the limit the built-in rules answer until the next
+month, by the MLS's own calendar, and the settings page says that it happened.
+
+**What the evidence says.** Each reader was run once on about 11,800 real
+residential sales descriptions from one market.
+
+- The built-in rules gave a reminder on about 1 description in 144. The
+  recommended AI reader gave one on about 1 in 40, and the other on about 1 in
+  36.
+- A reviewer working with AI assistance, who was not told which reader had
+  spoken, judged about half of the recommended reader's reminders clearly
+  useful, somewhat under half borderline, and about 1 in 20 unnecessary. It
+  kept every one of the built-in rules' reminders that reviewer judged useful.
+- Every phrase either AI reader quoted was in the description, character for
+  character.
+- On 300 remarks written to test it, the recommended reader flagged all 60
+  plainly stated concerns, 21 of 30 worded indirectly, and 1 of 210 legitimate
+  remarks. The other flagged 60, 29 and none. The built-in rules flag 31, none
+  and none.
+
+**Its limits.** It is not a compliance check either, and a listing that draws
+no reminder has still not been cleared. About half of what it points out is
+borderline, and it reminds on some wording the maintainer would let pass, such
+as a home said to have room for a growing family. The judging was done with AI
+assistance; no working agent has yet said whether these reminders help or get
+in the way. The descriptions came from one market. Real listings contain almost
+no indirectly worded concerns, so that strength is shown only on invented
+remarks. The instruction given to the AI is fixed and cannot be edited.
 
 **Reports.** Any member can flag a listing with the category **Fair housing**
 (see [compliance flags](#compliance-flags-and-relisting-links)). Those flags

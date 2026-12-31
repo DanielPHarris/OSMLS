@@ -27,6 +27,13 @@
  * every exception. Change a rule and its sentences together.
  */
 
+/**
+ * How a remarks box is read on a page where the reminders are on: by the rules
+ * below, in the browser, or by the MLS's AI provider (fair-housing-ai.ts), named
+ * so that the writer can be told who reads what they type.
+ */
+export type RemarksReader = { reader: "rules" } | { reader: "ai"; provider: string };
+
 export type Reminder = {
   /** Which of the eleven rules, 1 to 11. */
   rule: number;

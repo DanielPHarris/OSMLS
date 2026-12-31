@@ -209,7 +209,8 @@ It is **not production-ready**.
 - **Not a fair housing compliance check.** OSMLS reminds an agent about common
   wording in remarks that describes who should live in a home. It catches
   plain, common wording and not everything, and it does not decide whether a
-  listing complies with the law. See the
+  listing complies with the law. An MLS can have an AI service of its own read
+  the remarks instead, which catches more and is still not a check. See the
   [administration guide](docs/administration.md#fair-housing-reminders).
 
 [CHARTER.md](CHARTER.md) records the project's purpose, its decisions and scope, and

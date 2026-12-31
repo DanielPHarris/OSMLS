@@ -34,25 +34,25 @@ afterAll(async () => {
 
 describe("whether reminders are shown", () => {
   it("is on as installed", async () => {
-    expect(await latestFairHousingSettings()).toEqual({ version: 1, remindersOn: true });
+    expect(await latestFairHousingSettings()).toEqual({ version: 1, reader: "rules", aiMonthlyLimit: 10000 });
   });
 
   it("is the MLS's setting, changed by staff who manage settings, with a reason and on record", async () => {
-    await expect(saveFairHousingSettings(agent, "no", 1, "An agent trying")).rejects.toThrow("Not found.");
-    await expect(saveFairHousingSettings(staff, "perhaps", 1, "x")).rejects.toThrow("Choose whether reminders are shown.");
-    await expect(saveFairHousingSettings(staff, "no", 1, "")).rejects.toBeInstanceOf(ListingError);
-    await expect(saveFairHousingSettings(staff, "no", 99, "Out of date")).rejects.toThrow(/Someone else changed this setting/);
+    await expect(saveFairHousingSettings(agent, "off", "", 1, "An agent trying")).rejects.toThrow("Not found.");
+    await expect(saveFairHousingSettings(staff, "perhaps", "", 1, "x")).rejects.toThrow("Choose whether reminders are shown.");
+    await expect(saveFairHousingSettings(staff, "off", "", 1, "")).rejects.toBeInstanceOf(ListingError);
+    await expect(saveFairHousingSettings(staff, "off", "", 99, "Out of date")).rejects.toThrow(/Someone else changed this setting/);
     expect(await latestFairHousingSettings()).toMatchObject({ version: 1 });
 
-    const off = await saveFairHousingSettings(staff, "no", 1, `Another tool is used ${run}`);
-    expect(off).toEqual({ version: 2, remindersOn: false });
+    const off = await saveFairHousingSettings(staff, "off", "", 1, `Another tool is used ${run}`);
+    expect(off).toEqual({ version: 2, reader: "off", aiMonthlyLimit: 10000 });
     // Saving what is already so changes nothing and adds no version.
-    expect(await saveFairHousingSettings(staff, "no", 2, "Again")).toEqual(off);
+    expect(await saveFairHousingSettings(staff, "off", "", 2, "Again")).toEqual(off);
     expect((await getFairHousingSettingsHistory(staff))!.map((h) => h.version)).toEqual([2, 1]);
-    expect((await getFairHousingSettingsHistory(staff))![0]).toMatchObject({ remindersOn: false, by: staff.MemberFullName, reason: `Another tool is used ${run}` });
+    expect((await getFairHousingSettingsHistory(staff))![0]).toMatchObject({ reader: "off", by: staff.MemberFullName, reason: `Another tool is used ${run}` });
     expect(await getFairHousingSettingsHistory(agent)).toBeNull();
 
-    expect(await saveFairHousingSettings(staff, "yes", 2, "Back on")).toEqual({ version: 3, remindersOn: true });
+    expect(await saveFairHousingSettings(staff, "rules", "", 2, "Back on")).toEqual({ version: 3, reader: "rules", aiMonthlyLimit: 10000 });
   });
 });
 

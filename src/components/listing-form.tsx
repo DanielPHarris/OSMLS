@@ -5,6 +5,7 @@ import { Message, Outcome } from "@/components/messages";
 import { useActionState, useState } from "react";
 import { saveListing, type FormState } from "@/app/actions";
 import { notFor, questionsFor, sectionsOf } from "@/lib/entry-form";
+import type { RemarksReader } from "@/lib/fair-housing";
 import type { FieldDefinition } from "@/lib/listing-fields";
 import type { MapConfig } from "@/lib/map-config";
 import { EntrySections, FindQuestion, useOpenSections, type Choices } from "./entry-sections";
@@ -27,8 +28,8 @@ type Props = {
   withoutExpiration?: boolean;
   /** Whether filing for the listing brokerage only is offered: where this MLS takes such listings, or this one is already so. */
   brokerageOnly: boolean;
-  /** Whether this MLS has the remarks read for fair-housing wording as they are written. */
-  fairHousing: boolean;
+  /** Who reads the remarks for fair-housing wording as they are written, where this MLS has them read. */
+  fairHousing: RemarksReader | null;
 };
 
 export function ListingForm(props: Props) {

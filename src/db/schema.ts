@@ -967,14 +967,38 @@ export const visibilitySettings = pgTable("OsmlsVisibilitySettings", {
 /**
  * Whether listing remarks are read for wording about who should live in a home
  * (fair-housing.ts): this MLS's choice, kept like its other settings. A row for
- * each change, never edited. Version 1, as installed, is that they are.
+ * each change, never edited. Version 1, as installed, is that they are, by the
+ * built-in rules.
+ *
+ * AiReading is the MLS's choice to have an AI provider of its own read them
+ * instead (fair-housing-ai.ts), and AiMonthlyLimit how many such checks it
+ * allows in a month. Neither does anything without a provider key in the
+ * server's environment.
  */
 export const fairHousingSettings = pgTable("OsmlsFairHousingSettings", {
   Version: integer().primaryKey(),
   RemindersOn: boolean().notNull(),
+  AiReading: boolean().notNull().default(false),
+  AiMonthlyLimit: integer().notNull().default(10000),
   ChangedByMemberKey: uuid().references(() => member.MemberKey),
   Reason: text(),
   ModificationTimestamp: timestamptz().notNull().defaultNow(),
+});
+
+/**
+ * How much the AI provider was asked in each month of the MLS's own calendar
+ * ("2026-12"): the count the monthly limit is held against, and what staff are
+ * shown. Numbers only. No remarks, no answer and no member is kept.
+ */
+export const aiUsage = pgTable("OsmlsAiUsage", {
+  Month: text().primaryKey(),
+  Checks: integer().notNull().default(0),
+  /** Checks the provider did not answer usefully, for which the built-in rules answered. */
+  Unanswered: integer().notNull().default(0),
+  /** Times the built-in rules answered because the month's limit had been reached. */
+  OverLimit: integer().notNull().default(0),
+  InputTokens: bigint({ mode: "number" }).notNull().default(0),
+  OutputTokens: bigint({ mode: "number" }).notNull().default(0),
 });
 
 /**

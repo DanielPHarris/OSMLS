@@ -160,6 +160,20 @@ you, and run `docker compose up -d`. If the password in `SMTP_URL` has character
 `@` is `%40`. To check it, sign out, choose **Forgot password?** and ask for a link to your
 own address.
 
+### AI reading of remarks (optional)
+
+OSMLS reminds agents about fair housing wording with rules of its own, and needs no
+outside service to do it. An MLS that wants a better reader can connect an AI provider
+it has its own account with. Read
+[what that sends and what it costs](administration.md#ai-reading-optional) first.
+
+To set it up, take the `#` from the start of `AI_PROVIDER` and `AI_API_KEY` in `.env`,
+put in `openai` or `anthropic` and the key that provider gave you, and run
+`docker compose up -d`. Give the key no more access than it needs, and set a spending
+limit on the provider's side as well. Nothing is sent until staff choose AI reading at
+**Fair housing** in the administration menu. To stop, put the `#` back and run
+`docker compose up -d` again: the built-in rules take over at once.
+
 ## Set up your MLS
 
 In this order, all under **Administration**:

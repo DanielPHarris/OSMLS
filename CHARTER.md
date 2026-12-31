@@ -19,6 +19,8 @@ Its passwords and two-step sign-in were walked through by hand, and its staff sc
 by automated tests only. Sign-in with a passkey (13B) was added to it and tried by hand
 on a Mac and an iPhone. Item 14, fair-housing reminders, is implemented, tested and on
 the hosted demonstration; it is advice to the person writing, not a compliance check.
+An optional AI reading of remarks (14B) was added to it and tried with real provider
+accounts on a local copy; it is not on the hosted demonstration.
 What follows is a
 record in the order things were built, and each entry was true when it was written. The
 first five are about version 0.1 as it was released on 2026-11-18. Since then OSMLS has
@@ -214,6 +216,15 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
   kinds of wording on which the two disagreed. No working agent has yet said whether
   the reminders help. Its scenarios were walked through in a real browser on the
   maintainer's behalf, not by the maintainer himself.
+- Optional AI reading of remarks (roadmap item 14B, an addition to item 14) is
+  implemented and tested. An MLS with an account of its own at one of two AI providers
+  can have that provider read remarks in place of the eleven built-in rules. It catches
+  more, and the built-in rules answer whenever it cannot. OSMLS works fully without it,
+  ships no key and has it off as installed. It is still advice and still not a
+  compliance check. With real provider accounts it has been tried on a local copy and
+  on invented remarks only, on 2026-12-30. It is not on the hosted demonstration, the
+  maintainer has not yet walked through it by hand, and no working agent has said
+  whether its reminders help.
 
 ## 1. Purpose
 
@@ -477,7 +488,9 @@ does not clearly allow.
 - Routine user-configured automation, such as listing alerts, may run automatically.
 - Restrictions are enforced in the application, not only in chatbot instructions.
 - Human review alone does not establish legal compliance.
-- No AI feature is needed for the initial core product.
+- No AI feature is needed for the initial core product. An optional one may be offered
+  where OSMLS works fully without it, the MLS uses a provider account of its own, and
+  the application, not the AI, decides what is shown. Item 14B is the first.
 
 ## 9. Public credibility
 
@@ -1310,7 +1323,59 @@ The maintainer has since added one phase:
 
     Not included: a list of words an MLS can edit; automatic enforcement; notices to
     brokers; any record of which reminders a person saw; limits on occupancy;
-    photographs; wording that only hints; and any outside service.
+    photographs; wording that only hints; and any outside service. Item 14B, below,
+    adds an optional outside reader.
+
+    **14B. Optional AI reading of remarks.** An addition to this item, approved by the
+    maintainer on 2026-12-29 after the readers had been compared, and built as one pull
+    request. An MLS that wants a better reader than the eleven rules connects an account
+    of its own with an AI provider.
+
+    - **A third choice in the MLS's setting:** off, the built-in rules, as installed, or
+      an AI service. The third can be chosen only on a server that has a provider and
+      its key, which the operator sets the way email is set up. The key is not in the
+      database and no screen shows it.
+    - **One reader at a time.** With AI reading on, the AI's reminder is shown and the
+      rules' are not. The rules answer, with nobody doing anything, whenever the AI
+      cannot: a time limit, an error, a refusal, an answer that cannot be checked, no
+      key, or the month's limit reached. A failed request is not tried again.
+    - **The AI decides little.** Whether to point something out, and which of the
+      writer's own words. OSMLS shows nothing unless those words are in the remarks
+      exactly, and writes the sentence around them itself. The instruction is fixed, as
+      it was tested, and carries a version.
+    - **Two providers, one model each,** the two that were tested. The MLS pays its own
+      provider.
+    - **A limit on use.** The MLS sets how many checks a month it allows. At the limit
+      the rules answer until the next month, and staff are shown that it happened.
+    - **What is sent:** the text of the public remarks box as it is typed, saved or
+      not, and the instruction. Nothing else about the listing, the member or the MLS.
+      The writer is told under the remarks box before anything is sent. Remarks already
+      there when a page opens are not sent until they are changed.
+    - **What is kept:** each month's counts. No remarks, no answers, and nothing about
+      who saw a reminder.
+
+    What was tried, and its limits. Automated tests cover every way the AI can fail to
+    answer, the limit holding when many members write at once, and the real screens,
+    using a stand-in provider that calls nobody. With real accounts at both providers,
+    on a local copy and invented remarks, on 2026-12-30: an agent typed wording the
+    rules have no rule for and was shown a reminder quoting it; with the key taken
+    away the same screen gave the rules' reminder; and with a key the provider rejected
+    the rules answered for that text. Before it was built, each reader was run once on
+    about 11,800 real residential sales descriptions from one market. The recommended
+    reader gave a reminder on about 1 description in 40, against the rules' 1 in 144. A
+    reviewer working with AI assistance, not told which reader had spoken, judged about
+    half of its reminders clearly useful, somewhat under half borderline and about 1 in
+    20 unnecessary; it kept every one of the rules' reminders that reviewer judged
+    useful. Every phrase it quoted was in the description exactly. On the 300 invented
+    remarks it flagged all 60 plainly stated concerns, 21 of 30 worded indirectly, and
+    1 of 210 legitimate remarks. About half of what it points out is borderline, and it
+    reminds on some wording the maintainer would let pass. No working agent has judged
+    any of this. How many checks a working MLS makes in a month has not been measured.
+    The maintainer has not yet walked through it by hand.
+
+    Not included: any other use of AI; an instruction an MLS can edit; a choice of
+    model; both readers' reminders together; AI reading on as installed; a limit in
+    money; and a judgment that a listing complies with the law.
 
 Nothing else is planned here until the maintainer sets a new scope. Other ideas are
 kept in [docs/proposals](docs/proposals/README.md) and are not commitments.
