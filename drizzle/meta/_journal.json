@@ -309,6 +309,13 @@
       "when": 1798676245792,
       "tag": "0043_fair_housing_ai",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798830071790,
+      "tag": "0044_market_time_indexes",
+      "breakpoints": true
     }
   ]
 }
