@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import {
   bigint,
   bigserial,
@@ -46,6 +46,15 @@ const timestamptz = () => timestamp({ withTimezone: true, mode: "date" });
 
 /** Stands for a brokerage not named in an insert. The database replaces it before the row is stored (migration 0025). */
 const NOT_GIVEN = sql`'00000000-0000-0000-0000-000000000000'::uuid`;
+
+/*
+ * A parcel number, and a ZIP code or street number, as they are compared to find
+ * a property's earlier listings (market-time.ts). Two indexes on Property are
+ * written with these, and so is the query that uses them: an index serves only
+ * a condition written exactly as it is.
+ */
+export const parcelForMatching = (parcelNumber: SQL): SQL => sql`upper(regexp_replace(coalesce(${parcelNumber}, ''), '[^A-Za-z0-9]', '', 'g'))`;
+export const addressPartForMatching = (part: SQL): SQL => sql`lower(trim(${part}))`;
 
 /**
  * A brokerage: the firm that holds listing agreements, and that offices belong
@@ -301,6 +310,9 @@ export const property = pgTable(
     ),
     index("Property_location_idx").on(t.Latitude, t.Longitude),
     index("Property_ParcelNumber_idx").on(t.ParcelNumber),
+    // For finding a property's earlier listings (market-time.ts), which asks in exactly these words.
+    index("Property_parcel_match_idx").on(parcelForMatching(sql`${t.ParcelNumber}`)),
+    index("Property_address_match_idx").on(addressPartForMatching(sql`${t.PostalCode}`), addressPartForMatching(sql`${t.StreetNumber}`)),
     index("Property_CloseDate_idx").on(t.CloseDate),
     index("Property_StandardStatus_idx").on(t.StandardStatus),
     index("Property_City_idx").on(t.City),

@@ -6,9 +6,9 @@
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { db, pool } from "../src/db";
-import { member, type Member } from "../src/db/schema";
+import { member, property, type Member } from "../src/db/schema";
 import { createListing, updateListing } from "../src/lib/listings";
-import { getMarketTime, latestSettings, mlsTimes } from "../src/lib/market-time";
+import { getMarketTime, latestSettings, mlsTimes, readsEachListing } from "../src/lib/market-time";
 import { STARTING_MARKET_TIME_SETTINGS, type MarketTimeSettings } from "../src/lib/rules/market-time";
 
 let agents: { harborMain: Member; harborBranch: Member; summit: Member; staff: Member };
@@ -351,6 +351,27 @@ describe("edges", () => {
     expect(result.offMarketDate).toBeNull();
     const ended = (await getMarketTime([first.ListingKey], { asOf: on("2026-03-20") })).get(first.ListingKey)!;
     expect(ended.offMarketDate).toBe("2026-03-11");
+  });
+});
+
+describe("how the history is read", () => {
+  // Every listing the examples above have made, with their relistings, sales and corrections, and the seed's.
+  it("gives the same figures listing by listing as from the whole history at once", async () => {
+    const keys = (await db.select({ key: property.ListingKey }).from(property)).map((l) => l.key);
+    expect(keys.length).toBeGreaterThan(40);
+    const asOf = on("2026-12-31");
+    const [each, whole] = [await getMarketTime(keys, { asOf, eachListing: true }), await getMarketTime(keys, { asOf, eachListing: false })];
+    expect(each.size).toBe(keys.length);
+    expect([...each.values()].some((m) => m.continues.length > 0 && m.cumulativeDaysOnMarket > m.daysOnMarket)).toBe(true);
+    expect(Object.fromEntries(each)).toEqual(Object.fromEntries(whole));
+  });
+
+  it("puts a search in order of days on market listing by listing when it finds few, and from the whole history when it finds most", async () => {
+    expect(await readsEachListing(1)).toBe(true);
+    expect(await readsEachListing(1000)).toBe(true);
+    // More than a page, and more than a third of what there is: the whole history, once.
+    const held = (await db.select({ key: property.ListingKey }).from(property)).length;
+    expect(await readsEachListing(Math.max(1001, held))).toBe(false);
   });
 });
 

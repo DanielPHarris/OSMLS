@@ -26,7 +26,7 @@ import { datesInFuture, money, parseListingInput, type FieldErrors, type Listing
 import { expiresByRule, latestExpirationSettings, timeIsUp } from "./expiration-rules";
 import { PROPERTY_TYPES, STANDARD_STATUSES, type PropertyType, type SeenBy, type StandardStatus } from "./lookups";
 import { MAX_PHOTO_BYTES, MAX_PHOTOS_PER_LISTING, MAX_SEARCH_RESULTS, hasRooms } from "./rules/local";
-import { currentSettings, getMarketTime, marketFactsSql, type MarketTime } from "./market-time";
+import { currentSettings, getMarketTime, marketFactsJoin, readsEachListing, type MarketTime } from "./market-time";
 import { isCalendarDate, isOwnKey } from "./validation";
 import { INITIAL_STATUSES, changeTypeForStatus, isTerminal, whoMayChange, type StatusChangeRules } from "./rules/status";
 
@@ -1176,7 +1176,21 @@ export async function searchListings(filters: SearchFilters, options: SearchOpti
   const { asOf, settings, where: fieldFilters, missing } = await searched(f, options);
   const inArea = areaCondition(f);
 
-  // Days on market come from the same query that produces the figures shown.
+  // How many there are in all, and how many match the other filters but have no pin.
+  const [{ total, withoutLocation }] = await db
+    .select({
+      total: sql<number>`count(*) filter (where ${inArea ?? sql`true`})::int`,
+      withoutLocation: sql<number>`count(*) filter (where ${property.Latitude} is null)::int`,
+    })
+    .from(property)
+    .where(fieldFilters);
+
+  // An own-key check: a plain "in" would accept "constructor" and find no order.
+  const sort = isOwnKey(SEARCH_SORTS, f.sort) ? f.sort : "changed";
+  // Days on market come from the same query that produces the figures shown. To put a search in their order they are
+  // needed for every listing found, not only for the page read, so how they are worked out goes by how many that is.
+  const byDays = sort === "dom_low" || sort === "dom_high";
+  const figures = marketFactsJoin(sql`${property.ListingKey}`, asOf, settings, byDays && (await readsEachListing(total)));
   const dom = sql<number>`coalesce(mf.dom, 0)`;
   const tieBreak = [desc(property.ModificationTimestamp), asc(property.ListingId)];
   const order = {
@@ -1186,8 +1200,7 @@ export async function searchListings(filters: SearchFilters, options: SearchOpti
     closed_recent: [sql`${property.CloseDate} desc nulls last`, ...tieBreak],
     dom_low: [asc(dom), ...tieBreak],
     dom_high: [desc(dom), ...tieBreak],
-    // An own-key check: a plain "in" would accept "constructor" and find no order.
-  }[isOwnKey(SEARCH_SORTS, f.sort) ? f.sort : "changed"];
+  }[sort];
 
   const rows = await db
     .select({
@@ -1204,20 +1217,11 @@ export async function searchListings(filters: SearchFilters, options: SearchOpti
     .from(property)
     .innerJoin(member, eq(member.MemberKey, property.ListAgentKey))
     .innerJoin(office, eq(office.OfficeKey, property.ListOfficeKey))
-    .leftJoin(sql`(${marketFactsSql(asOf, settings)}) as mf`, sql`mf.key = ${property.ListingKey}`)
+    .leftJoin(figures.from, figures.on)
     .where(and(fieldFilters, inArea))
     .orderBy(...order)
     .limit(limit)
     .offset(offset);
-
-  // How many there are in all, and how many match the other filters but have no pin.
-  const [{ total, withoutLocation }] = await db
-    .select({
-      total: sql<number>`count(*) filter (where ${inArea ?? sql`true`})::int`,
-      withoutLocation: sql<number>`count(*) filter (where ${property.Latitude} is null)::int`,
-    })
-    .from(property)
-    .where(fieldFilters);
 
   const marketTime = await getMarketTime(
     rows.map((row) => row.listing.ListingKey),

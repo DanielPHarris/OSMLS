@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { desc, inArray, sql, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { db } from "../db";
-import { marketTimeSettings, relistingLink, type MarketTimeSettingsRow } from "../db/schema";
+import { addressPartForMatching, marketTimeSettings, parcelForMatching, relistingLink, type MarketTimeSettingsRow } from "../db/schema";
 import { formatDateTime } from "./format";
 import type { StandardStatus } from "./lookups";
 import { CONTINUABLE_END_STATUSES, type MarketTimeSettings } from "./rules/market-time";
@@ -262,8 +262,12 @@ export function resolvePredecessor<T extends Chained>(
  * One row per listing: its days on market and the dates the count started and
  * stopped, from its status history. This query is the only place DOM is
  * calculated, so searching, sorting, and display cannot disagree.
+ *
+ * Given `only`, the key of a listing in the query this is joined to, it is that
+ * one listing's row, from its own few entries, found by index. Without it, it
+ * is every listing's, and the whole history is read. marketFactsJoin chooses.
  */
-export function marketFactsSql(asOf: Date, settings: MarketTimeSettings): SQL {
+export function marketFactsSql(asOf: Date, settings: MarketTimeSettings, only?: SQL): SQL {
   const accumulating = sql.join(
     settings.accumulatingStatuses.map((s) => sql`${s}`),
     sql`, `,
@@ -285,13 +289,44 @@ export function marketFactsSql(asOf: Date, settings: MarketTimeSettings): SQL {
         (coalesce(lead(h."ModificationTimestamp") over w, ${asOf.toISOString()}::timestamptz) at time zone ${zone})::date as end_d,
         lead(h."ModificationTimestamp") over w as nxt
       from "HistoryTransactional" h
-      where h."ResourceName" = 'Property' and h."FieldName" = 'StandardStatus'
+      where h."ResourceName" = 'Property' and h."FieldName" = 'StandardStatus'${only ? sql` and h."ResourceRecordKey" = ${only}` : sql``}
       window w as (partition by h."ResourceRecordKey" order by h."ModificationTimestamp", h."OsmlsSequence")
     ) s
     group by s.key`;
 }
 
-async function fetchFacts(where: SQL, asOf: Date, settings: MarketTimeSettings): Promise<MarketFacts[]> {
+// Any page of listings is smaller than this: a page of search results, of the feed, a collection, a report.
+const A_PAGE_AT_MOST = 1000;
+
+/**
+ * Whether the figures for this many listings are better worked out listing by
+ * listing than by reading the whole history once. Listing by listing costs in
+ * proportion to how many are wanted, and the whole history in proportion to
+ * how much there is, whoever it is wanted for. Measured, the two cost the same
+ * at about half of all listings, so a third leaves room. Either way the
+ * figures are the same: this decides only how long they take. A search put in
+ * order of days on market asks, since it needs them for every listing it finds.
+ */
+export async function readsEachListing(wanted: number): Promise<boolean> {
+  if (wanted <= A_PAGE_AT_MOST) return true;
+  const [{ held }] = (await db.execute(sql`select count(*)::int as held from "Property"`)).rows as { held: number }[];
+  return wanted * 3 <= held;
+}
+
+/**
+ * Joins the figures, as `mf`, to a query of listings: `from` and `on` are the
+ * two halves of a left join. `listingKey` is the key of the listing in that
+ * query. A listing with no status history has no row, so its figures are null.
+ */
+export function marketFactsJoin(listingKey: SQL, asOf: Date, settings: MarketTimeSettings, eachListing: boolean): { from: SQL; on: SQL } {
+  return eachListing
+    ? { from: sql`lateral (${marketFactsSql(asOf, settings, listingKey)}) as mf`, on: sql`true` }
+    : { from: sql`(${marketFactsSql(asOf, settings)}) as mf`, on: sql`mf.key = ${listingKey}` };
+}
+
+/** The listings that `where` finds, with their figures worked out listing by listing or from the whole history. */
+async function fetchFacts(where: SQL, asOf: Date, settings: MarketTimeSettings, eachListing: boolean): Promise<MarketFacts[]> {
+  const figures = marketFactsJoin(sql`p."ListingKey"`, asOf, settings, eachListing);
   const result = await db.execute(sql`
     select p."ListingKey" as "listingKey", p."ListingId" as "listingId", p."StandardStatus" as "standardStatus",
       p."OriginalEntryTimestamp" as "enteredAt",
@@ -306,7 +341,7 @@ async function fetchFacts(where: SQL, asOf: Date, settings: MarketTimeSettings):
       mf.first_on::text as "firstOnMarketDate", mf.off_market::text as "offMarketDate", mf.ended::text as "endedDate"
     from "Property" p
     join "Office" o on o."OfficeKey" = p."ListOfficeKey"
-    left join (${marketFactsSql(asOf, settings)}) mf on mf.key = p."ListingKey"
+    left join ${figures.from} on ${figures.on}
     where ${where}`);
   return (result.rows as unknown as MarketFacts[]).map((row) => ({ ...row, enteredAt: new Date(row.enteredAt) }));
 }
@@ -317,17 +352,20 @@ const inList = (values: readonly string[]) =>
     sql`, `,
   )})`;
 
-/** A wide net: listings that could be earlier listings of the same properties. Narrowed by sameProperty. */
+/**
+ * A wide net: listings that could be earlier listings of the same properties. Narrowed by sameProperty.
+ * Each side is found by an index on the listing table, which is written with the same two functions.
+ */
 function possiblePredecessorsOf(listings: readonly MarketFacts[]): SQL {
   const parcels = [...new Set(listings.map((l) => normalizeParcel(l.parcelNumber)).filter((p): p is string => !!p))];
   const zips = [...new Set(listings.map((l) => text(l.postalCode)).filter(Boolean))];
   const numbers = [...new Set(listings.map((l) => text(l.streetNumber)).filter(Boolean))];
   const byParcel = parcels.length
-    ? sql`upper(regexp_replace(coalesce(p."ParcelNumber", ''), '[^A-Za-z0-9]', '', 'g')) in ${inList(parcels)}`
+    ? sql`${parcelForMatching(sql`p."ParcelNumber"`)} in ${inList(parcels)}`
     : sql`false`;
   const byAddress =
     zips.length && numbers.length
-      ? sql`(lower(trim(p."PostalCode")) in ${inList(zips)} and lower(trim(p."StreetNumber")) in ${inList(numbers)})`
+      ? sql`(${addressPartForMatching(sql`p."PostalCode"`)} in ${inList(zips)} and ${addressPartForMatching(sql`p."StreetNumber"`)} in ${inList(numbers)})`
       : sql`false`;
   return sql`(${byParcel} or ${byAddress})`;
 }
@@ -347,12 +385,12 @@ async function linksFor(listingKeys: readonly string[]): Promise<Map<string, Rel
 export async function relistingLinkRefusal(laterKey: string, earlierKey: string): Promise<string | null> {
   const settings = await currentSettings();
   const asOf = new Date();
-  const pair = await fetchFacts(sql`p."ListingKey" in ${inList([laterKey, earlierKey])}`, asOf, settings);
+  const pair = await fetchFacts(sql`p."ListingKey" in ${inList([laterKey, earlierKey])}`, asOf, settings, true);
   const later = pair.find((f) => f.listingKey === laterKey);
   const earlier = pair.find((f) => f.listingKey === earlierKey);
   if (!later || !earlier || laterKey === earlierKey) return "Choose a different listing.";
   if (earlier.enteredAt.getTime() >= later.enteredAt.getTime()) return `Listing ${earlier.listingId} was not entered before this one, so this one cannot continue it.`;
-  const sale = soldBetween(later, earlier, await fetchFacts(possiblePredecessorsOf(pair), asOf, settings), settings);
+  const sale = soldBetween(later, earlier, await fetchFacts(possiblePredecessorsOf(pair), asOf, settings, true), settings);
   if (sale) {
     return `Listing ${sale.listingId} is a sale of the same property between the two, and a sale always starts the count again. If ${sale.listingId} is a different property, correct its parcel number or address first.`;
   }
@@ -362,10 +400,16 @@ export async function relistingLinkRefusal(laterKey: string, earlierKey: string)
 // Far more relistings than any real property has; a backstop, not a rule.
 const MAX_CHAIN_LENGTH = 200;
 
-/** DOM and CDOM for the given listings, as of a moment (now, unless a test says otherwise). */
+/**
+ * DOM and CDOM for the given listings, as of a moment (now, unless a test says otherwise).
+ *
+ * Asked about a page of listings, it reads each one's own history. Asked about more, which only something
+ * that wants the figures for every listing does, it reads the whole history once. The answers are the same
+ * either way; a test can say which, to show that.
+ */
 export async function getMarketTime(
   listingKeys: readonly string[],
-  options: { asOf?: Date; settings?: MarketTimeSettings } = {},
+  options: { asOf?: Date; settings?: MarketTimeSettings; eachListing?: boolean } = {},
 ): Promise<Map<string, MarketTime>> {
   const asOf = options.asOf ?? new Date();
   const settings = options.settings ?? (await currentSettings());
@@ -375,16 +419,17 @@ export async function getMarketTime(
 
   const facts = new Map<string, MarketFacts>();
   const continuedFrom = new Map<string, string | null>();
-  let frontier = await fetchFacts(sql`p."ListingKey" in ${inList(keys)}`, asOf, settings);
+  const each = options.eachListing ?? keys.length <= A_PAGE_AT_MOST;
+  let frontier = await fetchFacts(sql`p."ListingKey" in ${inList(keys)}`, asOf, settings, each);
   for (const f of frontier) facts.set(f.listingKey, f);
 
   // Walk back one generation of listings at a time, for all of them together.
   for (let depth = 0; frontier.length > 0 && depth < MAX_CHAIN_LENGTH; depth++) {
     const links = await linksFor(frontier.map((f) => f.listingKey));
     const namedKeys = [...links.values()].map((l) => l.predecessorKey).filter((k): k is string => k !== null);
-    const named = new Map((namedKeys.length ? await fetchFacts(sql`p."ListingKey" in ${inList(namedKeys)}`, asOf, settings) : []).map((f) => [f.listingKey, f]));
+    const named = new Map((namedKeys.length ? await fetchFacts(sql`p."ListingKey" in ${inList(namedKeys)}`, asOf, settings, each) : []).map((f) => [f.listingKey, f]));
     // Listings that could be the same property as any of these, or as a listing staff named.
-    const candidates = await fetchFacts(possiblePredecessorsOf([...frontier, ...named.values()]), asOf, settings);
+    const candidates = await fetchFacts(possiblePredecessorsOf([...frontier, ...named.values()]), asOf, settings, each);
     const next: MarketFacts[] = [];
     for (const current of frontier) {
       const link = links.get(current.listingKey);
