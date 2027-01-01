@@ -16,7 +16,7 @@
  * they cannot drift from it.
  */
 
-import { DOCUMENT_PERMISSIONS, MEDIA_CATEGORIES, MEMBER_STATUSES, OFFICE_STATUSES, PROPERTY_TYPES, STANDARD_STATUSES } from "../lookups";
+import { DOCUMENT_PERMISSIONS, DOCUMENT_PERMISSION_LABELS, MEDIA_CATEGORIES, MEMBER_STATUSES, OFFICE_STATUSES, PROPERTY_TYPES, STANDARD_STATUSES } from "../lookups";
 
 const oneOf = (values: readonly string[]) => `One of: ${values.join(", ")}.`;
 
@@ -49,7 +49,7 @@ export const EXPORT_NOTES: Readonly<Record<string, TableNotes>> = {
       BuyerOfficeKey: "The office that agent was in when the sale was recorded. It does not follow them if they move.",
       BuyerAgentFullName: "The buyer's agent's name as it was when the sale was recorded; for an agent outside this MLS, as it was typed.",
       BuyerOfficeName: "The buyer's agent's office, kept the same way.",
-      OsmlsLocalFields: "As JSON: the answers to the fields this MLS added itself, by field name. The fields are described in the table OsmlsFieldDefinition.",
+      OsmlsLocalFields: "As JSON: the answers to the fields this MLS added itself, by field name. The fields are described in the table OsmlsFieldDefinition. A number or an amount is a JSON number, a yes-or-no is true or false, and a choice is a string.",
       OsmlsBuyerRepresentation: "On a closed listing, how the buyer was represented: Agent of this MLS, Agent outside this MLS, or No agent. Empty on a listing that has not closed, or that closed before this was asked.",
       OsmlsBrokerageKey: "The brokerage that holds the listing agreement. It is a separate fact from the office that services the listing (ListOfficeKey) and the agent assigned to it (ListAgentKey).",
       OsmlsSeenBy: "Who sees the listing, on the seller's instruction: Everyone, Members only, or Listing brokerage only.",
@@ -81,7 +81,7 @@ export const EXPORT_NOTES: Readonly<Record<string, TableNotes>> = {
       MediaType: "The kind of file, as a MIME type such as image/jpeg.",
       Order: "Its place among the listing's photos, or among its documents.",
       ShortDescription: "For a document, the name people see.",
-      Permission: `Who may see a document. ${oneOf(DOCUMENT_PERMISSIONS)} Empty for a photo, which every member sees.`,
+      Permission: `Who is shown a document, besides MLS staff, who see every one. ${DOCUMENT_PERMISSIONS.map((p) => `${p}: ${DOCUMENT_PERMISSION_LABELS[p][0].toLowerCase()}${DOCUMENT_PERMISSION_LABELS[p].slice(1)}`).join("; ")}. The names are the Data Dictionary's, so Private is the widest and not the narrowest. Empty for a photo, which every member sees.`,
       OsmlsStoragePath: "The name of the file. In this export a photo is at files/ followed by this name, and a document at files/documents/ followed by it.",
       OsmlsFileSize: "The size of the file in bytes. Always given for a document.",
       OsmlsFileHash: "The SHA-256 hash of the file, in hexadecimal. Always given for a document.",
@@ -93,7 +93,9 @@ export const EXPORT_NOTES: Readonly<Record<string, TableNotes>> = {
       ResourceName: "The kind of record that changed: Property for a listing, Member or Office.",
       ResourceRecordKey: "The key of the listing, member or office that changed.",
       ResourceRecordID: "Its number as people see it, as it was then.",
-      FieldName: "The field that changed. For a field the MLS added itself, its name in the table OsmlsFieldDefinition.",
+      FieldName: "The field that changed: a column of the record's own table, or a field the MLS added itself, by its name in the table OsmlsFieldDefinition. Some entries name something that is kept elsewhere. On a listing: Media (a photo added, removed or moved), Document, Document name and Document permission, ExpirationDate (the last day of the listing agreement, in the table OsmlsListingAgreement) and OsmlsRelistingLink. On a member: OsmlsPosition, OsmlsAssistant, Password, Passkey (face or fingerprint sign-in) and SecondStep.",
+      PreviousValue: "The value before the change, as OSMLS recorded it at the time. It is text for a person to read, and is not always written as the table's own column writes it: a price may have no decimal places, a member or office may be given by name and number and not by key, and a change to a photo or document is told in words. Empty where there was no value before.",
+      NewValue: "The value after the change, recorded in the same way. Empty where the value was taken away.",
       ChangeType: "The kind of change, in words, where OSMLS names one: for example, New Listing or Price Change.",
       ChangedByMemberKey: "The member who made the change. Empty where OSMLS made it by itself.",
       OsmlsStaffCorrection: "Yes when MLS staff made the change as a correction, and not the listing's own agent.",
@@ -133,8 +135,8 @@ export const EXPORT_NOTES: Readonly<Record<string, TableNotes>> = {
       email: "The address the member signs in with.",
       emailVerified: "Whether the address has been confirmed, as the sign-in library records it.",
       image: "A picture for the account, which the sign-in library has a place for. OSMLS does not fill it in.",
-      createdAt: "When the account was made.",
-      updatedAt: "When the account was last changed.",
+      createdAt: "When the account was made, in UTC.",
+      updatedAt: "When the account was last changed, in UTC.",
       twoFactorEnabled: "Whether the account has a second step at sign-in set up.",
     },
   },
@@ -259,7 +261,7 @@ export const EXPORT_NOTES: Readonly<Record<string, TableNotes>> = {
       OsmlsEventKey: "The order records were written in.",
       EntityEventSequence: "The number an outside system follows. Empty until it is given, and then it never changes.",
       ResourceName: "The kind of record that changed, such as Property.",
-      ResourceRecordKey: "The key of the record that changed.",
+      ResourceRecordKey: "The key of the record that changed. The record may since have gone: a photo or document that was removed is no longer in the table Media.",
       OsmlsFeeds: "The feeds the change concerns: full, public or both.",
       OsmlsEventTimestamp: "When it was written.",
     },
@@ -386,7 +388,7 @@ export const EXPORT_NOTES: Readonly<Record<string, TableNotes>> = {
   OsmlsMailBlock: {
     about: "Addresses that asked for no more email. They are kept only as keyed hashes, so the addresses themselves are not here.",
     columns: {
-      OsmlsAddressHash: "HMAC-SHA-256 of the address, trimmed and in lower case, keyed with the installation's secret (BETTER_AUTH_SECRET in its settings file), in hexadecimal. With that secret an address can be tested against this list; without it the list cannot be used.",
+      OsmlsAddressHash: "HMAC-SHA-256 of the address, trimmed and in lower case, keyed with the installation's secret (BETTER_AUTH_SECRET in its settings file, its text as UTF-8 being the key), in hexadecimal. With that secret an address can be tested against this list; without it the list cannot be used.",
       OriginalEntryTimestamp: "When the address asked.",
     },
   },

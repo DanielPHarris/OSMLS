@@ -7,7 +7,7 @@ import { Client } from "pg";
 import { BACKUP_LOCK, BackupError, appliedMigrations, copyReferencedFiles, hashFile, referencedFiles, tableCounts } from "./backup";
 import { columnFacts, describeExport, type ColumnFacts } from "./full-export-description";
 import { FULL_EXPORT, isExported } from "./rules/full-export";
-import { EXPORT_NOTES, columnNote } from "./rules/full-export-notes";
+import { EXPORT_NOTES, columnNote, describedByDataDictionary } from "./rules/full-export-notes";
 
 /*
  * A full export: everything an MLS put into OSMLS, in files other software can
@@ -118,10 +118,11 @@ async function writeTable(snapshot: Client, table: string, columns: readonly str
        where i.indrelid = $1::regclass and i.indisprimary order by array_position(i.indkey::int[], a.attnum::int)`,
       [tableRef(table)],
     )
-  ).rows.map((r) => ident(r.name));
-  // In the order of the table's key, so that two exports of the same records are the same files.
+  ).rows.map((r) => `t.${ident(r.name)}`);
+  // In the order of the table's key, so that two exports of the same records are the same files. The key is named
+  // as the table's own column (t.), not as the text written for it: a numbered key is in the order of its numbers.
   const order = key.length ? key.join(", ") : columns.map((_, i) => i + 1).join(", ");
-  await snapshot.query(`declare osmls_export no scroll cursor for select ${columns.map((c) => `${ident(c)}::text`).join(", ")} from ${tableRef(table)} order by ${order}`);
+  await snapshot.query(`declare osmls_export no scroll cursor for select ${columns.map((c) => `t.${ident(c)}::text`).join(", ")} from ${tableRef(table)} as t order by ${order}`);
   const handle = await open(file, "w");
   const hash = createHash("sha256");
   let bytes = 0;
@@ -270,7 +271,12 @@ export async function takeExport(target: ExportTarget, options: { applicationVer
       const written = await writeTable(snapshot, table, entry.columns, path.join(working, file));
       if (written.records !== inDatabase[table]) throw new ExportError(`${table} holds ${inDatabase[table]} records and ${written.records} were written. Nothing was exported.`);
       const name = plainName(table);
-      const details = Object.fromEntries(entry.columns.map((column) => [column, { ...facts[name][column], ...(columnNote(name, column) ? { means: columnNote(name, column) } : {}) }]));
+      const details = Object.fromEntries(
+        entry.columns.map((column) => [
+          column,
+          { ...facts[name][column], ...(describedByDataDictionary(name, column) ? { dataDictionary: true as const } : {}), ...(columnNote(name, column) ? { means: columnNote(name, column) } : {}) },
+        ]),
+      );
       tables[name] = { about: EXPORT_NOTES[name]?.about ?? "", file, ...written, columns: [...entry.columns], details, leftOutColumns: { ...entry.leftOut } };
     }
     // Read from the same snapshot, so that the files copied are the ones these records refer to.

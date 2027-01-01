@@ -178,6 +178,16 @@ describe("an export", () => {
     for (const name of ["account", "session", "twoFactor", "passkey", "verification"]) expect(existsSync(path.join(made.dir, "tables", `${name}.csv`))).toBe(false);
   });
 
+  it("writes the records of a table in the order of its key, a numbered key in the order of its numbers", async () => {
+    // The feed's log has a numbered key and more than ten records, so text order (1, 10, 11, 2) would show.
+    const listed = made.manifest.tables.OsmlsEntityEvent;
+    const keys: number[] = [];
+    await readCsv(path.join(made.dir, listed.file), (values) => void keys.push(Number(values[listed.columns.indexOf("OsmlsEventKey")])));
+    keys.shift();
+    expect(keys.length).toBeGreaterThan(10);
+    expect(keys).toEqual([...keys].sort((a, b) => a - b));
+  });
+
   it("gives back awkward values exactly, and tells a field never filled in from one that was emptied", async () => {
     const listing = await recordOf("Property", "ListingKey", loaded.listingKey);
     expect(listing.PublicRemarks).toBe(AWKWARD);
@@ -230,7 +240,8 @@ describe("the description inside an export", () => {
   it("says in the manifest what each column is, as the database has it", () => {
     const { Property, Media, OsmlsCollectionListing } = made.manifest.tables;
     expect(Property.details.ListingKey).toMatchObject({ type: "uuid", required: true, key: true });
-    expect(Property.details.ListPrice).toEqual({ type: "numeric(14,2)", required: true, key: false });
+    expect(Property.details.ListPrice).toEqual({ type: "numeric(14,2)", required: true, key: false, dataDictionary: true });
+    expect(Property.details.OsmlsSeenBy.dataDictionary).toBeUndefined();
     expect(Property.details.ClosePrice.required).toBe(false);
     expect(Property.details.ListAgentKey.refersTo).toBe("Member.MemberKey");
     expect(Property.details.ShowingRequirements.type).toBe("text[]");
@@ -268,6 +279,10 @@ describe("the description inside an export", () => {
     expect(readme).toMatch(/\| `OsmlsSeenBy` \| `text` \| Yes \|  \| Who sees the listing/);
     expect(readme).toMatch(/\| `City` \| `text` \| Yes \|  \| Data Dictionary\. \|/);
     expect(readme).toMatch(/\| `ListAgentKey` \| `uuid` \| Yes \| `Member\.MemberKey` \|/);
+    // What a first reader of an export could not work out from it, and now can.
+    expect(readme).toContain("Private: all MLS members");
+    expect(readme).toContain("a numbered key in the order of its numbers");
+    expect(readme).toContain("a price may have no decimal places");
     for (const said of ["Every value is inside quotation marks", "Nothing at all between two commas means the field was never filled in", "pnpm export:check", "SHA-256", "not encrypted", "OSMLS is not certified by RESO"]) {
       expect(readme, said).toContain(said);
     }

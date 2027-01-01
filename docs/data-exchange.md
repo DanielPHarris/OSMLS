@@ -506,6 +506,12 @@ missing or altered, if a table's file does not hold the records its manifest say
 if a table the database held is neither in the export nor named as left out. Whoever
 is given an export can also check it without OSMLS: its `README.md` says how.
 
+All of that is checked against the export's own manifest, so a folder and its manifest
+changed together would still agree. The export command therefore prints the SHA-256
+hash of the manifest when it finishes, and the check prints it again. Send that hash
+to whoever receives the export by some other route than the folder, so that they can
+compare.
+
 **Keep it as safe as the MLS itself.** An export holds everything, confidential details
 included: when each listing agreement ends, who reported a listing, private drafts and
 documents, and the record of every sign-in. It is not encrypted.

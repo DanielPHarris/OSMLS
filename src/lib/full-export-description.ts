@@ -25,12 +25,14 @@ export type ColumnFacts = {
   key: boolean;
   /** The table and column whose record this column holds the key of, as "Member.MemberKey". */
   refersTo?: string;
-  /** What the column is, in words. Absent for one the Data Dictionary describes. */
+  /** Present for a column named after the RESO Data Dictionary field of the same name, which means what that field means. */
+  dataDictionary?: true;
+  /** What the column is, in words. Absent for most columns the Data Dictionary describes. */
   means?: string;
 };
 
 /** The facts about every column of the application's tables, by table and then by column, as the database has them. */
-export async function columnFacts(client: Client): Promise<Record<string, Record<string, Omit<ColumnFacts, "means">>>> {
+export async function columnFacts(client: Client): Promise<Record<string, Record<string, Pick<ColumnFacts, "type" | "required" | "key" | "refersTo">>>> {
   const { rows } = await client.query<{ table: string; column: string; type: string; required: boolean; key: boolean; refers: string | null }>(`
     select c.relname as "table", a.attname as "column", format_type(a.atttypid, a.atttypmod) as type, a.attnotnull as required,
       exists (select 1 from pg_index i where i.indrelid = c.oid and i.indisprimary and a.attnum = any(i.indkey)) as key,
@@ -43,7 +45,7 @@ export async function columnFacts(client: Client): Promise<Record<string, Record
     join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
     where n.nspname = 'public' and c.relkind = 'r'
     order by c.relname, a.attnum`);
-  const facts: Record<string, Record<string, Omit<ColumnFacts, "means">>> = {};
+  const facts: Record<string, Record<string, Pick<ColumnFacts, "type" | "required" | "key" | "refersTo">>> = {};
   for (const row of rows) (facts[row.table] ??= {})[row.column] = { type: row.type, required: row.required, key: row.key, ...(row.refers ? { refersTo: row.refers } : {}) };
   return facts;
 }
@@ -82,8 +84,8 @@ export function describeExport(manifest: ExportManifest): string {
   say(
     "- Each file is CSV, in UTF-8. The first line names the columns, and each record follows. A line ends with a line feed.",
     "- **Every value is inside quotation marks.** A quotation mark inside a value is written twice. A value may run over several lines.",
-    "- **Nothing at all between two commas means the field was never filled in.** An empty pair of quotation marks means it was filled in and is empty. Software that ignores quotation marks, a spreadsheet for one, sees both as empty; a reader that keeps the difference must be told to, as Python's `csv` module is with `QUOTE_NOTNULL`. PostgreSQL's `COPY ... WITH (FORMAT csv, HEADER)` reads these files as they are.",
-    "- The records of a table are in the order of its key.",
+    "- **Nothing at all between two commas means the field was never filled in.** An empty pair of quotation marks means it was filled in and is empty. Software that ignores quotation marks, a spreadsheet for one, sees both as empty; a reader that keeps the difference must be told to, as Python's `csv` module is with `QUOTE_NOTNULL` (Python 3.12 or later). PostgreSQL's `COPY ... WITH (FORMAT csv, HEADER)` reads these files as they are.",
+    "- The records of a table are in the order of its key: a numbered key in the order of its numbers.",
     "- Each value is the text PostgreSQL itself gives for it, so nothing has been rounded or reformatted:",
   );
   say(
@@ -95,10 +97,10 @@ export function describeExport(manifest: ExportManifest): string {
     "| `numeric` | A decimal number, with exactly the decimal places the column keeps. Read it as a decimal, not as floating point. | `\"500000.00\"` |",
     "| `boolean` | `true` or `false`. | `\"true\"` |",
     "| `date` | Year, month and day. | `\"2026-12-31\"` |",
-    "| `timestamp with time zone` | A date and time to the millionth of a second, in UTC. | `\"2027-01-01 07:59:59.999999+00\"` |",
-    "| `timestamp without time zone` | A date and time with no zone recorded. Only the table `user` has these; the sign-in library wrote them. | `\"2026-12-01 18:04:11.512\"` |",
+    "| `timestamp with time zone` | A date and time in UTC, as fine as a millionth of a second. Zeros at the end of the fraction are not written. | `\"2027-01-01 07:30:16.697+00\"` |",
+    "| `timestamp without time zone` | A date and time in UTC, with no zone written. Only the table `user` has these; the sign-in library wrote them. | `\"2026-12-01 18:04:11.512\"` |",
     "| `text[]` | A list, in braces, with commas between its items. An item that holds a space, a comma or a quotation mark is itself in quotation marks, with a backslash before any quotation mark or backslash inside it. An empty list is `{}`. | `\"{Vacant,\"\"Call first\"\"}\"` |",
-    "| `jsonb` | JSON. | `\"{\"\"GarageSpaces\"\": \"\"2\"\"}\"` |",
+    "| `jsonb` | JSON. | `\"{\"\"GarageSpaces\"\": 2, \"\"PoolPrivateYN\"\": true}\"` |",
   );
 
   say("## How records refer to one another");
@@ -115,7 +117,7 @@ export function describeExport(manifest: ExportManifest): string {
 
   say("## The photos and documents");
   say(
-    "The file of a photo is at `files/` followed by the name in its record's `OsmlsStoragePath`; the file of a document is at `files/documents/` followed by that name. The records are in `Media` for listings and in `OsmlsDraftPhoto` for drafts. `manifest.json` lists every file with its size and hash.",
+    "The file of a photo is at `files/` followed by the name in its record's `OsmlsStoragePath`; the file of a document is at `files/documents/` followed by that name. The records are in `Media` for listings and in `OsmlsDraftPhoto` for drafts. `manifest.json` lists every file by its path under `files/`, with its size and hash.",
   );
 
   say("## What is left out, on purpose");
@@ -133,6 +135,7 @@ export function describeExport(manifest: ExportManifest): string {
   say(
     "- **With OSMLS:** `pnpm export:check` followed by this folder. It reads only the folder and needs no database.",
     "- **Without OSMLS:** `manifest.json` gives, for each table's file and for each photo and document, its size in bytes and its SHA-256 hash; work them out again and compare. It gives the number of records in each table's file: count records, not lines, since a value may run over several lines. And under `database` it gives what the database itself counted in every table when the export was made, exported or not, so that each table is either there with that many records or named as left out.",
+    "- **That the manifest is the one that was made:** everything above is checked against `manifest.json`, so a folder and its manifest changed together would still agree. The export command prints the SHA-256 hash of `manifest.json` when it finishes, and `pnpm export:check` prints it again. Ask whoever made the export for that hash, by some other route than the folder, and compare.",
   );
 
   say("## Where the names come from");
