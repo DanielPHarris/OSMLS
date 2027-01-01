@@ -63,6 +63,8 @@ export type ExportManifest = {
   leftOut: Record<string, { records: number; reason: string }>;
   /** Every photo and document the snapshot refers to, by its path under `files`. */
   files: { path: string; bytes: number; sha256: string }[];
+  /** The export's own description, README.md, written from everything above: its size and hash, so that it is checked like every other file. */
+  description: { file: string; bytes: number; sha256: string };
 };
 
 export class ExportError extends BackupError {}
@@ -285,9 +287,12 @@ export async function takeExport(target: ExportTarget, options: { applicationVer
     await snapshot.query("commit");
 
     const files = await copyReferencedFiles(records, target.mediaDir, path.join(working, "files"), "Nothing was exported.");
-    const manifest: ExportManifest = { format: EXPORT_FORMAT, createdAt: createdAt.toISOString(), application: { version: options.applicationVersion }, schema: { migrations }, database: { tables: inDatabase }, tables, leftOut, files };
+    const contents = { format: EXPORT_FORMAT, createdAt: createdAt.toISOString(), application: { version: options.applicationVersion }, schema: { migrations }, database: { tables: inDatabase }, tables, leftOut, files };
+    // The description is written from what the export holds, and then listed with its size and hash like every other file.
+    const readme = Buffer.from(describeExport(contents), "utf8");
+    const manifest: ExportManifest = { ...contents, description: { file: "README.md", bytes: readme.length, sha256: createHash("sha256").update(readme).digest("hex") } };
+    await writeFile(path.join(working, "README.md"), readme);
     await writeFile(path.join(working, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
-    await writeFile(path.join(working, "README.md"), describeExport(manifest));
     // Checked as whoever receives it would check it, and only then given the name that makes it an export.
     await checkExport(working, { knownMigrations: migrations });
     const dir = path.join(target.exportDir, name);
@@ -350,7 +355,11 @@ export async function checkExport(dir: string, options: { knownMigrations?: read
   if (manifest.format !== EXPORT_FORMAT) throw new ExportError(`This export is in a format this version does not read (${manifest.format}).`);
   const altered = (relative: string) => new ExportError(`The export does not match its manifest: ${relative} is missing or has been altered.`);
 
-  if ((await stat(path.join(dir, "README.md")).then((s) => s.size, () => 0)) === 0) throw new ExportError("This is not a complete export: it has no description (README.md).");
+  // The description is a file of the export like any other: there, and as it was written.
+  const described = manifest.description;
+  if (!described) throw new ExportError("This is not a complete export: its manifest does not list its description (README.md).");
+  const readme = path.join(dir, described.file);
+  if ((await stat(readme).then((s) => s.size, () => -1)) !== described.bytes || (await hashFile(readme)) !== described.sha256) throw altered(described.file);
 
   // Every table the database held is accounted for, and nothing is listed that the database did not hold.
   const held = manifest.database?.tables;

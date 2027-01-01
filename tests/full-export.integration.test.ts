@@ -9,6 +9,7 @@
  * the test database's listings or the development media folder.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -327,7 +328,21 @@ describe("checking an export", () => {
     // And one whose count of what was written is not what the database itself counted.
     expect(await damaged((dir) => editManifest(dir, (manifest) => void manifest.database.tables["public.Office"]++))).toMatch(/The manifest lists \d+ records for public\.Office, and the database held \d+/);
     expect(await damaged((dir) => rmSync(path.join(dir, "manifest.json")))).toMatch(/not a complete export/);
-    expect(await damaged((dir) => rmSync(path.join(dir, "README.md")))).toMatch(/has no description \(README\.md\)/);
+    // The description is checked like every other file: gone, or replaced by something else, it is noticed.
+    expect(await damaged((dir) => rmSync(path.join(dir, "README.md")))).toMatch(/README\.md is missing or has been altered/);
+    expect(await damaged((dir) => writeFileSync(path.join(dir, "README.md"), "x"))).toMatch(/README\.md is missing or has been altered/);
+    expect(
+      await damaged((dir) => {
+        const file = path.join(dir, "README.md");
+        writeFileSync(file, readFileSync(file, "utf8").replace("not encrypted", "now encrypted"));
+      }),
+    ).toMatch(/README\.md is missing or has been altered/);
+    expect(await damaged((dir) => editManifest(dir, (manifest) => void delete (manifest as Partial<ExportManifest>).description))).toMatch(/does not list its description/);
+  });
+
+  it("lists the description in the manifest with the size and hash of the file that was written", () => {
+    const readme = readFileSync(path.join(made.dir, "README.md"));
+    expect(made.manifest.description).toEqual({ file: "README.md", bytes: readme.length, sha256: createHash("sha256").update(readme).digest("hex") });
   });
 
   it("notices a table gone altogether, its file and its line in the manifest both, whether or not it held any records", async () => {

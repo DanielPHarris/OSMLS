@@ -53,8 +53,8 @@ export async function columnFacts(client: Client): Promise<Record<string, Record
 const cell = (text: string) => text.replaceAll("|", "\\|").replaceAll("\n", " ");
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
-/** The README.md of an export: everything its manifest says, for a person. */
-export function describeExport(manifest: ExportManifest): string {
+/** The README.md of an export: everything its manifest says, for a person. It is written before the manifest lists it, so it takes everything but that. */
+export function describeExport(manifest: Omit<ExportManifest, "description">): string {
   const tables = Object.entries(manifest.tables);
   const records = tables.reduce((n, [, t]) => n + t.records, 0);
   const documents = manifest.files.filter((f) => f.path.startsWith("documents/")).length;
@@ -134,7 +134,7 @@ export function describeExport(manifest: ExportManifest): string {
   say("## How to check this export");
   say(
     "- **With OSMLS:** `pnpm export:check` followed by this folder. It reads only the folder and needs no database.",
-    "- **Without OSMLS:** `manifest.json` gives, for each table's file and for each photo and document, its size in bytes and its SHA-256 hash; work them out again and compare. It gives the number of records in each table's file: count records, not lines, since a value may run over several lines. And under `database` it gives what the database itself counted in every table when the export was made, exported or not, so that each table is either there with that many records or named as left out.",
+    "- **Without OSMLS:** `manifest.json` gives, for each table's file, for each photo and document and for this README, its size in bytes and its SHA-256 hash; work them out again and compare. It gives the number of records in each table's file: count records, not lines, since a value may run over several lines. And under `database` it gives what the database itself counted in every table when the export was made, exported or not, so that each table is either there with that many records or named as left out.",
     "- **That the manifest is the one that was made:** everything above is checked against `manifest.json`, so a folder and its manifest changed together would still agree. The export command prints the SHA-256 hash of `manifest.json` when it finishes, and `pnpm export:check` prints it again. Ask whoever made the export for that hash, by some other route than the folder, and compare.",
   );
 
