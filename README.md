@@ -223,7 +223,7 @@ what is deferred.
 | [Installation](docs/installation.md) | Setting up an MLS of your own, HTTPS and email, upgrading, going back, restoring a backup |
 | [Agent workflows](docs/agent-workflows.md) | Listings, search and maps, documents, market research, saved work, reports, sharing and alerts |
 | [Administration](docs/administration.md) | Members, offices, staff permissions, market-time settings, compliance flags |
-| [Data exchange](docs/data-exchange.md) | The RESO Web API feed, file export, importing new listings |
+| [Data exchange](docs/data-exchange.md) | The RESO Web API feed, file export, importing new listings, and a full export of everything |
 | [Operations](docs/operations.md) | Backup and recovery, monitoring, performance measurement |
 | [Development](docs/development.md) | Running it for development, tests, how it is built, the data model |
 | [Proposals](docs/proposals/README.md) | Ideas that have been thought through and are not being built; none is a commitment |

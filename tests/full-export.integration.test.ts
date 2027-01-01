@@ -16,6 +16,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checkExport, readCsv, takeExport, undecidedForExport, type ExportManifest } from "../src/lib/full-export";
 import { FULL_EXPORT, isExported } from "../src/lib/rules/full-export";
+import { EXPORT_NOTES, columnNote, describedByDataDictionary } from "../src/lib/rules/full-export-notes";
 import { loadExport, tablesThatDiffer } from "./full-export-round-trip";
 
 const run = Date.now();
@@ -209,6 +210,70 @@ describe("an export", () => {
   }, 60_000);
 });
 
+describe("the description inside an export", () => {
+  it("has words for every exported table, and for every column the Data Dictionary does not describe", () => {
+    // A table or column added later has no words until they are written in src/lib/rules/full-export-notes.ts.
+    const wordless: string[] = [];
+    const notExported: string[] = [];
+    for (const [name, entry] of Object.entries(FULL_EXPORT)) {
+      if (!isExported(entry)) continue;
+      const table = name.replace(/^public\./, "");
+      if (!EXPORT_NOTES[table]?.about.trim()) wordless.push(`the table ${table}`);
+      for (const column of entry.columns) if (!describedByDataDictionary(table, column) && !columnNote(table, column)?.trim()) wordless.push(`${table}.${column}`);
+      for (const column of Object.keys(EXPORT_NOTES[table]?.columns ?? {})) if (!entry.columns.includes(column)) notExported.push(`${table}.${column}`);
+    }
+    for (const table of Object.keys(EXPORT_NOTES)) if (!FULL_EXPORT[`public.${table}`]) notExported.push(`the table ${table}`);
+    expect(wordless).toEqual([]);
+    expect(notExported).toEqual([]);
+  });
+
+  it("says in the manifest what each column is, as the database has it", () => {
+    const { Property, Media, OsmlsCollectionListing } = made.manifest.tables;
+    expect(Property.details.ListingKey).toMatchObject({ type: "uuid", required: true, key: true });
+    expect(Property.details.ListPrice).toEqual({ type: "numeric(14,2)", required: true, key: false });
+    expect(Property.details.ClosePrice.required).toBe(false);
+    expect(Property.details.ListAgentKey.refersTo).toBe("Member.MemberKey");
+    expect(Property.details.ShowingRequirements.type).toBe("text[]");
+    expect(Property.details.OsmlsLocalFields).toMatchObject({ type: "jsonb", means: expect.stringContaining("fields this MLS added itself") });
+    expect(Property.details.ModificationTimestamp.type).toBe("timestamp with time zone");
+    expect(Media.details.ResourceRecordKey.refersTo).toBe("Property.ListingKey");
+    // A key of two columns.
+    expect([OsmlsCollectionListing.details.CollectionKey.key, OsmlsCollectionListing.details.ListingKey.key, OsmlsCollectionListing.details.AddedTimestamp.key]).toEqual([true, true, false]);
+    for (const [table, listed] of Object.entries(made.manifest.tables)) {
+      expect(listed.about.length, table).toBeGreaterThan(10);
+      expect(Object.keys(listed.details), table).toEqual(listed.columns);
+      for (const column of listed.columns) expect(listed.details[column].type, `${table}.${column}`).toBeTruthy();
+    }
+  });
+
+  it("has a README that names every table, every column and everything left out, and says how values are written and how to check", () => {
+    const readme = readFileSync(path.join(made.dir, "README.md"), "utf8");
+    for (const [table, listed] of Object.entries(made.manifest.tables)) {
+      const from = readme.indexOf(`### ${table}\n`);
+      expect(from, table).toBeGreaterThan(-1);
+      const next = readme.indexOf("\n### ", from + 1);
+      const section = readme.slice(from, next === -1 ? undefined : next);
+      expect(section, table).toContain(listed.about);
+      expect(section, table).toContain(`in \`${listed.file}\``);
+      for (const column of listed.columns) expect(section, `${table}.${column}`).toContain(`| \`${column}\``);
+      for (const [column, reason] of Object.entries(listed.leftOutColumns)) {
+        expect(section, `${table}.${column}`).toContain(`\`${column}\``);
+        expect(readme, `${table}.${column}`).toContain(reason);
+      }
+    }
+    for (const [table, left] of Object.entries(made.manifest.leftOut)) {
+      expect(readme, table).toContain(`The table \`${table.replace(/^public\./, "")}\` | ${left.records.toLocaleString("en-US")} | ${left.reason}`);
+    }
+    // A column OSMLS added to a Data Dictionary table has its own words; one the Data Dictionary describes says so.
+    expect(readme).toMatch(/\| `OsmlsSeenBy` \| `text` \| Yes \|  \| Who sees the listing/);
+    expect(readme).toMatch(/\| `City` \| `text` \| Yes \|  \| Data Dictionary\. \|/);
+    expect(readme).toMatch(/\| `ListAgentKey` \| `uuid` \| Yes \| `Member\.MemberKey` \|/);
+    for (const said of ["Every value is inside quotation marks", "Nothing at all between two commas means the field was never filled in", "pnpm export:check", "SHA-256", "not encrypted", "OSMLS is not certified by RESO"]) {
+      expect(readme, said).toContain(said);
+    }
+  });
+});
+
 describe("checking an export", () => {
   /** What the check says of a copy of the export after something is done to it. `asThisVersion` holds it against this version's own list as well. */
   const damaged = (change: (dir: string) => void, asThisVersion = false) => {
@@ -247,6 +312,7 @@ describe("checking an export", () => {
     // And one whose count of what was written is not what the database itself counted.
     expect(await damaged((dir) => editManifest(dir, (manifest) => void manifest.database.tables["public.Office"]++))).toMatch(/The manifest lists \d+ records for public\.Office, and the database held \d+/);
     expect(await damaged((dir) => rmSync(path.join(dir, "manifest.json")))).toMatch(/not a complete export/);
+    expect(await damaged((dir) => rmSync(path.join(dir, "README.md")))).toMatch(/has no description \(README\.md\)/);
   });
 
   it("notices a table gone altogether, its file and its line in the manifest both, whether or not it held any records", async () => {

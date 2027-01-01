@@ -159,6 +159,9 @@ tools are run from the PostgreSQL Docker image of the server's version;
 Not included: copying backups off the machine, encrypting them, point-in-time
 recovery, and restoring part of a backup.
 
+A backup is for carrying on with OSMLS. For an MLS that is leaving, see
+[the full export](data-exchange.md#taking-everything-out-the-full-export).
+
 ## Monitoring
 
 The installation watches itself and tells someone when something is wrong. It is

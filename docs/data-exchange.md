@@ -1,6 +1,6 @@
 # Data exchange
 
-How listings leave and enter OSMLS: a read-only RESO Web API feed for outside systems, file export for members, and importing new listings from a file.
+How listings leave and enter OSMLS: a read-only RESO Web API feed for outside systems, file export for members, importing new listings from a file, and a full export of everything for an MLS that is leaving.
 
 [Back to the README](../README.md)
 
@@ -416,3 +416,100 @@ deferred; it would need rules written against that MLS's own data.
 Not included: updating existing listings; migrating history, closed listings or
 earlier dates; importing photos, documents, members or offices; writing through the
 API; scheduled imports; a column-mapping screen; and Excel files.
+
+## Taking everything out: the full export
+
+An MLS that stops using OSMLS takes everything it put in with it. One command writes
+every table as a CSV file, with the photos and documents beside them and a description
+of all of it, into a folder that other software can read without OSMLS.
+
+**What this does and does not show.** It is proved in the test suite. The demonstration
+data, and then everything the browser tests leave behind, is exported, checked, loaded
+into an empty database and compared with the original, table by table and value by
+value; and the same files were read once by hand with two readers that are not part of
+OSMLS. That shows nothing is lost on the way out. It does not show that any other
+system can take the records in: no one outside the project has read an export. It has
+not been tried at the size of a working MLS, nor yet inside the Docker Compose
+installation.
+
+```bash
+pnpm export:all ../osmls-export                                    # a new folder under ../osmls-export
+pnpm export:check ../osmls-export/export-20270101T010203Z-ab12cd   # is it whole? Needs no database
+```
+
+In an installation made by the [installation guide](installation.md), the same command
+runs inside Docker, as a restore does. This form follows the restore's and **has not
+yet been tried**:
+
+```bash
+mkdir -p ../osmls-export
+docker compose run --rm -v "$PWD/../osmls-export:/to" app pnpm export:all /to
+```
+
+**What is in an export.** One folder:
+
+| | |
+| --- | --- |
+| `README.md` | What every file, table and column is, written for someone who has never seen OSMLS |
+| `manifest.json` | The same for a program: each table's file, columns and number of records, and the size and hash of every file |
+| `tables/` | One CSV file for each table: listings in every status, their history, members, offices and brokerages, drafts, saved searches and collections, settings with their earlier versions, flags, the record of what was done to each account, and the logs |
+| `files/` | The photos of listings and drafts, and under `documents/` the documents of listings |
+
+**An export describes itself.** Its `README.md` is the full description, and is written
+from the database the export was made from, so it is never out of date: how a value
+is written, how records refer to one another, which file a photo's record means, and
+what each column is. This guide does not repeat it.
+
+- Every value is inside quotation marks. Nothing at all between two commas means the
+  field was never filled in; an empty pair of quotation marks means it was filled in
+  and is empty.
+- Each value is the text PostgreSQL gives for it, so nothing is rounded: times are in
+  UTC, and a price keeps its two decimal places.
+- Listing, member, office, media, history and saved-search tables use Data Dictionary
+  2.1 names, as the rest of OSMLS does. That is a naming convention, not a
+  certification.
+
+**What is left out, on purpose.** What opens the installation the export came from and
+is of no use anywhere else: passwords, two-step secrets and recovery codes, face or
+fingerprint sign-in keys, open sessions, one-time links not yet used, and the hashes of
+feed readers' and client links' keys. The export prints the list when it runs, and
+each export's `README.md` gives it with the number of records left out. Members set a
+new password wherever their records go next. The record of each member, of each
+sign-in and of each change to an account is exported.
+
+- **Every table and column is decided by name.**
+  [src/lib/rules/full-export.ts](../src/lib/rules/full-export.ts) lists each one as
+  exported or left out, with the reason. A table or column added to OSMLS is neither
+  until it is named there, and the export refuses to run until it is.
+- **The list of addresses that asked for no more email is exported, and cannot be used
+  alone.** It holds keyed hashes. Testing an address against it needs the
+  installation's `BETTER_AUTH_SECRET`, which is in the settings file and never in an
+  export.
+
+**It is not a backup.**
+
+| | A backup | A full export |
+| --- | --- | --- |
+| For | Carrying on with OSMLS | Going elsewhere |
+| The database | PostgreSQL's own dump | A CSV file for each table |
+| Sign-in secrets | Included | Left out |
+| OSMLS can restore it | Yes | No |
+| Scheduled, kept and pruned | Yes | No: it is made when asked for |
+
+An export begins as a backup does, from one snapshot of the database and the files that
+snapshot refers to, so it is a state the system was actually in, and OSMLS stays in use
+while it is made. It is complete or it does not exist: one that fails part-way leaves
+nothing behind.
+
+**Checking one.** `pnpm export:check` reads only the folder. It fails if a file is
+missing or altered, if a table's file does not hold the records its manifest says, or
+if a table the database held is neither in the export nor named as left out. Whoever
+is given an export can also check it without OSMLS: its `README.md` says how.
+
+**Keep it as safe as the MLS itself.** An export holds everything, confidential details
+included: when each listing agreement ends, who reported a listing, private drafts and
+documents, and the record of every sign-in. It is not encrypted.
+
+Not included: taking an export into OSMLS or into any other system; converting to
+another vendor's format; scheduled, partial or encrypted exports; and a screen for
+staff. The command is the operator's.
