@@ -430,6 +430,13 @@ value; and the same files were read once by hand with two readers that are not p
 OSMLS. That shows nothing is lost on the way out. It does not show that any other
 system can take the records in: no one outside the project has read an export.
 
+It was run once at a larger size, on one laptop: 30,000 invented listings with their
+history, 1,000 members and 300,000 stand-in photo files, 12 GB in all. The export took
+five and a half minutes and used under 1 GB of memory, and its check took one minute.
+That is one run, on a fast machine doing nothing else, with files far smaller than real
+photographs. It shows the export is not limited to a small MLS. It is not a measure of
+what a working MLS would see.
+
 ```bash
 pnpm export:all ../osmls-export                                    # a new folder under ../osmls-export
 pnpm export:check ../osmls-export/export-20270101T010203Z-ab12cd   # is it whole? Needs no database
