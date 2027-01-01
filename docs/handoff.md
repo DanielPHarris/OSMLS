@@ -100,10 +100,12 @@ the settings are put right and the sessions are ended **before** it is started.
 4. **Restore the backup: steps 1 to 4 of
    [Restore a backup](installation.md#restore-a-backup), and stop there.** Do not start it
    yet.
-5. **End every session the backup holds:**
+5. **End every session the backup holds.** The command needs only the database, so it
+   works before OSMLS is started, and it says how many sessions it ended
+   ([operations](operations.md#signing-everyone-out)):
 
    ```bash
-   docker compose exec db psql -U osmls -c 'delete from session'
+   docker compose run --rm app pnpm sessions:end --yes
    ```
 
    Everyone signs in again. It changes nothing else: see
@@ -143,7 +145,7 @@ way. Inside OSMLS, in this order:
 2. **End every session:**
 
    ```bash
-   docker compose exec db psql -U osmls -c 'delete from session'
+   docker compose run --rm app pnpm sessions:end --yes
    ```
 
 3. **Change the database password.** Here the database is kept, and so is its password
@@ -305,7 +307,7 @@ functions and not by using its pages:
 - A backup was restored into an empty database and folder and used, under the settings
   it was made with, under a new secret, and with the secret lost. What this guide says
   comes back and what does not is what was seen.
-- Every session was ended with the statement given here, and a session the backup held
+- Every session was ended with `pnpm sessions:end --yes`, and a session the backup held
   was then refused.
 - On a throwaway database server of the same kind, the statement given here changed the
   database password: the old one was then refused and the new one accepted.
@@ -314,7 +316,8 @@ functions and not by using its pages:
 
 **Not yet tried:** any of it by someone who did not write it; any of it on a Linux server
 or inside the Docker installation, including every command above that begins
-`docker compose exec`, and starting only after the sessions are ended; resetting each
+`docker compose exec` or `docker compose run`, and starting only after the sessions are
+ended; resetting each
 member's second step after the secret is lost; and a move to a new web address. If you do any of these, please
 [say how it went](https://github.com/DanielPHarris/OSMLS/issues).
 
