@@ -200,8 +200,7 @@ It is **not production-ready**.
   been tried by hand in Safari on a Mac and an iPhone. All people, offices and listings
   in the demo are synthetic.
 - **Not yet used by a real MLS.** It has had no security review. A hosted
-  demonstration runs on Railway with synthetic listings and photos. It runs the current
-  version. It has been
+  demonstration runs on Railway with synthetic listings and photos. It has been
   checked for authenticated feed access and persistence across a restart, and one
   outside reader supplying a demonstration broker's website has followed a withheld
   address and withdrawn listings there. A month-long rehearsal with five readers, and a

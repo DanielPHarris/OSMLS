@@ -431,10 +431,10 @@ OSMLS. That shows nothing is lost on the way out. It does not show that any othe
 system can take the records in: no one outside the project has read an export.
 
 A copy of the Las Vegas demonstration data was exported and checked. It was also run
-once at a larger size, on one laptop: 30,000 invented listings with their history, 1,000
+at a larger size, twice, on one laptop: 30,000 invented listings with their history, 1,000
 members and 300,000 stand-in photo files, 12 GB in all. The export took about five
-minutes and used under 1 GB of memory, and its check took about one minute.
-That is one run, on a fast machine doing nothing else, with files far smaller than real
+minutes and used under 1 GB of memory, and its check took about one minute, each time.
+Both runs were on one fast machine doing nothing else, with files far smaller than real
 photographs. It shows the export is not limited to a small MLS. It is not a measure of
 what a working MLS would see.
 

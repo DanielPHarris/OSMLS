@@ -1018,7 +1018,9 @@ anyone opens.
   payment frequency added to the list there is accepted on listings, but dues paid that
   way are left out of searches until that file says how many payments make a year.
 - **Nothing is published.** A described field is not in any data feed, client copy,
-  report, export or import.
+  report, member's export or import. It is in a
+  [full export](data-exchange.md#taking-everything-out-the-full-export), with its
+  description.
 - **Who may.** Whoever can run commands against the database. The command does not record
   who ran it.
 

@@ -238,7 +238,7 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
   MLS should hold itself, how to hand an installation over with or without the outgoing
   operator's help, and what cannot be undone afterwards. The export was loaded back and
   compared with its source in the tests, read by two other programs by hand, and run
-  once at 30,000 invented listings. The guide was followed once, between two
+  at 30,000 invented listings. The guide was followed once, between two
   installations on one computer, by those who wrote it. **No one outside the project has
   followed the guide or read an export,** none of it has been tried on a Linux server or
   at a real web address, and it is not on the hosted demonstration.
@@ -637,7 +637,9 @@ Next, in this order unless contributors and the maintainer agree otherwise:
      of the property.
    - Members see the resulting figures, not that staff set them.
 4. Imports, exports, and a RESO Web API endpoint, checked with RESO's certification
-   tool. Any export must apply the document and showing access rules.
+   tool. Any export a member makes must apply the document and showing access rules.
+   (The full export of item 15 is not one of these: it is the MLS's own copy of
+   everything, made by whoever runs the installation.)
    Planned as one phase in three slices, each with its own issue and pull
    request. All three are done, so this phase is complete:
 
@@ -839,8 +841,8 @@ The maintainer has since added one phase:
      that was not given adds nothing, so the monthly figure is called the total of the fees
      reported. One-time charges and a third fee are not recorded.
    - **Adding a field does not publish it.** At first the new fields are shown to
-     signed-in members only. They are not in either data feed, client copies, file
-     export or file import. Adding one to any of those is a separate decision.
+     signed-in members only. They are not in either data feed, client copies, a member's
+     file export or file import. Adding one to any of those is a separate decision.
    - **What exists keeps working:** imports, exports, reports and both feeds. A land
      listing with no bedroom count appears in them as blank.
    - **Saved searches keep their meaning** when a description changes. If a field they
@@ -1010,7 +1012,9 @@ The maintainer has since added one phase:
 
     Rules across the phase:
     - **The date an agreement ends is confidential.** It is kept apart from the listing, so
-      nothing that reads a listing can pass it on, and is in no feed, report or export.
+      nothing that reads a listing can pass it on, and is in no feed, report or member's
+      export. It is in a backup, and in the full export of item 15: both are the MLS's own
+      copies of everything it holds.
     - **Which statuses expire, and when, are settings and not program code,** because MLSs
       differ. By default a listing that is on the market, held or withdrawn expires at the
       end of the agreement's last day, and a sale in progress never does by itself.
@@ -1432,9 +1436,9 @@ The maintainer has since added one phase:
       They open the installation the export came from and are of use nowhere else.
     - **Everything else is in it, confidential or not:** the dates listing agreements end,
       documents whatever their permission, who raised a flag, and private drafts. It is
-      the MLS's own copy of all it holds, made by whoever runs its installation. Where an
-      earlier entry says a thing is in no export, it speaks of the files members export
-      from a search, which are unchanged.
+      the MLS's own copy of all it holds, made by whoever runs its installation. It is a
+      different thing from the files members export from a search, which are unchanged
+      and still leave these out.
     - **A check that needs no database,** for whoever is given an export: every file is
       there and unaltered, each table's file holds the records its manifest says, and no
       table the database held is unaccounted for.
@@ -1460,10 +1464,10 @@ The maintainer has since added one phase:
     - The guide was followed between two installations made side by side on one computer,
       as the installation guide makes them: a move to a new server, the same server
       changing hands, the settings file lost, and leaving.
-    - A copy of the Las Vegas demonstration data was exported and checked. So, once, was
-      an invented MLS of 30,000 listings with 300,000 small stand-in photo files, 12 GB
-      in all: about five minutes to export and one to check, on one laptop doing nothing
-      else.
+    - A copy of the Las Vegas demonstration data was exported and checked. So was an
+      invented MLS of 30,000 listings with 300,000 small stand-in photo files, 12 GB in
+      all, twice: about five minutes to export and one to check each time, on one laptop
+      doing nothing else.
 
     Not shown: that anyone outside the project can follow the guide or use an export,
     since no one has tried; anything on a Linux server, at a real web address, or with
