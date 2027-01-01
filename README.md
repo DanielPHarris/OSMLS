@@ -225,6 +225,7 @@ what is deferred.
 | [Administration](docs/administration.md) | Members, offices, staff permissions, market-time settings, compliance flags |
 | [Data exchange](docs/data-exchange.md) | The RESO Web API feed, file export, importing new listings, and a full export of everything |
 | [Operations](docs/operations.md) | Backup and recovery, monitoring, performance measurement |
+| [Changing who runs OSMLS, and leaving it](docs/handoff.md) | What an MLS should hold itself, handing over with or without the outgoing operator's help, and leaving with everything |
 | [Development](docs/development.md) | Running it for development, tests, how it is built, the data model |
 | [Proposals](docs/proposals/README.md) | Ideas that have been thought through and are not being built; none is a commitment |
 
