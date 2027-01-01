@@ -428,9 +428,7 @@ data, and then everything the browser tests leave behind, is exported, checked, 
 into an empty database and compared with the original, table by table and value by
 value; and the same files were read once by hand with two readers that are not part of
 OSMLS. That shows nothing is lost on the way out. It does not show that any other
-system can take the records in: no one outside the project has read an export. It has
-not been tried at the size of a working MLS, nor yet inside the Docker Compose
-installation.
+system can take the records in: no one outside the project has read an export.
 
 ```bash
 pnpm export:all ../osmls-export                                    # a new folder under ../osmls-export
@@ -438,8 +436,7 @@ pnpm export:check ../osmls-export/export-20270101T010203Z-ab12cd   # is it whole
 ```
 
 In an installation made by the [installation guide](installation.md), the same command
-runs inside Docker, as a restore does. This form follows the restore's and **has not
-yet been tried**:
+runs inside Docker, as a restore does:
 
 ```bash
 mkdir -p ../osmls-export

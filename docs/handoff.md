@@ -8,10 +8,9 @@ over, and for the operator handing over. It assumes an installation made by the
 [Back to the README](../README.md)
 
 **Before you rely on it.** OSMLS is [not production-ready](../README.md#status). The steps
-here are built on commands the installation guide has had tried, and on two things tried
-by hand on a copy: restoring a backup with and without the settings it was made under,
-and ending the sessions that a backup holds. Nobody outside the project has yet followed
-this guide, and it has not been tried on a Linux server. See
+here were followed once, by those who wrote them, between two installations on one
+computer. Nobody outside the project has yet followed this guide, and it has not been
+tried on a Linux server or with a real web address. See
 [what has been tried](#what-has-been-tried).
 
 - [What the MLS should hold, from the first day](#what-the-mls-should-hold-from-the-first-day)
@@ -116,14 +115,26 @@ the settings are put right and the sessions are ended **before** it is started.
    docker compose up -d --build
    ```
 
-7. **Point the web address at the new server,** where the MLS manages its domain name,
-   and set up HTTPS as [the installation guide](installation.md#let-other-people-in)
-   describes.
-8. **At once, before telling members it is back,** sign in as the MLS's own administrator.
-   Do steps 2 and 3 of [closing the former operator's ways
-   in](#closing-the-former-operators-ways-in). Then open a listing and see its photos, look
-   at **Administration**, then **Operations**, and ask for a password link to your own
-   address, to see that email works.
+7. **Sign in on the server itself, before anyone else can reach it.** OSMLS answers only
+   on the computer it runs on until a web server in front of it passes visitors on, so at
+   this moment nobody outside can get in. From your own computer, open a way through to it
+   and leave that window open:
+
+   ```bash
+   ssh -L 3000:127.0.0.1:3000 you@the-new-server
+   ```
+
+   Then open `http://localhost:3000` in your browser and sign in as the MLS's own
+   administrator, with a password: face or fingerprint sign-in belongs to the web address
+   and does not work here. Do steps 2 and 3 of [closing the former operator's ways
+   in](#closing-the-former-operators-ways-in): suspend any of the former operator's
+   accounts that are not suspended yet, read down the staff, and look at who may read the
+   feed. Open a listing and see its photos, and look at **Administration**, then
+   **Operations**.
+8. **Only then point the web address at the new server,** where the MLS manages its domain
+   name, and set up HTTPS as [the installation guide](installation.md#let-other-people-in)
+   describes. Ask for a password link to your own address, to see that email works, and
+   tell members it is back.
 9. **Leave the old server stopped and untouched** until the new one has been in use for a
    few days. It is the way back.
 
@@ -136,7 +147,8 @@ it is rented under, is outside OSMLS and is the new operator's to know how to ch
 server has more ways in than its owner may remember, which is why moving is the better
 way. Inside OSMLS, in this order:
 
-1. **Stop it,** so that nothing runs while the settings are changed:
+1. **The MLS's own administrator suspends the outgoing operator's member accounts,** under
+   **Members**. Then **stop it,** so that nothing runs while the settings are changed:
 
    ```bash
    docker compose stop app scheduled
@@ -150,11 +162,15 @@ way. Inside OSMLS, in this order:
 
 3. **Change the database password.** Here the database is kept, and so is its password
    until it is changed in the database itself. Make a new secret as the
-   [installation guide](installation.md#install) does, and put it in both places:
+   [installation guide](installation.md#install) does. Then open the database's own
+   prompt:
 
    ```bash
-   docker compose exec db psql -U osmls -c "alter user osmls password 'the-new-secret'"
+   docker compose exec db psql -U osmls
    ```
+
+   At `osmls=#` type `\password osmls`. It asks for the new secret twice and shows
+   neither, so the secret is never part of a command. Type `\q` to leave.
 
    Then put the same secret in `.env`, as `OSMLS_DB_PASSWORD`. If the two differ, OSMLS
    cannot reach its database, and says `password authentication failed` in its log: make
@@ -186,11 +202,10 @@ backup, and their accounts are in it, not suspended.
   fingerprint sign-in does not come across: each member turns it on again. Links in
   emails already sent no longer work, and each outside system reading the feed has to be
   given the new address.
-- **The former operator's own accounts still work until they are suspended,** and OSMLS
-  has no way to suspend one except through its pages. So there is a short time, between
-  the web address being pointed at the new server and the administrator suspending those
-  accounts, when their password would still sign them in. Do it first, and tell members
-  it is back only afterwards.
+- **The former operator's own accounts come back as they were, not suspended,** and OSMLS
+  suspends an account only through its pages. That is what step 7 is for: the MLS's
+  administrator signs in on the server itself and suspends them before the web address
+  leads there, so there is no time when their password would still sign them in.
 
 ### With a backup and no settings file
 
@@ -300,25 +315,40 @@ command is the operator's to run.
 
 ## What has been tried
 
-On 2026-12-31 and 2027-01-01, by those who wrote this, on a copy of an installation's
-data on one Mac, outside Docker, and by calling the application's own commands and
-functions and not by using its pages:
+On 2027-01-01, by those who wrote this, on one Mac with Docker Desktop, two installations
+were made side by side as the installation guide makes them, an old one and a new one,
+and this guide was followed from one to the other with its own commands:
 
-- A backup was restored into an empty database and folder and used, under the settings
-  it was made with, under a new secret, and with the secret lost. What this guide says
-  comes back and what does not is what was seen.
-- Every session was ended with `pnpm sessions:end --yes`, and a session the backup held
-  was then refused.
-- On a throwaway database server of the same kind, the statement given here changed the
-  database password: the old one was then refused and the new one accepted.
-- An administrator whose second step had stopped working under a new secret was let back
-  in with `pnpm admin:restore`, chose a new password with its link, and signed in.
+- **The move.** The outgoing operator's account was suspended through the pages, the old
+  installation stopped, and its last backup made and copied out. On the new one the secret
+  was kept and a new database password chosen; the backup was checked and restored without
+  starting; every session was ended, 183 of them; and only then was it started. A browser
+  still holding a session from the old installation was sent to sign in again. The
+  administrator signed in, the suspended account was still suspended, a listing's seven
+  photos loaded, and Operations showed nothing wrong.
+- **Signing in on the server itself.** With the settings naming an `https://` address that
+  led nowhere, the administrator signed in at `http://localhost` and reached Members. This
+  was in one browser, built on Chromium, and without the `ssh` command, which only carries
+  the same request.
+- **The same server.** Stopped; every session ended; the database password changed at the
+  database's own prompt and in the settings file; started again, and it reached its
+  database.
+- **The settings file lost.** Under a new secret, `pnpm admin:restore` gave a link; the
+  administrator chose a new password with it on the page and signed in; and a member's
+  second step, which the new secret had made useless, was reset from the member's page.
+- **Leaving.** The full export was made and checked with the commands in the
+  [data exchange guide](data-exchange.md#taking-everything-out-the-full-export), inside
+  Docker, and checked again outside it.
 
-**Not yet tried:** any of it by someone who did not write it; any of it on a Linux server
-or inside the Docker installation, including every command above that begins
-`docker compose exec` or `docker compose run`, and starting only after the sessions are
-ended; resetting each
-member's second step after the secret is lost; and a move to a new web address. If you do any of these, please
+Before that, on 2026-12-31, the same data was restored outside Docker under the settings
+it was made with, under a new secret, and with the old secret later taken away, by calling
+the application's own functions: what this guide says comes back, and what does not, is
+what was seen then.
+
+**Not yet tried:** any of it by someone who did not write it; any of it on a Linux
+server, or with a real web address, certificate and web server in front; the `ssh` command
+in step 7, and signing in that way in other browsers; email; and a move to a new web
+address. If you do any of these, please
 [say how it went](https://github.com/DanielPHarris/OSMLS/issues).
 
 OSMLS does not decide who owns the server, the web address or the accounts, nor what an
