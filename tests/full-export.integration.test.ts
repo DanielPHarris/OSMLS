@@ -43,6 +43,8 @@ const refusal = (run: Promise<unknown>) => run.then(() => "no refusal", (err: Er
 
 /** What plain files are known to lose: line breaks, commas, quotation marks, accents, a tab, a backslash, and spaces at each end. */
 const AWKWARD = 'Line one, with a comma; "double quotes" and \'single\'.\r\nLine two after a Windows line break.\nLine three: café, niño, Ærø, 東京, 🏡.\n\tA tab, a back\\slash, and the words NULL and \\N.\n  Two leading spaces and a trailing space. ';
+/** Stand-ins for what opens the installation: the hash of a feed reader's key and of a client link's, a session's token, and a second step's secret and recovery codes. */
+const SECRETS = ["reader-key-hash-7f3a", "client-link-hash-91bc", "session-token-55de", "second-step-secret-0a4e", "recovery-codes-c2f8"].map((s) => `${s}-${run}`);
 const ADDED = { ExportTrial: 'He said "yes", twice;\nnew line, café 🏡', ExportNested: { a: [1, 2.5, null, true], b: "" } };
 
 /** One record of an exported table, by the value of one of its columns, as the file holds it. */
@@ -85,6 +87,15 @@ beforeAll(async () => {
     [loaded.listingKey, AWKWARD],
   );
   await source.query(`update "Member" set "MemberLastName" = $1, "MemberFullName" = $2 where "MemberMlsId" = 'AG1002'`, ['O\'Brien-Ñandú, "Jr."', 'Zoë O\'Brien-Ñandú, "Jr."']);
+  // Records whose keys are left out of an export: a feed reader, a client link, an open session and a second step.
+  await source.query(
+    `with agent as (select "MemberKey" as key, "OsmlsUserId" as uid from "Member" where "MemberMlsId" = 'AG1001')
+     , reader as (insert into "OsmlsDataConsumer" ("ConsumerName", "Feed", "OsmlsTokenHash", "CreatedByMemberKey") select 'Export trial reader', 'full', $2, key from agent)
+     , link as (insert into "OsmlsShare" ("MemberKey", "OsmlsTokenHash", "ListingKey", "ExpirationTimestamp") select key, $3, $1, now() + interval '7 days' from agent)
+     , opened as (insert into session (id, "expiresAt", token, "userId") select 'export-trial-session', now() + interval '7 days', $4, uid from agent)
+     insert into "twoFactor" (id, secret, "backupCodes", "userId") select 'export-trial-second-step', $5, $6, uid from agent`,
+    [loaded.listingKey, ...SECRETS],
+  );
 }, 180_000);
 
 afterAll(async () => {
@@ -142,9 +153,12 @@ describe("an export", () => {
 
   it("holds nothing that opens the installation", async () => {
     const everything = Object.values(made.manifest.tables).map((t) => readFileSync(path.join(made.dir, t.file), "utf8")).join("\n") + readFileSync(path.join(made.dir, "manifest.json"), "utf8");
-    const secrets = (await source.query(`select password as s from account where password is not null union all select token from session union all select "OsmlsTokenHash" from "OsmlsDataConsumer" union all select "OsmlsTokenHash" from "OsmlsShare"`)).rows.map((r) => r.s as string);
-    expect(secrets.length).toBeGreaterThan(0);
-    for (const secret of secrets) expect(everything.includes(secret)).toBe(false);
+    const passwords = (await source.query(`select password as s from account where password is not null`)).rows.map((r) => r.s as string);
+    expect(passwords.length).toBeGreaterThan(0);
+    for (const secret of [...passwords, ...SECRETS]) expect(everything.includes(secret), secret.slice(0, 12)).toBe(false);
+    // The records themselves are there, without their keys.
+    expect((await recordOf("OsmlsDataConsumer", "ConsumerName", "Export trial reader")).Feed).toBe("full");
+    expect(made.manifest.tables.OsmlsShare.records).toBe(1);
     for (const name of ["account", "session", "twoFactor", "passkey", "verification"]) expect(existsSync(path.join(made.dir, "tables", `${name}.csv`))).toBe(false);
   });
 

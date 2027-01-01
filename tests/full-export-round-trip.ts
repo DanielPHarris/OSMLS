@@ -19,7 +19,7 @@ const ident = (name: string) => `"${name.replaceAll('"', '""')}"`;
  * Empties the database at `databaseUrl`, which already has the tables, and fills
  * it from the export. The history's own safeguards and the logging of changes
  * are switched off for this connection: the records are put back as they were,
- * not made anew.
+ * not made anew. Columns the export leaves out are left empty.
  */
 export async function loadExport(dir: string, manifest: ExportManifest, databaseUrl: string): Promise<void> {
   const client = new Client({ connectionString: databaseUrl });
@@ -29,6 +29,8 @@ export async function loadExport(dir: string, manifest: ExportManifest, database
     const existing = (await client.query<{ name: string }>(`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`)).rows;
     await client.query(`truncate table ${existing.map((t) => ident(t.name)).join(", ")}`);
     for (const [table, listed] of Object.entries(manifest.tables)) {
+      // A column the export leaves out has nothing to be filled from, so here it may be empty, whatever the application requires of it.
+      for (const column of Object.keys(listed.leftOutColumns)) await client.query(`alter table ${ident(table)} alter column ${ident(column)} drop not null`);
       const types = new Map(
         (
           await client.query<{ name: string; type: string }>(

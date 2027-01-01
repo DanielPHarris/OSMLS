@@ -19,7 +19,7 @@ export default defineConfig({
   // every other test depend on, and the compliance test changes one of those
   // figures, so each runs alone, after the rest have finished.
   projects: [
-    { name: "main", testIgnore: /(listing-fields|permissions|passkey-rule|compliance|long-form|fair-housing-ai|operations)\.spec\.ts/ },
+    { name: "main", testIgnore: /(listing-fields|permissions|passkey-rule|compliance|long-form|fair-housing-ai|operations|full-export)\.spec\.ts/ },
     // Describing or renaming a field changes every form, and every review of a draft that is open.
     { name: "fields", testMatch: /listing-fields\.spec\.ts/, dependencies: ["main"] },
     { name: "settings", testMatch: /permissions\.spec\.ts/, dependencies: ["fields"] },
@@ -35,6 +35,8 @@ export default defineConfig({
     // The operations test runs the whole scheduled command, which would send the
     // alerts other tests are in the middle of setting up, so it runs last.
     { name: "operations", testMatch: /operations\.spec\.ts/, dependencies: ["ai reading"] },
+    // The full export is tried on everything the other tests have left behind, so it runs after all of them.
+    { name: "full export", testMatch: /full-export\.spec\.ts/, dependencies: ["operations"] },
   ],
   webServer: {
     // The production build, not the development server: the development server

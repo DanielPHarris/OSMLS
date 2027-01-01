@@ -23,6 +23,7 @@ try {
   const { dir, manifest } = await takeExport({ databaseUrl, mediaDir: path.resolve(process.env.MEDIA_DIR ?? "./data/media"), exportDir: path.resolve(to) }, { applicationVersion });
   const tables = Object.values(manifest.tables);
   console.log(`Export: ${dir} (${tables.length} tables, ${tables.reduce((n, t) => n + t.records, 0)} records, ${manifest.files.length} files).`);
+  console.log("It holds everything in your MLS, private details included, and is not encrypted: keep it as safe as the MLS itself.");
   console.log("Left out on purpose:");
   for (const [table, { records, reason }] of Object.entries(manifest.leftOut)) console.log(`  ${table} (${records} records). ${reason}`);
   for (const [table, { leftOutColumns }] of Object.entries(manifest.tables)) for (const [column, reason] of Object.entries(leftOutColumns)) console.log(`  ${table}.${column}. ${reason}`);
