@@ -5,7 +5,9 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { Client } from "pg";
 import { BACKUP_LOCK, BackupError, appliedMigrations, copyReferencedFiles, hashFile, referencedFiles, tableCounts } from "./backup";
+import { columnFacts, describeExport, type ColumnFacts } from "./full-export-description";
 import { FULL_EXPORT, isExported } from "./rules/full-export";
+import { EXPORT_NOTES, columnNote } from "./rules/full-export-notes";
 
 /*
  * A full export: everything an MLS put into OSMLS, in files other software can
@@ -33,6 +35,10 @@ import { FULL_EXPORT, isExported } from "./rules/full-export";
  * A value is always inside quotation marks. Nothing at all between two commas
  * means the field was never filled in; an empty pair of quotation marks means
  * it was filled in and is empty.
+ *
+ * Every export describes itself (src/lib/full-export-description.ts): a
+ * README.md for a person and the same facts in the manifest for a program, so
+ * that it can be understood by someone who has never seen OSMLS.
  */
 
 export const EXPORT_FORMAT = 1;
@@ -45,8 +51,14 @@ export type ExportManifest = {
   schema: { migrations: string[] };
   /** How many records every table of the database held in the snapshot, exported or not, counted apart from the writing of the files. */
   database: { tables: Record<string, number> };
-  /** Every exported table: its file, what the file holds, and any of its columns left out, each with the reason. */
-  tables: Record<string, { file: string; records: number; bytes: number; sha256: string; columns: string[]; leftOutColumns: Record<string, string> }>;
+  /**
+   * Every exported table: what it is, its file and what the file holds, its columns in the order they are written,
+   * what each column is, and any of its columns left out, each with the reason.
+   */
+  tables: Record<
+    string,
+    { about: string; file: string; records: number; bytes: number; sha256: string; columns: string[]; details: Record<string, ColumnFacts>; leftOutColumns: Record<string, string> }
+  >;
   /** Every table left out altogether: how many records it held, and the reason. */
   leftOut: Record<string, { records: number; reason: string }>;
   /** Every photo and document the snapshot refers to, by its path under `files`. */
@@ -245,6 +257,8 @@ export async function takeExport(target: ExportTarget, options: { applicationVer
 
     // Counted by the database itself, from the same snapshot, so that what is written can be held against it.
     const inDatabase = await tableCounts(snapshot);
+    // What each column is, as the database has it, to go into the export's own description.
+    const facts = await columnFacts(snapshot);
     const tables: ExportManifest["tables"] = {};
     const leftOut: ExportManifest["leftOut"] = {};
     for (const [table, entry] of Object.entries(FULL_EXPORT)) {
@@ -255,7 +269,9 @@ export async function takeExport(target: ExportTarget, options: { applicationVer
       const file = path.join("tables", `${plainName(table)}.csv`);
       const written = await writeTable(snapshot, table, entry.columns, path.join(working, file));
       if (written.records !== inDatabase[table]) throw new ExportError(`${table} holds ${inDatabase[table]} records and ${written.records} were written. Nothing was exported.`);
-      tables[plainName(table)] = { file, ...written, columns: [...entry.columns], leftOutColumns: { ...entry.leftOut } };
+      const name = plainName(table);
+      const details = Object.fromEntries(entry.columns.map((column) => [column, { ...facts[name][column], ...(columnNote(name, column) ? { means: columnNote(name, column) } : {}) }]));
+      tables[name] = { about: EXPORT_NOTES[name]?.about ?? "", file, ...written, columns: [...entry.columns], details, leftOutColumns: { ...entry.leftOut } };
     }
     // Read from the same snapshot, so that the files copied are the ones these records refer to.
     const records = await referencedFiles(snapshot);
@@ -265,6 +281,7 @@ export async function takeExport(target: ExportTarget, options: { applicationVer
     const files = await copyReferencedFiles(records, target.mediaDir, path.join(working, "files"), "Nothing was exported.");
     const manifest: ExportManifest = { format: EXPORT_FORMAT, createdAt: createdAt.toISOString(), application: { version: options.applicationVersion }, schema: { migrations }, database: { tables: inDatabase }, tables, leftOut, files };
     await writeFile(path.join(working, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+    await writeFile(path.join(working, "README.md"), describeExport(manifest));
     // Checked as whoever receives it would check it, and only then given the name that makes it an export.
     await checkExport(working, { knownMigrations: migrations });
     const dir = path.join(target.exportDir, name);
@@ -326,6 +343,8 @@ export async function checkExport(dir: string, options: { knownMigrations?: read
   }
   if (manifest.format !== EXPORT_FORMAT) throw new ExportError(`This export is in a format this version does not read (${manifest.format}).`);
   const altered = (relative: string) => new ExportError(`The export does not match its manifest: ${relative} is missing or has been altered.`);
+
+  if ((await stat(path.join(dir, "README.md")).then((s) => s.size, () => 0)) === 0) throw new ExportError("This is not a complete export: it has no description (README.md).");
 
   // Every table the database held is accounted for, and nothing is listed that the database did not hold.
   const held = manifest.database?.tables;
