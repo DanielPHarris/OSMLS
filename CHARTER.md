@@ -19,8 +19,8 @@ Its passwords and two-step sign-in were walked through by hand, and its staff sc
 by automated tests only. Sign-in with a passkey (13B) was added to it and tried by hand
 on a Mac and an iPhone. Item 14, fair-housing reminders, is implemented, tested and on
 the hosted demonstration; it is advice to the person writing, not a compliance check.
-An optional AI reading of remarks (14B) was added to it and tried with real provider
-accounts on a local copy; it is not on the hosted demonstration.
+An optional AI reading of remarks (14B) was added to it and is turned on at the hosted
+demonstration; the built-in rules remain what a new installation uses.
 What follows is a
 record in the order things were built, and each entry was true when it was written. The
 first five are about version 0.1 as it was released on 2026-11-18. Since then OSMLS has
@@ -221,10 +221,11 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
   can have that provider read remarks in place of the eleven built-in rules. It catches
   more, and the built-in rules answer whenever it cannot. OSMLS works fully without it,
   ships no key and has it off as installed. It is still advice and still not a
-  compliance check. With real provider accounts it has been tried on a local copy and
-  on invented remarks only, on 2026-12-30. It is not on the hosted demonstration, the
-  maintainer has not yet walked through it by hand, and no working agent has said
-  whether its reminders help.
+  compliance check. It has been on the hosted demonstration since 2026-12-31, turned
+  on there with one provider and a limit of 1,000 checks a month. Its scenarios were
+  run in a real browser by a script, with a real provider and invented remarks only,
+  on the maintainer's behalf and not by the maintainer himself. No working agent has
+  said whether its reminders help.
 
 ## 1. Purpose
 
@@ -1379,7 +1380,10 @@ The maintainer has since added one phase:
     1 of 210 legitimate remarks. About half of what it points out is borderline, and it
     reminds on some wording the maintainer would let pass. No working agent has judged
     any of this. How many checks a working MLS makes in a month has not been measured.
-    The maintainer has not yet walked through it by hand.
+    Its scenarios were run in a real browser by a script, with a real provider and
+    invented remarks only, on the maintainer's behalf and not by the maintainer himself.
+    It was turned on at the hosted demonstration on 2026-12-31, with one provider and a
+    limit of 1,000 checks a month.
 
     Not included: any other use of AI; an instruction an MLS can edit; a choice of
     model; both readers' reminders together; AI reading on as installed; a limit in
