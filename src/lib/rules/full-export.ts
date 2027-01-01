@@ -16,13 +16,18 @@
 
 /** A table that is exported: its columns in the order they are written, and any left out, each with the reason. */
 export type ExportedTable = { columns: readonly string[]; leftOut?: Readonly<Record<string, string>> };
-/** A table that is left out altogether, with the reason. */
-export type LeftOutTable = { leftOut: string };
+/** A table that is left out altogether, with the reason. Its columns are named all the same, so that one added to it later is noticed and decided on. */
+export type LeftOutTable = { leftOut: string; columnsLeftOut: readonly string[] };
 
 export const isExported = (entry: ExportedTable | LeftOutTable): entry is ExportedTable => "columns" in entry;
 
 export const FULL_EXPORT: Readonly<Record<string, ExportedTable | LeftOutTable>> = {
-  "drizzle.__drizzle_migrations": { leftOut: "The record of which changes to the database's structure this installation has applied. The export's manifest lists them." },
+  "drizzle.__drizzle_migrations": {
+    leftOut: "The record of which changes to the database's structure this installation has applied. The export's manifest lists them.",
+    columnsLeftOut: [
+      "id", "hash", "created_at",
+    ],
+  },
   "public.HistoryTransactional": {
     columns: [
       "HistoryTransactionalKey", "ResourceName", "ResourceRecordKey", "ResourceRecordID", "ClassName", "FieldName",
@@ -247,14 +252,41 @@ export const FULL_EXPORT: Readonly<Record<string, ExportedTable | LeftOutTable>>
       "OsmlsAlertPaused", "OsmlsAlertGeneration",
     ],
   },
-  "public.account": { leftOut: "Sign-in credentials: each member's password, as its hash." },
-  "public.passkey": { leftOut: "Face or fingerprint sign-in keys. They work only at this installation's web address." },
-  "public.session": { leftOut: "Open sessions." },
-  "public.twoFactor": { leftOut: "Two-step sign-in secrets and recovery codes." },
+  "public.account": {
+    leftOut: "Sign-in credentials: each member's password, as its hash.",
+    columnsLeftOut: [
+      "id", "accountId", "providerId", "userId", "accessToken", "refreshToken", "idToken", "accessTokenExpiresAt",
+      "refreshTokenExpiresAt", "scope", "password", "createdAt", "updatedAt",
+    ],
+  },
+  "public.passkey": {
+    leftOut: "Face or fingerprint sign-in keys. They work only at this installation's web address.",
+    columnsLeftOut: [
+      "id", "name", "publicKey", "userId", "credentialID", "counter", "deviceType", "backedUp", "transports", "createdAt",
+      "aaguid",
+    ],
+  },
+  "public.session": {
+    leftOut: "Open sessions.",
+    columnsLeftOut: [
+      "id", "expiresAt", "token", "createdAt", "updatedAt", "ipAddress", "userAgent", "userId",
+    ],
+  },
+  "public.twoFactor": {
+    leftOut: "Two-step sign-in secrets and recovery codes.",
+    columnsLeftOut: [
+      "id", "secret", "backupCodes", "userId", "verified", "failedVerificationCount", "lockedUntil",
+    ],
+  },
   "public.user": {
     columns: [
       "id", "name", "email", "emailVerified", "image", "createdAt", "updatedAt", "twoFactorEnabled",
     ],
   },
-  "public.verification": { leftOut: "One-time links not yet used, and sign-ins half done." },
+  "public.verification": {
+    leftOut: "One-time links not yet used, and sign-ins half done.",
+    columnsLeftOut: [
+      "id", "identifier", "value", "expiresAt", "createdAt", "updatedAt",
+    ],
+  },
 };

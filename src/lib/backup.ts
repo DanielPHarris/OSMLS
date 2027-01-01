@@ -198,7 +198,8 @@ export async function referencedFiles(client: Client) {
   return rows as { MediaCategory: string; OsmlsStoragePath: string; OsmlsFileHash: string | null }[];
 }
 
-async function tableCounts(client: Client): Promise<Record<string, number>> {
+/** How many records each table holds, the application's and the migration record, as this connection sees them. */
+export async function tableCounts(client: Client): Promise<Record<string, number>> {
   const tables = (await client.query(`select table_schema, table_name from information_schema.tables where table_schema in ('public', 'drizzle') and table_type = 'BASE TABLE' order by 1, 2`)).rows;
   const counts: Record<string, number> = {};
   for (const t of tables) counts[`${t.table_schema}.${t.table_name}`] = Number((await client.query(`select count(*) as n from "${t.table_schema}"."${t.table_name}"`)).rows[0].n);

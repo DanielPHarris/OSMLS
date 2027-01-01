@@ -4,7 +4,7 @@ import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/prom
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { Client } from "pg";
-import { BACKUP_LOCK, BackupError, appliedMigrations, copyReferencedFiles, hashFile, referencedFiles } from "./backup";
+import { BACKUP_LOCK, BackupError, appliedMigrations, copyReferencedFiles, hashFile, referencedFiles, tableCounts } from "./backup";
 import { FULL_EXPORT, isExported } from "./rules/full-export";
 
 /*
@@ -43,6 +43,8 @@ export type ExportManifest = {
   application: { version: string };
   /** The migrations the database had applied, oldest first, by their content hash. */
   schema: { migrations: string[] };
+  /** How many records every table of the database held in the snapshot, exported or not, counted apart from the writing of the files. */
+  database: { tables: Record<string, number> };
   /** Every exported table: its file, what the file holds, and any of its columns left out, each with the reason. */
   tables: Record<string, { file: string; records: number; bytes: number; sha256: string; columns: string[]; leftOutColumns: Record<string, string> }>;
   /** Every table left out altogether: how many records it held, and the reason. */
@@ -77,12 +79,14 @@ export async function undecidedForExport(client: Client): Promise<string[]> {
   const problems: string[] = [];
   for (const [table, columns] of inDatabase) {
     const entry = FULL_EXPORT[table];
-    if (!entry) problems.push(`the table ${table}`);
-    else if (isExported(entry)) {
-      const named = [...entry.columns, ...Object.keys(entry.leftOut ?? {})];
-      for (const column of columns) if (!named.includes(column)) problems.push(`${table}.${column}`);
-      for (const column of named) if (!columns.has(column)) problems.push(`${table}.${column}, which the database does not have`);
+    if (!entry) {
+      problems.push(`the table ${table}`);
+      continue;
     }
+    // A table left out altogether has its columns named too: one added to it later may be something an MLS put in.
+    const named = isExported(entry) ? [...entry.columns, ...Object.keys(entry.leftOut ?? {})] : entry.columnsLeftOut;
+    for (const column of columns) if (!named.includes(column)) problems.push(`${table}.${column}`);
+    for (const column of named) if (!columns.has(column)) problems.push(`${table}.${column}, which the database does not have`);
   }
   for (const table of Object.keys(FULL_EXPORT)) if (!inDatabase.has(table)) problems.push(`the table ${table}, which the database does not have`);
   return problems;
@@ -239,15 +243,19 @@ export async function takeExport(target: ExportTarget, options: { applicationVer
     await mkdir(path.join(working, "tables"), { recursive: true });
     await mkdir(path.join(working, "files", "documents"), { recursive: true });
 
+    // Counted by the database itself, from the same snapshot, so that what is written can be held against it.
+    const inDatabase = await tableCounts(snapshot);
     const tables: ExportManifest["tables"] = {};
     const leftOut: ExportManifest["leftOut"] = {};
     for (const [table, entry] of Object.entries(FULL_EXPORT)) {
       if (!isExported(entry)) {
-        leftOut[table] = { records: Number((await snapshot.query(`select count(*) as n from ${tableRef(table)}`)).rows[0].n), reason: entry.leftOut };
+        leftOut[table] = { records: inDatabase[table], reason: entry.leftOut };
         continue;
       }
       const file = path.join("tables", `${plainName(table)}.csv`);
-      tables[plainName(table)] = { file, ...(await writeTable(snapshot, table, entry.columns, path.join(working, file))), columns: [...entry.columns], leftOutColumns: { ...entry.leftOut } };
+      const written = await writeTable(snapshot, table, entry.columns, path.join(working, file));
+      if (written.records !== inDatabase[table]) throw new ExportError(`${table} holds ${inDatabase[table]} records and ${written.records} were written. Nothing was exported.`);
+      tables[plainName(table)] = { file, ...written, columns: [...entry.columns], leftOutColumns: { ...entry.leftOut } };
     }
     // Read from the same snapshot, so that the files copied are the ones these records refer to.
     const records = await referencedFiles(snapshot);
@@ -255,10 +263,10 @@ export async function takeExport(target: ExportTarget, options: { applicationVer
     await snapshot.query("commit");
 
     const files = await copyReferencedFiles(records, target.mediaDir, path.join(working, "files"), "Nothing was exported.");
-    const manifest: ExportManifest = { format: EXPORT_FORMAT, createdAt: createdAt.toISOString(), application: { version: options.applicationVersion }, schema: { migrations }, tables, leftOut, files };
+    const manifest: ExportManifest = { format: EXPORT_FORMAT, createdAt: createdAt.toISOString(), application: { version: options.applicationVersion }, schema: { migrations }, database: { tables: inDatabase }, tables, leftOut, files };
     await writeFile(path.join(working, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
     // Checked as whoever receives it would check it, and only then given the name that makes it an export.
-    await checkExport(working);
+    await checkExport(working, { knownMigrations: migrations });
     const dir = path.join(target.exportDir, name);
     await rename(working, dir);
     return { name, dir, manifest };
@@ -273,13 +281,43 @@ export async function takeExport(target: ExportTarget, options: { applicationVer
 
 // ---- Checking an export ----
 
+/** Whether an export was made at the database structure this version of OSMLS has, so that its contents can be held against this version's own list. */
+export const madeAtThisVersion = (manifest: ExportManifest, knownMigrations: readonly string[]) => JSON.stringify(manifest.schema.migrations) === JSON.stringify(knownMigrations);
+
+/** What an export's manifest says it holds that differs from what this version of OSMLS exports. Empty when they agree. */
+function differsFromThisVersion(manifest: ExportManifest): string[] {
+  const problems: string[] = [];
+  const same = (a: readonly string[], b: readonly string[]) => JSON.stringify(a) === JSON.stringify(b);
+  for (const [table, entry] of Object.entries(FULL_EXPORT)) {
+    if (!isExported(entry)) {
+      if (!manifest.leftOut[table]) problems.push(`${table} is not listed as left out`);
+      continue;
+    }
+    const listed = manifest.tables[plainName(table)];
+    if (!listed) problems.push(`the table ${plainName(table)} is not in it`);
+    else if (!same(listed.columns, entry.columns) || !same(Object.keys(listed.leftOutColumns).sort(), Object.keys(entry.leftOut ?? {}).sort())) problems.push(`the columns of ${plainName(table)} are not the ones exported`);
+  }
+  for (const table of Object.keys(manifest.tables)) if (!FULL_EXPORT[`public.${table}`]) problems.push(`the table ${table} is not one that is exported`);
+  for (const table of Object.keys(manifest.leftOut)) if (!FULL_EXPORT[table]) problems.push(`${table} is not one that is left out`);
+  return problems;
+}
+
 /**
  * An export's manifest, after checking that everything it lists is there and
- * unaltered, and that each table's file holds the records and columns the
- * manifest says. It reads only the export and needs no database, so whoever is
- * given an export can check what they were given. Throws if it is not whole.
+ * unaltered, that each table's file holds the records and columns the manifest
+ * says, and that no table of the database has gone missing from it: every table
+ * the database held is either there, with as many records as the database
+ * counted, or named as left out. It reads only the export and needs no
+ * database, so whoever is given an export can check what they were given.
+ * Throws if it is not whole.
+ *
+ * `knownMigrations` is the database structure this version of OSMLS has. An
+ * export made at that structure is also held against this version's own list
+ * of what is exported (src/lib/rules/full-export.ts), so a table taken out of
+ * both the folder and the manifest is still missed. One made by another version
+ * is checked against its own manifest only.
  */
-export async function checkExport(dir: string): Promise<ExportManifest> {
+export async function checkExport(dir: string, options: { knownMigrations?: readonly string[] } = {}): Promise<ExportManifest> {
   let manifest: ExportManifest;
   try {
     manifest = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8"));
@@ -288,6 +326,22 @@ export async function checkExport(dir: string): Promise<ExportManifest> {
   }
   if (manifest.format !== EXPORT_FORMAT) throw new ExportError(`This export is in a format this version does not read (${manifest.format}).`);
   const altered = (relative: string) => new ExportError(`The export does not match its manifest: ${relative} is missing or has been altered.`);
+
+  // Every table the database held is accounted for, and nothing is listed that the database did not hold.
+  const held = manifest.database?.tables;
+  if (!held) throw new ExportError("This is not a complete export: its manifest does not say what the database held.");
+  for (const [table, records] of Object.entries(held)) {
+    const listed = manifest.tables[plainName(table)] && table.startsWith("public.") ? manifest.tables[plainName(table)] : manifest.leftOut[table];
+    if (!listed) throw new ExportError(`The export does not account for the table ${table}, which the database held: it is neither there nor named as left out.`);
+    if (listed.records !== records) throw new ExportError(`The manifest lists ${listed.records} records for ${table}, and the database held ${records}.`);
+  }
+  for (const table of [...Object.keys(manifest.tables).map((t) => `public.${t}`), ...Object.keys(manifest.leftOut)]) {
+    if (!(table in held)) throw new ExportError(`The manifest lists the table ${table}, which the database did not hold.`);
+  }
+  if (options.knownMigrations && madeAtThisVersion(manifest, options.knownMigrations)) {
+    const differences = differsFromThisVersion(manifest);
+    if (differences.length) throw new ExportError(`This export does not hold what this version of OSMLS exports: ${differences.join("; ")}.`);
+  }
 
   for (const [table, expected] of Object.entries(manifest.tables)) {
     const file = path.join(dir, expected.file);

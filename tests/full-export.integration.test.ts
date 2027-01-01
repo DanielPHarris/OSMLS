@@ -128,6 +128,17 @@ describe("what is exported and what is left out", () => {
       await source.query(`alter table "Office" drop column "Undecided"`);
     }
   });
+
+  it("stops it for a new column on a table that is left out, too: it may hold something an MLS put in", async () => {
+    await source.query(`alter table session add column "Undecided" text`);
+    try {
+      expect(await undecidedForExport(source)).toEqual(["public.session.Undecided"]);
+      expect(await refusal(takeExport(target(), { applicationVersion: "test" }))).toMatch(/has not been told whether to export public\.session\.Undecided\. Nothing was exported/);
+      expect(exportsMade()).toEqual([]);
+    } finally {
+      await source.query(`alter table session drop column "Undecided"`);
+    }
+  });
 });
 
 describe("an export", () => {
@@ -138,6 +149,10 @@ describe("an export", () => {
     for (const [table, listed] of Object.entries(made.manifest.tables)) expect(listed.records, table).toBe(await count(`"${table}"`));
     expect(Object.keys(made.manifest.leftOut).sort()).toEqual(["drizzle.__drizzle_migrations", "public.account", "public.passkey", "public.session", "public.twoFactor", "public.verification"]);
     for (const [table, left] of Object.entries(made.manifest.leftOut)) expect(left.records, table).toBe(await count(table.split(".").map((p) => `"${p}"`).join(".")));
+    // The manifest also says what the database itself counted in every table, exported or not, apart from the writing of the files.
+    const everyTable = (await source.query(`select table_schema || '.' || table_name as t from information_schema.tables where table_schema in ('public', 'drizzle') and table_type = 'BASE TABLE'`)).rows.map((r) => r.t as string);
+    expect(Object.keys(made.manifest.database.tables).sort()).toEqual(everyTable.sort());
+    for (const table of everyTable) expect(made.manifest.database.tables[table], table).toBe(await count(table.split(".").map((p) => `"${p}"`).join(".")));
     // The seeded members have passwords, and the demo data is not empty.
     expect(made.manifest.leftOut["public.account"].records).toBeGreaterThan(0);
     expect(made.manifest.tables.Property.records).toBeGreaterThan(0);
@@ -195,11 +210,17 @@ describe("an export", () => {
 });
 
 describe("checking an export", () => {
-  const damaged = (change: (dir: string) => void) => {
+  /** What the check says of a copy of the export after something is done to it. `asThisVersion` holds it against this version's own list as well. */
+  const damaged = (change: (dir: string) => void, asThisVersion = false) => {
     const dir = path.join(work, `damaged-${Math.random().toString(36).slice(2)}`);
     cpSync(made.dir, dir, { recursive: true });
     change(dir);
-    return refusal(checkExport(dir));
+    return refusal(checkExport(dir, asThisVersion ? { knownMigrations: made.manifest.schema.migrations } : {}));
+  };
+  const editManifest = (dir: string, change: (manifest: ExportManifest) => void) => {
+    const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8")) as ExportManifest;
+    change(manifest);
+    writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest));
   };
 
   it("passes one that is as it was made, and needs no database to say so", async () => {
@@ -216,13 +237,36 @@ describe("checking an export", () => {
     expect(await damaged((dir) => rmSync(path.join(dir, "files", made.manifest.files[0].path)))).toMatch(/is missing or has been altered/);
     // A manifest that claims one record more than the file holds: the hash still matches, and the count does not.
     expect(
-      await damaged((dir) => {
-        const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8")) as ExportManifest;
-        manifest.tables.Office.records++;
-        writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest));
-      }),
+      await damaged((dir) =>
+        editManifest(dir, (manifest) => {
+          manifest.tables.Office.records++;
+          manifest.database.tables["public.Office"]++;
+        }),
+      ),
     ).toMatch(/does not hold the \d+ records the manifest lists for Office/);
+    // And one whose count of what was written is not what the database itself counted.
+    expect(await damaged((dir) => editManifest(dir, (manifest) => void manifest.database.tables["public.Office"]++))).toMatch(/The manifest lists \d+ records for public\.Office, and the database held \d+/);
     expect(await damaged((dir) => rmSync(path.join(dir, "manifest.json")))).toMatch(/not a complete export/);
+  });
+
+  it("notices a table gone altogether, its file and its line in the manifest both, whether or not it held any records", async () => {
+    const empty = Object.entries(made.manifest.tables).find(([, t]) => t.records === 0)![0];
+    for (const table of ["Property", empty]) {
+      const gone = (dir: string) => {
+        rmSync(path.join(dir, "tables", `${table}.csv`));
+        editManifest(dir, (manifest) => void delete manifest.tables[table]);
+      };
+      // The manifest still says the database held it.
+      expect(await damaged(gone), table).toMatch(new RegExp(`does not account for the table public\\.${table}, which the database held`));
+      // Even with every mention of it taken out, an export made by this version is held against this version's own list.
+      const goneWithoutTrace = (dir: string) => {
+        gone(dir);
+        editManifest(dir, (manifest) => void delete manifest.database.tables[`public.${table}`]);
+      };
+      expect(await damaged(goneWithoutTrace, true), table).toMatch(new RegExp(`does not hold what this version of OSMLS exports: the table ${table} is not in it`));
+    }
+    // A table that is left out cannot quietly stop being named, either.
+    expect(await damaged((dir) => editManifest(dir, (manifest) => void delete manifest.leftOut["public.session"]))).toMatch(/does not account for the table public\.session/);
   });
 });
 
