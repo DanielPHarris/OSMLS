@@ -174,6 +174,12 @@ Details: [administration](docs/administration.md).
   MLS's historical records.
 - **Back up and restore** the database and the uploaded files together, as one
   consistent state, and check the restored copy against what was saved.
+- **Take everything out.** One command writes all an MLS put in as CSV files, with its
+  photos and documents and a description of every table and column, so that it can be
+  read without OSMLS. Passwords and other sign-in secrets are left out.
+- **Change who runs it.** A guide to handing an installation over, with or without the
+  outgoing operator's help, and what an MLS should hold itself so that it can. It has
+  been followed only by those who wrote it.
 - **Watch the installation.** Two health checks, a record of every backup and
   scheduled run, an email when something is wrong, and an Operations screen for
   staff. It cannot report that its own machine or database is down; a monitor
@@ -181,7 +187,8 @@ Details: [administration](docs/administration.md).
 - **See what was measured.** How many listing changes are committed a second, and
   how long each waits, measured on one laptop with the method and limits stated.
 
-Details: [data exchange](docs/data-exchange.md) and [operations](docs/operations.md).
+Details: [data exchange](docs/data-exchange.md), [operations](docs/operations.md) and
+[changing who runs OSMLS](docs/handoff.md).
 
 ## Status
 

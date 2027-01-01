@@ -430,9 +430,10 @@ value; and the same files were read once by hand with two readers that are not p
 OSMLS. That shows nothing is lost on the way out. It does not show that any other
 system can take the records in: no one outside the project has read an export.
 
-It was run once at a larger size, on one laptop: 30,000 invented listings with their
-history, 1,000 members and 300,000 stand-in photo files, 12 GB in all. The export took
-five and a half minutes and used under 1 GB of memory, and its check took one minute.
+A copy of the Las Vegas demonstration data was exported and checked. It was also run
+once at a larger size, on one laptop: 30,000 invented listings with their history, 1,000
+members and 300,000 stand-in photo files, 12 GB in all. The export took about five
+minutes and used under 1 GB of memory, and its check took about one minute.
 That is one run, on a fast machine doing nothing else, with files far smaller than real
 photographs. It shows the export is not limited to a small MLS. It is not a measure of
 what a working MLS would see.
@@ -489,6 +490,11 @@ sign-in and of each change to an account is exported.
   alone.** It holds keyed hashes. Testing an address against it needs the
   installation's `BETTER_AUTH_SECRET`, which is in the settings file and never in an
   export.
+
+**It is the MLS's own copy of everything, confidential or not.** Where these guides say
+something is in no export, such as the date a listing agreement ends, they mean the
+files members export from a search. Those are unchanged. The full export is made by
+whoever runs the installation, and holds all of it.
 
 **It is not a backup.**
 
