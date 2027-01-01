@@ -96,8 +96,10 @@ test("agent creates a listing, another agent finds it, staff inspect its history
   const photoUrl = (await img.getAttribute("src"))!;
   expect((await page.request.get(photoUrl)).headers()["content-type"]).toBe("image/png");
   // Not their listing: no edit, no history, and nothing of when its agreement ends, on the page or in what the page was sent.
+  // Only the year is looked for, as a number on its own: the month and day are also today's date once a year,
+  // and the street name above holds a long number that can contain the same digits.
   await expect(page.getByText("Listing agreement expires")).toHaveCount(0);
-  expect(await (await page.request.get(page.url())).text()).not.toMatch(/2999|Dec(ember)? 31/);
+  expect(await (await page.request.get(page.url())).text()).not.toMatch(/\b2999\b/);
   await expect(page.getByRole("link", { name: "Edit listing" })).toHaveCount(0);
   await expect(page.getByTestId("history-table")).toHaveCount(0);
   const listingUrl = page.url();
