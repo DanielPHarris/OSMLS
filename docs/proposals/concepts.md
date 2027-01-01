@@ -201,11 +201,13 @@ requirement.
 An MLS should be able to replace its technology provider without having to replace its technology.
 Leaving OSMLS should be as easy as joining it.
 
-- **A complete, documented export:** listings in every status, history, photos,
-  documents, members, offices and settings. A backup already holds the database with
-  its photo and document files, but leaves out the installation's configuration, and is
-  made for restoring OSMLS, not for reading by other software.
-- **Moving an installation to another host,** tested from end to end.
+- **A complete, documented export** is built (charter, item 15): listings in every
+  status, history, photos, documents, members, offices and settings, as files other
+  software can read, with a description of every table and column. It is separate from
+  a backup, which is made for restoring OSMLS.
+- **Moving an installation to another host.** A guide is written, and was followed
+  between two installations on one computer by those who wrote it (charter, item 15).
+  It has not been tried on another host, or by anyone else.
 - **Bringing in an existing MLS's records** (deferred): history, closed listings,
   members, offices, photos, saved searches. Formats differ, so the conversion itself is
   better built against a real MLS's data. What OSMLS can do earlier is leave room for

@@ -1018,6 +1018,27 @@ anyone opens.
   payment frequency added to the list there is accepted on listings, but dues paid that
   way are left out of searches until that file says how many payments make a year.
 - **Nothing is published.** A described field is not in any data feed, client copy,
-  report, export or import.
+  report, member's export or import. It is in a
+  [full export](data-exchange.md#taking-everything-out-the-full-export), with its
+  description.
 - **Who may.** Whoever can run commands against the database. The command does not record
   who ran it.
+
+## Keeping control of your MLS
+
+Whoever runs OSMLS for your MLS holds everything it has. The MLS decides its own future
+only if it holds these itself, and not only through its operator:
+
+- **Its own copies of the backups,** taken regularly. Everything entered after the newest
+  one you hold is what you could lose.
+- **A copy of the settings file.** With it a backup carries on exactly as before. Without
+  it, every member's second step at sign-in has to be reset, and the list of people who
+  asked for no more email is lost.
+- **Its own web address,** which members' bookmarks and face or fingerprint sign-in
+  belong to.
+- **An administrator on its own staff** who holds "Manage staff", and is not the operator.
+
+Ask for the first two on a schedule, not on the day you need them. What each is for,
+how to change who runs OSMLS with or without the outgoing operator's help, and how to
+leave with everything you put in, are in
+[changing who runs OSMLS, and leaving it](handoff.md).

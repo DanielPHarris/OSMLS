@@ -48,7 +48,10 @@ Rules behind it:
     office are not, nor is an administrator, nor the agent's assistant, nor an
     agent who has since left the brokerage.
   - It is kept apart from the rest of the listing, so it is not in search, reports,
-    client copies, exports or either data feed, and cannot be searched or sorted by.
+    client copies, members' exports or either data feed, and cannot be searched or
+    sorted by. It is in the installation's backups and in a
+    [full export](data-exchange.md#taking-everything-out-the-full-export), which are the
+    MLS's own copies of everything.
   - The listing agent can move it later, to extend the agreement. Moving it
     earlier, or any other exception, is a staff correction with a reason.
   - It can be changed and never removed. The date first given, and every change
@@ -122,9 +125,11 @@ and comes back to it later under **My drafts**. Listings [imported from a
 file](data-exchange.md#importing-new-listings) are created directly.
 
 - **Only the agent who started a draft can see it,** its photos included. To anyone else,
-  MLS staff among them, it does not exist. It is in no search, report, feed or export, has
-  no listing number and no history, and adds nothing to days on market. Whoever runs the
-  installation can read its database, as they can everything in it.
+  MLS staff among them, it does not exist. It is in no search, report, feed or member's
+  export, has no listing number and no history, and adds nothing to days on market.
+  Whoever runs the installation can read its database, as they can everything in it, and
+  a draft is in the installation's backups and in a
+  [full export](data-exchange.md#taking-everything-out-the-full-export).
 - **It is saved as it is typed,** within about a second, and the page says whether it is.
   If it cannot be saved, the page says so, keeps trying, and asks before it is left.
 - **Nothing typed is refused.** A wrong answer is kept as it was typed and marked. What is
@@ -385,7 +390,10 @@ Showing details never appear in search results.
 - There is no record of who viewed or downloaded a document.
 - Files are stored on local disk only.
 - Change history, which describes documents by name, is visible to MLS staff only.
-- There is no export. Any added later must use the same access rules.
+- Members cannot export documents. Any way of doing so that is added later must use the
+  same access rules. Whoever runs the installation can take every document, whatever its
+  permission, in a backup or a
+  [full export](data-exchange.md#taking-everything-out-the-full-export).
 
 ## Market research
 

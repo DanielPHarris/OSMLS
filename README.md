@@ -174,6 +174,12 @@ Details: [administration](docs/administration.md).
   MLS's historical records.
 - **Back up and restore** the database and the uploaded files together, as one
   consistent state, and check the restored copy against what was saved.
+- **Take everything out.** One command writes all an MLS put in as CSV files, with its
+  photos and documents and a description of every table and column, so that it can be
+  read without OSMLS. Passwords and other sign-in secrets are left out.
+- **Change who runs it.** A guide to handing an installation over, with or without the
+  outgoing operator's help, and what an MLS should hold itself so that it can. It has
+  been followed only by those who wrote it.
 - **Watch the installation.** Two health checks, a record of every backup and
   scheduled run, an email when something is wrong, and an Operations screen for
   staff. It cannot report that its own machine or database is down; a monitor
@@ -181,7 +187,8 @@ Details: [administration](docs/administration.md).
 - **See what was measured.** How many listing changes are committed a second, and
   how long each waits, measured on one laptop with the method and limits stated.
 
-Details: [data exchange](docs/data-exchange.md) and [operations](docs/operations.md).
+Details: [data exchange](docs/data-exchange.md), [operations](docs/operations.md) and
+[changing who runs OSMLS](docs/handoff.md).
 
 ## Status
 
@@ -193,8 +200,7 @@ It is **not production-ready**.
   been tried by hand in Safari on a Mac and an iPhone. All people, offices and listings
   in the demo are synthetic.
 - **Not yet used by a real MLS.** It has had no security review. A hosted
-  demonstration runs on Railway with synthetic listings and photos. It runs the current
-  version. It has been
+  demonstration runs on Railway with synthetic listings and photos. It has been
   checked for authenticated feed access and persistence across a restart, and one
   outside reader supplying a demonstration broker's website has followed a withheld
   address and withdrawn listings there. A month-long rehearsal with five readers, and a
@@ -223,8 +229,9 @@ what is deferred.
 | [Installation](docs/installation.md) | Setting up an MLS of your own, HTTPS and email, upgrading, going back, restoring a backup |
 | [Agent workflows](docs/agent-workflows.md) | Listings, search and maps, documents, market research, saved work, reports, sharing and alerts |
 | [Administration](docs/administration.md) | Members, offices, staff permissions, market-time settings, compliance flags |
-| [Data exchange](docs/data-exchange.md) | The RESO Web API feed, file export, importing new listings |
+| [Data exchange](docs/data-exchange.md) | The RESO Web API feed, file export, importing new listings, and a full export of everything |
 | [Operations](docs/operations.md) | Backup and recovery, monitoring, performance measurement |
+| [Changing who runs OSMLS, and leaving it](docs/handoff.md) | What an MLS should hold itself, handing over with or without the outgoing operator's help, and leaving with everything |
 | [Development](docs/development.md) | Running it for development, tests, how it is built, the data model |
 | [Proposals](docs/proposals/README.md) | Ideas that have been thought through and are not being built; none is a commitment |
 

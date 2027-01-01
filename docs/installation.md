@@ -224,6 +224,9 @@ and are not encrypted: keep them as safe as the MLS itself.
 
 A backup is of use only with your `.env`. Keep a copy of that too, separately.
 
+If you run OSMLS for an MLS that is not your own, the MLS should hold both itself: see
+[what the MLS should hold](handoff.md#what-the-mls-should-hold-from-the-first-day).
+
 **Administration**, then **Operations**, shows when the last backup succeeded. Set
 `OPS_EMAIL` in `.env` to be emailed when one is overdue. What each backup holds, and what
 OSMLS cannot warn you of, is in [operations](operations.md).

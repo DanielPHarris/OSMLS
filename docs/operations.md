@@ -48,6 +48,26 @@ It prints a link with which they choose a new password. It works once, for 24 ho
   else, or no address, it changes nothing and lists the administrators there are.
 - **It is recorded** on that member's page as "Access Restored".
 
+### Signing everyone out
+
+For the day an installation changes hands, and straight after a backup is restored,
+before anyone is let in ([changing who runs OSMLS](handoff.md)). A backup is of the whole
+database, and that includes who was signed in when it was made.
+
+```bash
+docker compose run --rm app pnpm sessions:end          # says how many sessions are open, and changes nothing
+docker compose run --rm app pnpm sessions:end --yes    # ends them, and says how many
+```
+
+- **Everyone is signed out, everywhere, at once,** and signs in again.
+- **Nothing else is changed.** Nobody's password, second step or face or fingerprint
+  sign-in is touched: those are changed one account at a time, by the member or by staff
+  ([administration guide](administration.md#sign-ins-and-account-security)).
+- **It needs only the database,** so it works while OSMLS is stopped and before it is
+  first started.
+- **It is not recorded,** and it does not say who ran it. Whoever can run it already has
+  the database.
+
 ## Backup and recovery
 
 One command backs up the
@@ -158,6 +178,9 @@ tools are run from the PostgreSQL Docker image of the server's version;
 
 Not included: copying backups off the machine, encrypting them, point-in-time
 recovery, and restoring part of a backup.
+
+A backup is for carrying on with OSMLS. For an MLS that is leaving, see
+[the full export](data-exchange.md#taking-everything-out-the-full-export).
 
 ## Monitoring
 

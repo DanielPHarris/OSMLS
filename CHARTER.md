@@ -20,7 +20,11 @@ by automated tests only. Sign-in with a passkey (13B) was added to it and tried 
 on a Mac and an iPhone. Item 14, fair-housing reminders, is implemented, tested and on
 the hosted demonstration; it is advice to the person writing, not a compliance check.
 An optional AI reading of remarks (14B) was added to it and is turned on at the hosted
-demonstration; the built-in rules remain what a new installation uses.
+demonstration; the built-in rules remain what a new installation uses. Item 15, leaving
+and handing over, is implemented and tested, and is not on the hosted demonstration. An
+MLS can take out everything it put in, as files other software can read, and a guide says
+how to change who runs an installation. Those who wrote that guide have followed it
+between two installations on one computer. Nobody else has yet.
 What follows is a
 record in the order things were built, and each entry was true when it was written. The
 first five are about version 0.1 as it was released on 2026-11-18. Since then OSMLS has
@@ -226,6 +230,18 @@ search page and the menu, and checks by hand in Safari on a Mac and an iPhone.
   run in a real browser by a script, with a real provider and invented remarks only,
   on the maintainer's behalf and not by the maintainer himself. No working agent has
   said whether its reminders help.
+- Leaving, and handing over (roadmap item 15), is implemented and tested. One command
+  writes everything an MLS put in as CSV files, with its photos and documents and a
+  description of all of it, so that it can be read without OSMLS; another checks such an
+  export with no database. What opens the installation and nothing else is left out:
+  passwords, second-step secrets, sign-in keys and open sessions. A guide says what an
+  MLS should hold itself, how to hand an installation over with or without the outgoing
+  operator's help, and what cannot be undone afterwards. The export was loaded back and
+  compared with its source in the tests, read by two other programs by hand, and run
+  at 30,000 invented listings. The guide was followed once, between two
+  installations on one computer, by those who wrote it. **No one outside the project has
+  followed the guide or read an export,** none of it has been tried on a Linux server or
+  at a real web address, and it is not on the hosted demonstration.
 
 ## 1. Purpose
 
@@ -621,7 +637,9 @@ Next, in this order unless contributors and the maintainer agree otherwise:
      of the property.
    - Members see the resulting figures, not that staff set them.
 4. Imports, exports, and a RESO Web API endpoint, checked with RESO's certification
-   tool. Any export must apply the document and showing access rules.
+   tool. Any export a member makes must apply the document and showing access rules.
+   (The full export of item 15 is not one of these: it is the MLS's own copy of
+   everything, made by whoever runs the installation.)
    Planned as one phase in three slices, each with its own issue and pull
    request. All three are done, so this phase is complete:
 
@@ -823,8 +841,8 @@ The maintainer has since added one phase:
      that was not given adds nothing, so the monthly figure is called the total of the fees
      reported. One-time charges and a third fee are not recorded.
    - **Adding a field does not publish it.** At first the new fields are shown to
-     signed-in members only. They are not in either data feed, client copies, file
-     export or file import. Adding one to any of those is a separate decision.
+     signed-in members only. They are not in either data feed, client copies, a member's
+     file export or file import. Adding one to any of those is a separate decision.
    - **What exists keeps working:** imports, exports, reports and both feeds. A land
      listing with no bedroom count appears in them as blank.
    - **Saved searches keep their meaning** when a description changes. If a field they
@@ -994,7 +1012,9 @@ The maintainer has since added one phase:
 
     Rules across the phase:
     - **The date an agreement ends is confidential.** It is kept apart from the listing, so
-      nothing that reads a listing can pass it on, and is in no feed, report or export.
+      nothing that reads a listing can pass it on, and is in no feed, report or member's
+      export. It is in a backup, and in the full export of item 15: both are the MLS's own
+      copies of everything it holds.
     - **Which statuses expire, and when, are settings and not program code,** because MLSs
       differ. By default a listing that is on the market, held or withdrawn expires at the
       end of the agreement's last day, and a sale in progress never does by itself.
@@ -1388,6 +1408,77 @@ The maintainer has since added one phase:
     Not included: any other use of AI; an instruction an MLS can edit; a choice of
     model; both readers' reminders together; AI reading on as installed; a limit in
     money; and a judgment that a listing complies with the law.
+
+15. Leaving, and handing over. An MLS can take everything it put in out of OSMLS, and can
+    change who runs its installation.
+
+    Approved by the maintainer on 2026-12-31 and built in steps, each reviewed before the
+    next, beginning with a trial by hand that showed nothing is lost on the way out. It
+    acts on section 1.3: leaving OSMLS should be as straightforward as adopting it.
+
+    - **A full export.** One command, for whoever runs the installation, writes every
+      table an MLS filled as a CSV file, with the photos and documents beside them:
+      listings in every status and their history, members, offices and brokerages,
+      drafts, saved searches and collections, flags, every setting with its earlier
+      versions, and the record of what was done to each account. It begins as a backup
+      does, from one snapshot and under the same lock, and uses the backup's own copying
+      of files. It is complete or it does not exist, and OSMLS stays in use meanwhile.
+    - **It describes itself.** Each export carries a description for a person and the same
+      for a program: how values are written, how records refer to one another, and what
+      every table and column is. What a column means is written by hand. Its type,
+      whether it must be filled in and what it refers to are read from the database the
+      export is made from, so the description cannot fall behind.
+    - **Every table and column is decided by name,** as exported or as left out, with the
+      reason. One added later is neither until it is named, and the export refuses to run
+      until it is.
+    - **Left out on purpose:** passwords, second-step secrets and recovery codes, face or
+      fingerprint sign-in keys, open sessions, and the hashes of keys and one-time links.
+      They open the installation the export came from and are of use nowhere else.
+    - **Everything else is in it, confidential or not:** the dates listing agreements end,
+      documents whatever their permission, who raised a flag, and private drafts. It is
+      the MLS's own copy of all it holds, made by whoever runs its installation. It is a
+      different thing from the files members export from a search, which are unchanged
+      and still leave these out.
+    - **A check that needs no database,** for whoever is given an export: every file is
+      there and unaltered, each table's file holds the records its manifest says, and no
+      table the database held is unaccounted for.
+    - **A guide to changing who runs an installation**
+      ([docs/handoff.md](docs/handoff.md)): what an MLS should hold itself; handing over
+      with the outgoing operator's help; taking over without it, with and without the
+      settings file; and closing the former operator's ways in, which it says cannot be
+      made complete.
+    - **A command that signs everyone out,** for a backup that has just been restored,
+      which holds whoever was signed in when it was made.
+
+    What was done to show it:
+
+    - In the tests, an export is loaded into an empty database and every exported table
+      compared with its source, value by value: once on the demonstration data with
+      awkward values added, and once on everything the browser tests leave behind, where
+      a table with no record in it fails the test.
+    - By hand, the same files were read by two programs that are not part of OSMLS and
+      matched.
+    - One export folder, and nothing else, was given to an AI reader that had not seen
+      OSMLS. It checked the export and could load it, and it found one fault and several
+      gaps in the description, which were corrected.
+    - The guide was followed between two installations made side by side on one computer,
+      as the installation guide makes them: a move to a new server, the same server
+      changing hands, the settings file lost, and leaving.
+    - A copy of the Las Vegas demonstration data was exported and checked. So was an
+      invented MLS of 30,000 listings with 300,000 small stand-in photo files, 12 GB in
+      all, twice: about five minutes to export and one to check each time, on one laptop
+      doing nothing else.
+
+    Not shown: that anyone outside the project can follow the guide or use an export,
+    since no one has tried; anything on a Linux server, at a real web address, or with
+    real photographs at a working MLS's size. The installation's secret cannot be changed
+    without ending every member's second step and losing the list of people who asked
+    for no more email, so at a handover it stays as it was; the guide says what that
+    means.
+
+    Not included: converting to or from another vendor's format; taking an export into
+    OSMLS; scheduled, partial or encrypted exports; a screen for staff; changing the
+    installation's secret; and making every member choose a new password at once.
 
 Nothing else is planned here until the maintainer sets a new scope. Other ideas are
 kept in [docs/proposals](docs/proposals/README.md) and are not commitments.
