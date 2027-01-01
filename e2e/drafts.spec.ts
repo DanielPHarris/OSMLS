@@ -298,7 +298,8 @@ test("photos can begin a draft, keep their order, and are no one else's to see",
   await expect(photos).toHaveCount(2);
   await expect(page.getByText(/Adding photo/)).toHaveCount(0);
   await saved(page);
-  expect(await photos.evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  // Waited for: the photos are on the page before the browser has finished loading them.
+  await expect.poll(() => photos.evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   const [first, second] = await photos.evaluateAll((all) => all.map((i) => i.getAttribute("src")!));
 
   // Seen by no one else, so the order needs no button.
