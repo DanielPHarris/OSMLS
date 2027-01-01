@@ -10,14 +10,14 @@ over, and for the operator handing over. It assumes an installation made by the
 **Before you rely on it.** OSMLS is [not production-ready](../README.md#status). The steps
 here are built on commands the installation guide has had tried, and on two things tried
 by hand on a copy: restoring a backup with and without the settings it was made under,
-and shutting out sessions that a backup holds. Nobody outside the project has yet followed
+and ending the sessions that a backup holds. Nobody outside the project has yet followed
 this guide, and it has not been tried on a Linux server. See
 [what has been tried](#what-has-been-tried).
 
 - [What the MLS should hold, from the first day](#what-the-mls-should-hold-from-the-first-day)
 - [Handing over with the outgoing operator's help](#handing-over-with-the-outgoing-operators-help)
 - [Taking over without the outgoing operator's help](#taking-over-without-the-outgoing-operators-help)
-- [Shutting the former operator out](#shutting-the-former-operator-out)
+- [Closing the former operator's ways in](#closing-the-former-operators-ways-in)
 - [The first days](#the-first-days)
 - [Leaving OSMLS altogether](#leaving-osmls-altogether)
 - [What has been tried](#what-has-been-tried)
@@ -65,8 +65,16 @@ operator made has nothing on it that the old one set up.
 
 ### Moving to a new server
 
-1. **On the old server, stop people using it, then make the last backup** and copy it
-   out. These are steps 2 and 3 of [Upgrade](installation.md#upgrade):
+The order matters. The moment OSMLS starts, its scheduled work runs: it sends alerts
+through whatever email account its settings name, and reports trouble to whatever address
+is in `OPS_EMAIL`. And a restored backup holds whoever was signed in when it was made. So
+the settings are put right and the sessions are ended **before** it is started.
+
+1. **On the old server, the MLS's own administrator suspends the outgoing operator's
+   member accounts,** under **Members**. From here the outgoing operator works on the
+   server and needs no account. The last backup then already has them suspended.
+2. **Stop people using it, then make the last backup** and copy it out. These are steps 2
+   and 3 of [Upgrade](installation.md#upgrade):
 
    ```bash
    docker compose stop app scheduled
@@ -76,37 +84,84 @@ operator made has nothing on it that the old one set up.
    ```
 
    Nothing can now be entered that the backup does not hold.
-2. **On the new server,** do steps 1 and 2 of [Install](installation.md#install) with
-   the settings file that was handed over, and not new secrets. Then
-   [restore the backup](installation.md#restore-a-backup).
-3. **Before anyone is let in, end every session the backup holds.** A backup is of the
-   whole database, and that includes who was signed in when it was made:
+3. **On the new server, do steps 1 and 2 of [Install](installation.md#install),** starting
+   from the settings file that was handed over. Before anything is started, go through
+   it line by line:
+
+   | Setting | Do |
+   | --- | --- |
+   | `BETTER_AUTH_SECRET` | **Keep it.** With any other, every member's second step stops working and the no-more-email list is lost |
+   | `BETTER_AUTH_URL` | Keep it, if the web address is staying the same |
+   | `OSMLS_DB_PASSWORD` | **Choose a new one.** The database on the new server is new, and a backup does not hold the old password |
+   | `SMTP_URL`, `MAIL_FROM` | The email account the MLS will use from now on, with a password the outgoing operator has not seen. Or put `#` before both, and turn email on later |
+   | `AI_API_KEY` | A new key from the AI provider, or `#` before it and `AI_PROVIDER` |
+   | `OPS_EMAIL` | An address of your own, so that trouble is reported to you |
+
+4. **Restore the backup: steps 1 to 4 of
+   [Restore a backup](installation.md#restore-a-backup), and stop there.** Do not start it
+   yet.
+5. **End every session the backup holds:**
 
    ```bash
    docker compose exec db psql -U osmls -c 'delete from session'
    ```
 
-   Everyone signs in again. Nothing else is changed.
-4. **Point the web address at the new server,** where the MLS manages its domain name,
+   Everyone signs in again. It changes nothing else: see
+   [closing the former operator's ways in](#closing-the-former-operators-ways-in).
+6. **Now start it,** which is step 5 of Restore a backup:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+7. **Point the web address at the new server,** where the MLS manages its domain name,
    and set up HTTPS as [the installation guide](installation.md#let-other-people-in)
    describes.
-5. **Check it yourself before telling anyone.** Sign in as an administrator. Open a
-   listing and see its photos. Look at **Administration**, then **Operations**. Ask for a
-   password link to your own address, to see that email works.
-6. **Leave the old server stopped and untouched** until the new one has been in use for a
+8. **At once, before telling members it is back,** sign in as the MLS's own administrator.
+   Do steps 2 and 3 of [closing the former operator's ways
+   in](#closing-the-former-operators-ways-in). Then open a listing and see its photos, look
+   at **Administration**, then **Operations**, and ask for a password link to your own
+   address, to see that email works.
+9. **Leave the old server stopped and untouched** until the new one has been in use for a
    few days. It is the way back.
 
-Then go to [shutting the former operator out](#shutting-the-former-operator-out).
+Then finish [closing the former operator's ways in](#closing-the-former-operators-ways-in).
 
 ### The same server, a new operator
 
-OSMLS itself needs nothing done: it is the same installation. What changes hands is
-outside it, and is the new operator's to know how to change: who can sign in to the
-server and to the account it is rented under, and the keys they sign in with. A server
-has more ways in than its owner may remember, which is why moving is the better way.
+OSMLS itself is the same installation. Who can sign in to the server, and to the account
+it is rented under, is outside OSMLS and is the new operator's to know how to change. A
+server has more ways in than its owner may remember, which is why moving is the better
+way. Inside OSMLS, in this order:
 
-End every session all the same, with the command in step 3 above, and go on to
-[shutting the former operator out](#shutting-the-former-operator-out).
+1. **Stop it,** so that nothing runs while the settings are changed:
+
+   ```bash
+   docker compose stop app scheduled
+   ```
+
+2. **End every session:**
+
+   ```bash
+   docker compose exec db psql -U osmls -c 'delete from session'
+   ```
+
+3. **Change the database password.** Here the database is kept, and so is its password
+   until it is changed in the database itself. Make a new secret as the
+   [installation guide](installation.md#install) does, and put it in both places:
+
+   ```bash
+   docker compose exec db psql -U osmls -c "alter user osmls password 'the-new-secret'"
+   ```
+
+   Then put the same secret in `.env`, as `OSMLS_DB_PASSWORD`. If the two differ, OSMLS
+   cannot reach its database, and says `password authentication failed` in its log: make
+   them the same.
+4. **In `.env`,** change `SMTP_URL`, `AI_API_KEY` and `OPS_EMAIL` as in the table above.
+   Keep `BETTER_AUTH_SECRET`.
+5. **Start it:** `docker compose up -d`.
+
+Then go to [closing the former operator's ways in](#closing-the-former-operators-ways-in).
 
 ## Taking over without the outgoing operator's help
 
@@ -115,8 +170,10 @@ can be done depends on what the MLS holds.
 
 ### With a backup and the settings file
 
-This is the move above, begun at step 2, with the MLS's own copies in place of what the
-outgoing operator would have handed over.
+This is [the move above](#moving-to-a-new-server), begun at its step 3, with the MLS's
+own copies in place of what the outgoing operator would have handed over. Every step
+from there applies, and the order matters more here: the former operator has the same
+backup, and their accounts are in it, not suspended.
 
 - **What is lost is everything entered after that backup was made.** Nothing can bring it
   back without the old server.
@@ -127,8 +184,11 @@ outgoing operator would have handed over.
   fingerprint sign-in does not come across: each member turns it on again. Links in
   emails already sent no longer work, and each outside system reading the feed has to be
   given the new address.
-- **End every session before anyone is let in,** as in step 3 above. Here it matters
-  most: the former operator has the same backup.
+- **The former operator's own accounts still work until they are suspended,** and OSMLS
+  has no way to suspend one except through its pages. So there is a short time, between
+  the web address being pointed at the new server and the administrator suspending those
+  accounts, when their password would still sign them in. Do it first, and tell members
+  it is back only afterwards.
 
 ### With a backup and no settings file
 
@@ -153,36 +213,44 @@ do not, because both depended on the secret in the lost file:
   to tell its members before they send any.
 
 Install with a new secret, made as the [installation guide](installation.md#install)
-describes, and keep a copy of the new settings file this time.
+describes, and keep a copy of the new settings file this time. The rest is
+[the move above](#moving-to-a-new-server) from its step 3.
 
 ### With no backup
 
 Nothing of the MLS can be brought back by OSMLS. This is why the backups are the first
 thing to hold.
 
-## Shutting the former operator out
+## Closing the former operator's ways in
 
-After any handover, whether or not it was friendly. An operator could see and do
-everything, and still holds whatever they kept.
+After any handover, whether or not it was friendly. **None of this can be made
+complete.** An operator could see and do everything. These steps close the ways in that
+OSMLS knows of. They cannot show that there is no other, and they cannot reach what the
+former operator kept.
 
-1. **End every session,** if it has not been done: the command in step 3 of
-   [moving to a new server](#moving-to-a-new-server).
-2. **Suspend the former operator's own accounts,** under **Members**. Then read down the
-   list of MLS staff and what each may do, and suspend any you do not recognise.
-3. **Look at who may read the feed,** under **Administration**, and revoke any outside
-   system the former operator set up for itself
-   ([data exchange](data-exchange.md)).
+1. **End every session,** if it has not been done: the command in step 5 of
+   [moving to a new server](#moving-to-a-new-server). It signs everyone out. It takes
+   away nobody's password, face or fingerprint sign-in or second step: the steps below do
+   that, one account at a time.
+2. **Suspend the former operator's own accounts,** under **Members**, if it was not done
+   before the last backup. Then read down the list of MLS staff and what each may do, and
+   suspend any you do not recognise.
+3. **Look at who may read the feed,** under **Administration**
+   ([data exchange](data-exchange.md)). Revoke any outside system the former operator set
+   up for itself. The key of each of the others was shown once, to whoever made it: if
+   that was the former operator, give that system a new key and revoke the old one.
 4. **Every administrator, and everyone on MLS staff, chooses a new password and sets up
    their second step again** ([your account](agent-workflows.md#your-account)). Ask
    members who hold a position in a brokerage to do the same.
-5. **Change what the installation signs in to elsewhere:** a new password for the email
-   account and a new key at the AI provider, each put in `.env`, followed by
-   `docker compose up -d`. Change who can reach wherever copies of backups are kept.
-6. **Ask the former operator, in writing, to delete every copy they hold** of the
+5. **An account you believe they got into:** lock it down
+   ([administration guide](administration.md#sign-ins-and-account-security)).
+6. **Change what the installation signs in to elsewhere,** if it was not done in the
+   settings file before starting: the email account's password, the AI provider's key,
+   and who can reach wherever copies of backups are kept.
+7. **Ask the former operator, in writing, to delete every copy they hold** of the
    backups and the settings file.
 
-**What this does not do.** It shuts the former operator out of the installation. It
-cannot reach what they kept:
+**What this cannot do.**
 
 - **A backup they hold has everything that was in the MLS when it was made,** and cannot
   be recalled. It includes each member's password in a form that cannot be read back,
@@ -191,9 +259,12 @@ cannot reach what they kept:
   with the most access set theirs up again.
 - **OSMLS has no single switch that makes every member choose a new password.** Ask them
   to, and say why.
-- **The installation's secret stays as it was.** Changing it would do what losing it
-  does: end everyone's second step and lose the no-more-email list. It is of use only
-  with the database or a copy of it, which is what steps 1 and 6 are about.
+- **The installation's secret stays as it was,** and the former operator knew it.
+  Changing it would do what losing it does: end everyone's second step and lose the
+  no-more-email list. It is of use only together with the database or a copy of it, which
+  is what steps 1 and 7 are about.
+- **On the same server, OSMLS cannot see who else can sign in to the server.** Anyone who
+  can, can read the database and the settings file, whatever is done above.
 - **If the former operator still has the old server and the MLS does not manage the web
   address,** they can leave the old installation running at the old address. Members
   have to be told where the MLS now is.
@@ -236,13 +307,15 @@ functions and not by using its pages:
   comes back and what does not is what was seen.
 - Every session was ended with the statement given here, and a session the backup held
   was then refused.
+- On a throwaway database server of the same kind, the statement given here changed the
+  database password: the old one was then refused and the new one accepted.
 - An administrator whose second step had stopped working under a new secret was let back
   in with `pnpm admin:restore`, chose a new password with its link, and signed in.
 
 **Not yet tried:** any of it by someone who did not write it; any of it on a Linux server
-or inside the Docker installation, including the two commands above that begin
-`docker compose exec`; resetting each member's second step after the secret is lost; and
-a move to a new web address. If you do any of these, please
+or inside the Docker installation, including every command above that begins
+`docker compose exec`, and starting only after the sessions are ended; resetting each
+member's second step after the secret is lost; and a move to a new web address. If you do any of these, please
 [say how it went](https://github.com/DanielPHarris/OSMLS/issues).
 
 OSMLS does not decide who owns the server, the web address or the accounts, nor what an
