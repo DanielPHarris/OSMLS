@@ -34,9 +34,11 @@ const COMPLETE = /^backup-\d{8}T\d{6}Z-[0-9a-f]{6}$/;
  * Held by a backup from before its working folder exists until it has a final
  * name or is gone, by pruning, and by the sweep. So a folder with an
  * incomplete name is abandoned, and safe to remove, exactly when this lock can
- * be taken: no backup is running.
+ * be taken: no backup is running. A full export (src/lib/full-export.ts) holds
+ * it too, for the same reason a backup does: no file it is about to copy may be
+ * swept away meanwhile.
  */
-const BACKUP_LOCK = `hashtext('osmls:backup')`;
+export const BACKUP_LOCK = `hashtext('osmls:backup')`;
 
 /**
  * Held shared by every upload from before its file is written until its record
@@ -170,7 +172,7 @@ function runTool(tool: "pg_dump" | "pg_restore", serverMajor: number, url: strin
   });
 }
 
-const hashFile = (file: string) =>
+export const hashFile = (file: string) =>
   new Promise<string>((resolve, reject) => {
     const hash = createHash("sha256");
     createReadStream(file)
@@ -182,11 +184,11 @@ const hashFile = (file: string) =>
 const serverMajorOf = async (client: Client) => Math.floor(Number((await client.query("show server_version_num")).rows[0].server_version_num) / 10000);
 
 /** Where a media record's file is, under the media folder. Documents are kept in a folder of their own. */
-const filePathOf = (record: { MediaCategory: string; OsmlsStoragePath: string }) =>
+export const filePathOf = (record: { MediaCategory: string; OsmlsStoragePath: string }) =>
   record.MediaCategory === "Document" ? path.join("documents", path.basename(record.OsmlsStoragePath)) : path.basename(record.OsmlsStoragePath);
 
 /** Every file a record refers to: photos and documents of listings, and photos of drafts. A file left out here is one the sweep deletes. */
-async function referencedFiles(client: Client) {
+export async function referencedFiles(client: Client) {
   // A backup made before drafts existed has no table for them.
   const [{ drafts }] = (await client.query(`select to_regclass('public."OsmlsDraftPhoto"') is not null as drafts`)).rows as { drafts: boolean }[];
   const { rows } = await client.query(`
@@ -203,7 +205,7 @@ async function tableCounts(client: Client): Promise<Record<string, number>> {
   return counts;
 }
 
-const appliedMigrations = async (client: Client): Promise<string[]> =>
+export const appliedMigrations = async (client: Client): Promise<string[]> =>
   (await client.query(`select hash from drizzle.__drizzle_migrations order by id`)).rows.map((r) => r.hash as string);
 
 /**
@@ -215,6 +217,38 @@ export async function knownMigrations(folder = "./drizzle"): Promise<string[]> {
   const hashes: string[] = [];
   for (const entry of journal.entries) hashes.push(createHash("sha256").update(await readFile(path.join(folder, `${entry.tag}.sql`), "utf8")).digest("hex"));
   return hashes;
+}
+
+// ---- Copying the files a snapshot refers to ----
+
+/**
+ * Copies every file the records refer to into `filesDir`, and says what each
+ * copy is: its path under the media folder, its size and its hash. A file that
+ * is missing, or a document that no longer matches the hash recorded for it,
+ * stops the copy. Shared by a backup and a full export, so that both hold the
+ * same files, checked the same way. `nothingMade` ends the message: what did
+ * not come to exist.
+ */
+export async function copyReferencedFiles(
+  records: Awaited<ReturnType<typeof referencedFiles>>,
+  mediaDir: string,
+  filesDir: string,
+  nothingMade: string,
+): Promise<Manifest["files"]> {
+  const files: Manifest["files"] = [];
+  for (const record of records) {
+    const relative = filePathOf(record);
+    const copy = path.join(filesDir, relative);
+    try {
+      await copyFile(path.join(mediaDir, relative), copy);
+    } catch {
+      throw new BackupError(`A file a record refers to is missing: ${relative}. ${nothingMade}`);
+    }
+    const sha256 = await hashFile(copy);
+    if (record.OsmlsFileHash && record.OsmlsFileHash !== sha256) throw new BackupError(`A document does not match the hash recorded for it: ${relative}. ${nothingMade}`);
+    files.push({ path: relative, bytes: (await stat(copy)).size, sha256 });
+  }
+  return files;
 }
 
 // ---- Taking a backup ----
@@ -256,19 +290,7 @@ export async function takeBackup(target: BackupTarget, options: { applicationVer
 
     await options.afterSnapshot?.();
 
-    const files: Manifest["files"] = [];
-    for (const record of records) {
-      const relative = filePathOf(record);
-      const copy = path.join(working, "files", relative);
-      try {
-        await copyFile(path.join(target.mediaDir, relative), copy);
-      } catch {
-        throw new BackupError(`A file a record refers to is missing: ${relative}. No backup was made.`);
-      }
-      const sha256 = await hashFile(copy);
-      if (record.OsmlsFileHash && record.OsmlsFileHash !== sha256) throw new BackupError(`A document does not match the hash recorded for it: ${relative}. No backup was made.`);
-      files.push({ path: relative, bytes: (await stat(copy)).size, sha256 });
-    }
+    const files = await copyReferencedFiles(records, target.mediaDir, path.join(working, "files"), "No backup was made.");
     const manifest: Manifest = {
       format: BACKUP_FORMAT,
       createdAt: createdAt.toISOString(),

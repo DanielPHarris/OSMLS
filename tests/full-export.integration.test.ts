@@ -1,0 +1,227 @@
+/*
+ * The full export: that every table and column is either exported or left out
+ * on purpose, that what is exported can be read by other software and loses
+ * nothing, that what opens the installation is not in it, and that an export is
+ * complete or does not exist.
+ *
+ * Like the restore drill, it has storage of its own: two scratch databases it
+ * creates and drops, and temporary folders it removes. It never reads or writes
+ * the test database's listings or the development media folder.
+ */
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { Client } from "pg";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { checkExport, readCsv, takeExport, undecidedForExport, type ExportManifest } from "../src/lib/full-export";
+import { FULL_EXPORT, isExported } from "../src/lib/rules/full-export";
+import { loadExport, tablesThatDiffer } from "./full-export-round-trip";
+
+const run = Date.now();
+const SOURCE = `osmls_export_source_${run}`;
+const LOADED = `osmls_export_loaded_${run}`;
+const urlFor = (database: string) => {
+  const u = new URL(process.env.DATABASE_URL!);
+  u.pathname = `/${database}`;
+  return u.toString();
+};
+const work = mkdtempSync(path.join(tmpdir(), "osmls-export-"));
+const mediaDir = path.join(work, "media");
+const exportDir = path.join(work, "exports");
+let admin: Client;
+let source: Client;
+let loaded: { listingKey: string; photos: string[]; documents: Record<string, string> };
+let made: { name: string; dir: string; manifest: ExportManifest };
+
+const app = (script: string, database: string, ...args: string[]) =>
+  execFileSync("pnpm", ["exec", "tsx", script, ...args], { env: { ...process.env, DATABASE_URL: urlFor(database), MEDIA_DIR: mediaDir, SMTP_URL: "" }, encoding: "utf8" });
+const step = (name: string) => JSON.parse(app("tests/drill-steps.ts", SOURCE, name).trim().split("\n").pop()!);
+const target = () => ({ databaseUrl: urlFor(SOURCE), mediaDir, exportDir });
+const exportsMade = () => (existsSync(exportDir) ? readdirSync(exportDir) : []);
+const refusal = (run: Promise<unknown>) => run.then(() => "no refusal", (err: Error) => err.message);
+
+/** What plain files are known to lose: line breaks, commas, quotation marks, accents, a tab, a backslash, and spaces at each end. */
+const AWKWARD = 'Line one, with a comma; "double quotes" and \'single\'.\r\nLine two after a Windows line break.\nLine three: café, niño, Ærø, 東京, 🏡.\n\tA tab, a back\\slash, and the words NULL and \\N.\n  Two leading spaces and a trailing space. ';
+const ADDED = { ExportTrial: 'He said "yes", twice;\nnew line, café 🏡', ExportNested: { a: [1, 2.5, null, true], b: "" } };
+
+/** One record of an exported table, by the value of one of its columns, as the file holds it. */
+async function recordOf(table: string, column: string, value: string): Promise<Record<string, string | null>> {
+  const listed = made.manifest.tables[table];
+  const records: (string | null)[][] = [];
+  await readCsv(path.join(made.dir, listed.file), (values) => void records.push(values));
+  const found = records.slice(1).find((r) => r[listed.columns.indexOf(column)] === value)!;
+  return Object.fromEntries(listed.columns.map((c, i) => [c, found[i]]));
+}
+
+beforeAll(async () => {
+  admin = new Client({ connectionString: urlFor("postgres") });
+  await admin.connect();
+  for (const name of [SOURCE, LOADED]) {
+    await admin.query(`drop database if exists ${name} with (force)`);
+    await admin.query(`create database ${name}`);
+  }
+  // An installation of its own, migrated and given the demo data; and an empty one of the same shape to load into.
+  app("scripts/migrate.ts", SOURCE);
+  app("scripts/seed.ts", SOURCE);
+  app("scripts/migrate.ts", LOADED);
+  // A listing with photos and documents, and a draft with a photo, made as a member would make them.
+  loaded = step("load");
+  step("draft");
+  source = new Client({ connectionString: urlFor(SOURCE) });
+  await source.connect();
+  // The values plain files are known to lose, put straight into the database: what matters is whether what is stored survives.
+  await source.query(
+    `update "Property" set "PublicRemarks" = $2, "ShowingInstructions" = '', "ShowingContactName" = null, "UnitNumber" = 'NULL', "LockBoxLocation" = $3,
+       "OsmlsLocalFields" = "OsmlsLocalFields" || $4::jsonb where "ListingKey" = $1`,
+    [loaded.listingKey, AWKWARD, "\\N", JSON.stringify(ADDED)],
+  );
+  // A history entry holding the same text, a moment before midnight at the end of a year, Pacific time.
+  await source.query(
+    `insert into "HistoryTransactional" select (jsonb_populate_record(null::"HistoryTransactional", to_jsonb(h) || jsonb_build_object(
+       'HistoryTransactionalKey', gen_random_uuid(), 'FieldName', 'PublicRemarks', 'PreviousValue', '', 'NewValue', $2::text, 'ChangeType', null,
+       'ModificationTimestamp', '2026-12-31 23:59:59.999999-08'::timestamptz))).*
+     from (select * from "HistoryTransactional" where "ResourceRecordKey" = $1 and "ChangedByMemberKey" is not null order by "OsmlsSequence" limit 1) h`,
+    [loaded.listingKey, AWKWARD],
+  );
+  await source.query(`update "Member" set "MemberLastName" = $1, "MemberFullName" = $2 where "MemberMlsId" = 'AG1002'`, ['O\'Brien-Ñandú, "Jr."', 'Zoë O\'Brien-Ñandú, "Jr."']);
+}, 180_000);
+
+afterAll(async () => {
+  await source?.end();
+  for (const name of [SOURCE, LOADED]) await admin.query(`drop database if exists ${name} with (force)`);
+  await admin.end();
+  rmSync(work, { recursive: true, force: true });
+});
+
+describe("what is exported and what is left out", () => {
+  it("is decided for every table and every column of the database", async () => {
+    // A table or column added later is neither exported nor left out until it is named in src/lib/rules/full-export.ts.
+    expect(await undecidedForExport(source)).toEqual([]);
+  });
+
+  it("leaves out a whole table or single columns only with a reason", () => {
+    for (const [table, entry] of Object.entries(FULL_EXPORT)) {
+      const reasons = isExported(entry) ? Object.values(entry.leftOut ?? {}) : [entry.leftOut];
+      for (const reason of reasons) expect(reason.trim().length, table).toBeGreaterThan(10);
+      if (isExported(entry)) expect(new Set(entry.columns).size, table).toBe(entry.columns.length);
+    }
+  });
+
+  it("stops the export for a column nobody has decided on, and leaves nothing behind", async () => {
+    await source.query(`alter table "Office" add column "Undecided" text`);
+    try {
+      expect(await refusal(takeExport(target(), { applicationVersion: "test" }))).toMatch(/has not been told whether to export public\.Office\.Undecided\. Nothing was exported/);
+      expect(exportsMade()).toEqual([]);
+    } finally {
+      await source.query(`alter table "Office" drop column "Undecided"`);
+    }
+  });
+});
+
+describe("an export", () => {
+  it("holds every record of every exported table, and says how many records it left out and why", async () => {
+    made = await takeExport(target(), { applicationVersion: "test" });
+    expect(exportsMade()).toEqual([made.name]);
+    const count = async (table: string) => Number((await source.query(`select count(*) as n from ${table}`)).rows[0].n);
+    for (const [table, listed] of Object.entries(made.manifest.tables)) expect(listed.records, table).toBe(await count(`"${table}"`));
+    expect(Object.keys(made.manifest.leftOut).sort()).toEqual(["drizzle.__drizzle_migrations", "public.account", "public.passkey", "public.session", "public.twoFactor", "public.verification"]);
+    for (const [table, left] of Object.entries(made.manifest.leftOut)) expect(left.records, table).toBe(await count(table.split(".").map((p) => `"${p}"`).join(".")));
+    // The seeded members have passwords, and the demo data is not empty.
+    expect(made.manifest.leftOut["public.account"].records).toBeGreaterThan(0);
+    expect(made.manifest.tables.Property.records).toBeGreaterThan(0);
+    expect(made.manifest.tables.OsmlsShare.leftOutColumns).toEqual({ OsmlsTokenHash: expect.any(String) });
+  });
+
+  it("holds the photos and documents the records refer to, draft photos among them", async () => {
+    // Two photos and three documents on the listing, and one photo on the draft.
+    expect(made.manifest.files.length).toBe(6);
+    expect(made.manifest.files.filter((f) => f.path.startsWith("documents/")).length).toBe(3);
+    for (const file of made.manifest.files) expect(readFileSync(path.join(made.dir, "files", file.path)).equals(readFileSync(path.join(mediaDir, file.path))), file.path).toBe(true);
+  });
+
+  it("holds nothing that opens the installation", async () => {
+    const everything = Object.values(made.manifest.tables).map((t) => readFileSync(path.join(made.dir, t.file), "utf8")).join("\n") + readFileSync(path.join(made.dir, "manifest.json"), "utf8");
+    const secrets = (await source.query(`select password as s from account where password is not null union all select token from session union all select "OsmlsTokenHash" from "OsmlsDataConsumer" union all select "OsmlsTokenHash" from "OsmlsShare"`)).rows.map((r) => r.s as string);
+    expect(secrets.length).toBeGreaterThan(0);
+    for (const secret of secrets) expect(everything.includes(secret)).toBe(false);
+    for (const name of ["account", "session", "twoFactor", "passkey", "verification"]) expect(existsSync(path.join(made.dir, "tables", `${name}.csv`))).toBe(false);
+  });
+
+  it("gives back awkward values exactly, and tells a field never filled in from one that was emptied", async () => {
+    const listing = await recordOf("Property", "ListingKey", loaded.listingKey);
+    expect(listing.PublicRemarks).toBe(AWKWARD);
+    expect(listing.ShowingInstructions).toBe("");
+    expect(listing.ShowingContactName).toBeNull();
+    expect(listing.UnitNumber).toBe("NULL");
+    expect(listing.LockBoxLocation).toBe("\\N");
+    expect(JSON.parse(listing.OsmlsLocalFields!)).toMatchObject(ADDED);
+    expect(listing.ListPrice).toBe("500000.00");
+    const entry = await recordOf("HistoryTransactional", "NewValue", AWKWARD);
+    expect(entry.PreviousValue).toBe("");
+    // Times are in UTC: a moment before midnight on the Pacific coast is nearly eight in the morning.
+    expect(entry.ModificationTimestamp).toBe("2027-01-01 07:59:59.999999+00");
+    expect((await recordOf("Member", "MemberMlsId", "AG1002")).MemberFullName).toBe('Zoë O\'Brien-Ñandú, "Jr."');
+  });
+
+  it("loses nothing: loaded into an empty database, every exported table is exactly as it was", async () => {
+    await loadExport(made.dir, made.manifest, urlFor(LOADED));
+    expect(await tablesThatDiffer(made.manifest, urlFor(SOURCE), urlFor(LOADED))).toEqual([]);
+    // And that comparison does notice a loss: an emptied field that came back as never filled in.
+    const copy = new Client({ connectionString: urlFor(LOADED) });
+    await copy.connect();
+    try {
+      await copy.query("set session_replication_role = replica");
+      await copy.query(`update "Property" set "ShowingInstructions" = null where "ListingKey" = $1`, [loaded.listingKey]);
+    } finally {
+      await copy.end();
+    }
+    expect((await tablesThatDiffer(made.manifest, urlFor(SOURCE), urlFor(LOADED))).map((line) => line.split(":")[0])).toEqual(["Property"]);
+  }, 60_000);
+});
+
+describe("checking an export", () => {
+  const damaged = (change: (dir: string) => void) => {
+    const dir = path.join(work, `damaged-${Math.random().toString(36).slice(2)}`);
+    cpSync(made.dir, dir, { recursive: true });
+    change(dir);
+    return refusal(checkExport(dir));
+  };
+
+  it("passes one that is as it was made, and needs no database to say so", async () => {
+    expect((await checkExport(made.dir)).createdAt).toBe(made.manifest.createdAt);
+  });
+
+  it("notices a changed value, a missing photo, a missing record and a missing manifest", async () => {
+    expect(
+      await damaged((dir) => {
+        const file = path.join(dir, "tables", "Property.csv");
+        writeFileSync(file, readFileSync(file, "utf8").replace("500000.00", "500000.01"));
+      }),
+    ).toMatch(/tables\/Property\.csv is missing or has been altered/);
+    expect(await damaged((dir) => rmSync(path.join(dir, "files", made.manifest.files[0].path)))).toMatch(/is missing or has been altered/);
+    // A manifest that claims one record more than the file holds: the hash still matches, and the count does not.
+    expect(
+      await damaged((dir) => {
+        const manifest = JSON.parse(readFileSync(path.join(dir, "manifest.json"), "utf8")) as ExportManifest;
+        manifest.tables.Office.records++;
+        writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest));
+      }),
+    ).toMatch(/does not hold the \d+ records the manifest lists for Office/);
+    expect(await damaged((dir) => rmSync(path.join(dir, "manifest.json")))).toMatch(/not a complete export/);
+  });
+});
+
+describe("an export that cannot be completed", () => {
+  it("leaves nothing behind, and the one made before it is untouched", async () => {
+    const file = path.join(mediaDir, made.manifest.files[0].path);
+    renameSync(file, `${file}.gone`);
+    try {
+      expect(await refusal(takeExport(target(), { applicationVersion: "test" }))).toMatch(/A file a record refers to is missing: .* Nothing was exported\./);
+    } finally {
+      renameSync(`${file}.gone`, file);
+    }
+    expect(exportsMade()).toEqual([made.name]);
+    await checkExport(made.dir);
+  });
+});
