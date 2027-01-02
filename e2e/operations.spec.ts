@@ -88,6 +88,8 @@ test("an overdue backup is emailed once, not again, and once more when a backup 
   await expect(page.getByTestId("scheduled")).toContainText("Send alerts: done");
   await expect(page.getByTestId("scheduled").getByRole("alert")).toHaveCount(0);
   await expect(page.getByTestId("backup").getByRole("alert")).toHaveCount(0);
+  // This installation keeps no copy of its backups elsewhere, and the screen says so plainly.
+  await expect(page.getByTestId("backup-copy")).toContainText("No copy of the backups is kept elsewhere by this installation");
 
   // 27 hours pass with no backup. The scheduled command says so, once.
   await hoursPass(27);

@@ -1,0 +1,2 @@
+ALTER TABLE "OsmlsJobRun" DROP CONSTRAINT "OsmlsJobRun_Job_valid";--> statement-breakpoint
+ALTER TABLE "OsmlsJobRun" ADD CONSTRAINT "OsmlsJobRun_Job_valid" CHECK ("Job" IN ('scheduled', 'backup', 'copy'));

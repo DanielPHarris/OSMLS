@@ -21,10 +21,13 @@ x-osmls: &osmls
     MEDIA_DIR: /data/files
     BACKUP_DIR: /data/backups
     BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    BACKUP_COPY_COMMAND: ${BACKUP_COPY_COMMAND:-}
+    BACKUP_FETCH_COMMAND: ${BACKUP_FETCH_COMMAND:-}
     SMTP_URL: ${SMTP_URL:-}
     MAIL_FROM: ${MAIL_FROM:-}
     OPS_EMAIL: ${OPS_EMAIL:-}
     BACKUP_OVERDUE_HOURS: ${BACKUP_OVERDUE_HOURS:-}
+    BACKUP_COPY_OVERDUE_HOURS: ${BACKUP_COPY_OVERDUE_HOURS:-}
     SCHEDULED_OVERDUE_HOURS: ${SCHEDULED_OVERDUE_HOURS:-}
     MAP_STYLE_URL: ${MAP_STYLE_URL:-}
     MAP_DEFAULT_VIEW: ${MAP_DEFAULT_VIEW:-}
@@ -80,13 +83,16 @@ services:
     command: ["sh", "-c", "while true; do pnpm alerts:send; sleep 3600; done"]
 
   # Backs up the database and the files together when it starts and once a day.
-  # They stay on this machine: copying them elsewhere is yours to arrange.
+  # They stay on this machine unless BACKUP_COPY_COMMAND and BACKUP_FETCH_COMMAND
+  # are set in .env, which copy each backup elsewhere and bring the copy back to
+  # be checked (docs/operations.md). Those commands run in this container. Each
+  # backup begins a day after the last one began, however long that one took.
   backup:
     <<: *osmls
     depends_on:
       app:
         condition: service_healthy
-    command: ["sh", "-c", "while true; do pnpm backup; sleep 86400; done"]
+    command: ["sh", "scripts/daily-backup.sh"]
 
 volumes:
   database:

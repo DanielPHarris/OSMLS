@@ -7,6 +7,7 @@ import { jobRun, operatingCondition, type JobRun, type Member, type OperatingCon
 import { can } from "./access";
 import { sendDueAlerts } from "./alerts";
 import { INSTALLATION_ID_SQL, knownMigrations, mediaFolderOwner, pruneBackups, sweepUnreferencedFiles, takeBackup, type BackupTarget } from "./backup";
+import { CopyError, copyBackupElsewhere, copyElsewhereSettings } from "./backup-copy";
 import { expireListings, sendExpiryNotices } from "./expiration";
 import { cleanUpImports } from "./imports";
 import { mediaDir } from "./listings";
@@ -31,6 +32,8 @@ const hours = (name: string, fallback: number) => {
 };
 /** How long without a successful backup before one is overdue. */
 export const backupOverdueAfter = () => hours("BACKUP_OVERDUE_HOURS", 26) * HOUR;
+/** How long without a copy of a backup shown to be good, where copies are set up, before one is overdue. */
+export const copyOverdueAfter = () => hours("BACKUP_COPY_OVERDUE_HOURS", 26) * HOUR;
 /** How long without a completed scheduled run before one is overdue. Shown, never emailed. */
 export const scheduledOverdueAfter = () => hours("SCHEDULED_OVERDUE_HOURS", 2) * HOUR;
 /** How often an open condition is reported again. */
@@ -86,7 +89,7 @@ export async function readiness(options: { databaseUrl?: string; mediaDir?: stri
 
 // ---- Recorded runs ----
 
-type Job = "scheduled" | "backup";
+type Job = "scheduled" | "backup" | "copy";
 const record = (job: Job, startedAt: Date, finishedAt: Date, outcome: JobRun["Outcome"], tasks: RunTask[]) =>
   db.insert(jobRun).values({ Job: job, StartedAt: startedAt, FinishedAt: finishedAt, Outcome: outcome, Tasks: tasks });
 
@@ -99,15 +102,60 @@ export const lastSuccessfulRun = async (job: Job): Promise<JobRun | null> =>
 // What went wrong, for the record: the kind of error only. A message can quote data.
 const kindOf = (err: unknown) => (err instanceof Error ? err.name : "Error");
 
+/** What became of the copy of a backup elsewhere: none is set up, it was made and shown to be good, or it was not. */
+export type CopyOutcome = { outcome: "not set up" } | { outcome: "made"; files: number } | { outcome: "failed"; detail: string };
+
+/**
+ * Copies a backup that has just succeeded to wherever the operator keeps
+ * copies, shows the copy to be good, and records how it went, as a run of its
+ * own. It never throws: the backup it follows has succeeded and is recorded,
+ * and a copy that failed takes nothing from that.
+ */
+async function copyElsewhere(made: { name: string; dir: string }, target: BackupTarget, now: () => Date, limit?: number): Promise<CopyOutcome> {
+  const settings = copyElsewhereSettings();
+  if (settings === null) return { outcome: "not set up" };
+  const startedAt = now();
+  const failed = async (tasks: RunTask[], detail: string): Promise<CopyOutcome> => {
+    await record("copy", startedAt, now(), "Failed", tasks).catch(() => {});
+    return { outcome: "failed", detail };
+  };
+  if (settings === "incomplete") {
+    const detail = "Only one of BACKUP_COPY_COMMAND and BACKUP_FETCH_COMMAND is set. Both are needed: a copy that is not brought back and checked is not known to be good.";
+    return failed([{ name: "Copy", outcome: "Failed", detail }], detail);
+  }
+  try {
+    const { files } = await copyBackupElsewhere(made, settings, { databaseUrl: target.databaseUrl, backupDir: target.backupDir, knownMigrations: await knownMigrations(), limit });
+    await record("copy", startedAt, now(), "Succeeded", [
+      { name: "Copy", outcome: "Succeeded", detail: made.name },
+      { name: "Bring back and check", outcome: "Succeeded", detail: `${files} files, and the same backup` },
+    ]).catch((err) => console.error("The copy was made and is good but could not be recorded:", kindOf(err)));
+    return { outcome: "made", files };
+  } catch (err) {
+    // A CopyError's message names the step and nothing the command printed. Anything else is recorded by its kind alone.
+    const detail = err instanceof CopyError ? err.message : kindOf(err);
+    return failed(
+      err instanceof CopyError && err.step === "check"
+        ? [{ name: "Copy", outcome: "Succeeded", detail: "The command ended without an error" }, { name: "Bring back and check", outcome: "Failed", detail }]
+        : [{ name: "Copy", outcome: "Failed", detail }],
+      detail,
+    );
+  }
+}
+
 /**
  * Takes a backup, prunes and sweeps, as `pnpm backup` does, and records how it
  * ended. A failed backup is recorded and thrown. If the record itself cannot
  * be written, the backup's own outcome still stands: an absent success is what
  * makes a backup overdue.
+ *
+ * Where the operator has set up a copy elsewhere, the backup is then copied
+ * and the copy checked. That is recorded apart, and how it went is returned
+ * and not thrown: the backup stands whatever became of its copy.
  */
-export async function runBackup(target: BackupTarget, options: { keep: number; applicationVersion: string; now?: () => Date }) {
+export async function runBackup(target: BackupTarget, options: { keep: number; applicationVersion: string; now?: () => Date; copyLimit?: number }) {
   const now = options.now ?? (() => new Date());
   const startedAt = now();
+  let done;
   try {
     const made = await takeBackup(target, { applicationVersion: options.applicationVersion });
     const pruned = await pruneBackups(target, options.keep);
@@ -117,11 +165,12 @@ export async function runBackup(target: BackupTarget, options: { keep: number; a
       { name: "Prune", outcome: "Succeeded", detail: `${pruned.deleted.length} older backups deleted` },
       { name: "Sweep", outcome: "Succeeded", detail: swept.skipped ? "Not swept: the media folder has not been given to this database" : `${swept.deleted.length} files deleted` },
     ]).catch((err) => console.error("The backup succeeded but could not be recorded:", kindOf(err)));
-    return { made, pruned, swept };
+    done = { made, pruned, swept };
   } catch (err) {
     await record("backup", startedAt, now(), "Failed", [{ name: "Backup", outcome: "Failed", detail: kindOf(err) }]).catch(() => {});
     throw err;
   }
+  return { ...done, copy: await copyElsewhere(done.made, target, now, options.copyLimit) };
 }
 
 // ---- Conditions ----
@@ -129,6 +178,8 @@ export async function runBackup(target: BackupTarget, options: { keep: number; a
 export const CONDITIONS = {
   "backup-overdue": "Backup overdue",
   "backup-failed": "Backup failed",
+  "copy-overdue": "Copy of the backup elsewhere overdue",
+  "copy-failed": "Copy of the backup elsewhere failed",
   "scheduled-run-failed": "Scheduled run failed",
   "alerts-failing": "Alerts failing",
   "media-not-writable": "Media folder not writable",
@@ -152,6 +203,26 @@ async function backupVerdicts(now: Date): Promise<Pick<Record<Condition, Verdict
   return {
     "backup-overdue": overdue ? { holds: true, detail: good ? `The last successful backup finished at ${good.FinishedAt.toISOString()}.` : "No backup has succeeded yet." } : { holds: false },
     "backup-failed": latest?.Outcome === "Failed" ? { holds: true, detail: `The backup that finished at ${latest.FinishedAt.toISOString()} failed.` } : { holds: false },
+  };
+}
+
+/**
+ * The copy of each backup elsewhere. An installation that has not set one up
+ * owes none: that is its operator's choice, and the status screen says so.
+ * Where one is set up, it is overdue when none has been shown to be good for
+ * too long, counted as a backup's is, and failed when the latest one did.
+ */
+async function copyVerdicts(now: Date): Promise<Pick<Record<Condition, Verdict>, "copy-overdue" | "copy-failed">> {
+  if (copyElsewhereSettings() === null) return { "copy-overdue": { holds: false }, "copy-failed": { holds: false } };
+  const good = await lastSuccessfulRun("copy");
+  const latest = await lastCompletedRun("copy");
+  const [first] = await db.select({ at: sql<Date>`min(${jobRun.StartedAt})` }).from(jobRun);
+  const since = good?.FinishedAt ?? first?.at ?? now;
+  const overdue = now.getTime() - new Date(since).getTime() > copyOverdueAfter();
+  const why = latest?.Tasks.find((t) => t.outcome === "Failed")?.detail;
+  return {
+    "copy-overdue": overdue ? { holds: true, detail: good ? `The last copy shown to be good finished at ${good.FinishedAt.toISOString()}.` : "No copy of a backup has been made and shown to be good yet." } : { holds: false },
+    "copy-failed": latest?.Outcome === "Failed" ? { holds: true, detail: `The copy that finished at ${latest.FinishedAt.toISOString()} failed.${why ? ` ${why}` : ""} The backup itself is not affected.` } : { holds: false },
   };
 }
 
@@ -317,6 +388,7 @@ export async function runScheduled(options: { now?: Date; send?: Send; tasks?: S
 
       const verdicts: Partial<Record<Condition, Verdict>> = {
         ...(await backupVerdicts(now)),
+        ...(await copyVerdicts(now)),
         "scheduled-run-failed": broke.length ? { holds: true, detail: `Did not finish: ${broke.join(", ")}.` } : { holds: false },
         // A run that sent nothing says nothing about whether mail works.
         "alerts-failing": !alerts ? "unknown" : alerts.failed > 0 ? { holds: true, detail: `${alerts.failed} alert emails were not sent or may not have been.` } : alerts.sent > 0 ? { holds: false } : "unknown",
@@ -337,6 +409,8 @@ export type OperationsStatus = {
   readiness: Readiness;
   scheduled: { last: JobRun | null; overdue: boolean };
   backup: { last: JobRun | null; lastSuccessful: JobRun | null; overdue: boolean };
+  /** The copy of each backup elsewhere: whether the operator has set it up, and how the copies have gone. */
+  copy: { setUp: "yes" | "incomplete" | "no"; last: JobRun | null; lastSuccessful: JobRun | null; overdue: boolean };
   mediaFolder: "this-database" | "another-database" | "unclaimed";
   reports: { address: boolean; mail: boolean };
   conditions: OperatingCondition[];
@@ -356,12 +430,15 @@ export async function getOperationsStatus(actor: Member | null, now = new Date()
   const lastBackup = await lastCompletedRun("backup");
   const lastSuccessful = await lastSuccessfulRun("backup");
   const overdue = (await backupVerdicts(now))["backup-overdue"];
+  const copies = copyElsewhereSettings();
+  const copyOverdue = (await copyVerdicts(now))["copy-overdue"];
   const owner = await mediaFolderOwner(mediaDir());
   const id = (await pool.query(`select ${INSTALLATION_ID_SQL} as id`)).rows[0].id as string;
   return {
     readiness: await readiness(),
     scheduled: { last: lastScheduled, overdue: !lastScheduled || now.getTime() - lastScheduled.FinishedAt.getTime() > scheduledOverdueAfter() },
     backup: { last: lastBackup, lastSuccessful, overdue: overdue !== "unknown" && overdue.holds },
+    copy: { setUp: copies === null ? "no" : copies === "incomplete" ? "incomplete" : "yes", last: await lastCompletedRun("copy"), lastSuccessful: await lastSuccessfulRun("copy"), overdue: copyOverdue !== "unknown" && copyOverdue.holds },
     mediaFolder: !owner ? "unclaimed" : owner === id ? "this-database" : "another-database",
     reports: { address: operationsAddress() !== null, mail: mailEnabled() },
     conditions: await openConditions(),

@@ -9,17 +9,19 @@
  */
 import { spawnSync } from "node:child_process";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Client } from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { GET as live } from "../src/app/api/health/live/route";
 import { GET as ready } from "../src/app/api/health/ready/route";
 import { eq } from "drizzle-orm";
 import { db } from "../src/db";
 import { jobRun, member, operatingCondition, savedSearch } from "../src/db/schema";
 import { setAlertFrequency } from "../src/lib/alerts";
+import { checkBackup, knownMigrations } from "../src/lib/backup";
+import { NOT_PASSED_ON } from "../src/lib/backup-copy";
 import { createListing, updateListing } from "../src/lib/listings";
 import { MailError } from "../src/lib/mail";
 import { createSavedSearch } from "../src/lib/saved-work";
@@ -243,6 +245,185 @@ describe("the other conditions", () => {
     await withTasks(after(2), mail.send, []);
     expect(await open()).toEqual([]);
     expect(mail.delivered.map((m) => m.subject)).toEqual(["OSMLS: Media folder not writable", "OSMLS: Media folder not writable has ended"]);
+  }, 180_000);
+});
+
+describe("a copy of each backup, kept somewhere else", () => {
+  const start = new Date();
+  const after = (h: number) => new Date(start.getTime() + h * HOUR);
+  // A folder standing for another machine, and the operator's two commands for it.
+  const elsewhere = path.join(work, "elsewhere");
+  const COPY = `cp -R "$OSMLS_BACKUP_DIR" "${elsewhere}/$OSMLS_BACKUP_NAME"`;
+  const FETCH = `cp -R "${elsewhere}/$OSMLS_BACKUP_NAME/." "$OSMLS_FETCH_DIR"`;
+  const set = (copy?: string, fetch?: string) => {
+    for (const [name, value] of [["BACKUP_COPY_COMMAND", copy], ["BACKUP_FETCH_COMMAND", fetch]] as const) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  };
+  const leftBehind = () => readdirSync(target.backupDir).filter((entry) => entry.startsWith("incomplete-"));
+  beforeEach(() => {
+    rmSync(elsewhere, { recursive: true, force: true });
+    mkdirSync(elsewhere, { recursive: true });
+    set(COPY, FETCH);
+  });
+  afterEach(() => set());
+
+  it("is made after a backup that succeeded, brought back, checked, and recorded apart from the backup", async () => {
+    const { made, copy } = await backUp(start);
+    expect(copy).toEqual({ outcome: "made", files: made.manifest.files.length });
+    // It is where the command put it, and the check a restore makes passes on the copy itself.
+    await checkBackup(path.join(elsewhere, made.name), { knownMigrations: await knownMigrations() });
+    // What was brought back to be checked is gone again.
+    expect(leftBehind()).toEqual([]);
+    expect(await lastCompletedRun("backup")).toMatchObject({ Outcome: "Succeeded" });
+    expect(await lastCompletedRun("copy")).toMatchObject({ Outcome: "Succeeded", Tasks: [{ name: "Copy", outcome: "Succeeded", detail: made.name }, { name: "Bring back and check", outcome: "Succeeded" }] });
+    await scheduled(after(1), inbox().send);
+    expect(await open()).toEqual([]);
+  }, 180_000);
+
+  it("is not attempted, and nothing is owed, where none is set up", async () => {
+    set();
+    const mail = inbox();
+    expect((await backUp(start)).copy).toEqual({ outcome: "not set up" });
+    expect(await lastCompletedRun("copy")).toBeNull();
+    expect(readdirSync(elsewhere)).toEqual([]);
+    await scheduled(after(1), mail.send);
+    expect(await open()).toEqual([]);
+    expect(mail.delivered).toEqual([]);
+  }, 180_000);
+
+  it("that fails is recorded and reported, and the backup it was of stands", async () => {
+    const mail = inbox();
+    set("exit 3", FETCH);
+    const { made, copy } = await backUp(start);
+    expect(copy).toEqual({ outcome: "failed", detail: "The copy command ended with an error (exit 3)." });
+    // The backup is complete, is recorded as having succeeded, and can be restored.
+    await checkBackup(made.dir, { knownMigrations: await knownMigrations() });
+    expect(await lastCompletedRun("backup")).toMatchObject({ Outcome: "Succeeded" });
+    expect(await lastCompletedRun("copy")).toMatchObject({ Outcome: "Failed", Tasks: [{ name: "Copy", outcome: "Failed", detail: "The copy command ended with an error (exit 3)." }] });
+
+    await scheduled(after(1), mail.send);
+    expect(await open()).toEqual(["copy-failed"]);
+    expect(mail.delivered.map((m) => m.subject)).toEqual(["OSMLS: Copy of the backup elsewhere failed"]);
+    expect(mail.delivered[0].text).toContain("The copy command ended with an error (exit 3).");
+    expect(mail.delivered[0].text).toContain("The backup itself is not affected.");
+
+    // The next backup is copied and the copy is good. The condition ends, and one email says so.
+    set(COPY, FETCH);
+    expect((await backUp(after(2))).copy.outcome).toBe("made");
+    await scheduled(after(3), mail.send);
+    expect(await open()).toEqual([]);
+    expect(mail.delivered.map((m) => m.subject)).toEqual(["OSMLS: Copy of the backup elsewhere failed", "OSMLS: Copy of the backup elsewhere failed has ended"]);
+  }, 180_000);
+
+  it("whose command ended without an error, but which is not a whole backup where it was put, is caught", async () => {
+    // The command reports success. The place it copied to has lost the database.
+    set(`${COPY} && rm "${elsewhere}/$OSMLS_BACKUP_NAME/database.dump"`, FETCH);
+    const { made, copy } = await backUp(start);
+    expect(copy).toEqual({ outcome: "failed", detail: "The copy that was brought back is not a whole backup." });
+    expect(await lastCompletedRun("copy")).toMatchObject({
+      Outcome: "Failed",
+      Tasks: [{ name: "Copy", outcome: "Succeeded" }, { name: "Bring back and check", outcome: "Failed", detail: "The copy that was brought back is not a whole backup." }],
+    });
+    // Nothing is left of what was brought back, and the backup itself is whole.
+    expect(leftBehind()).toEqual([]);
+    await checkBackup(made.dir, { knownMigrations: await knownMigrations() });
+  }, 180_000);
+
+  it("must be the backup that was just made: an older one brought back in its place is refused", async () => {
+    const first = (await backUp(start)).made;
+    // Whichever backup is asked for, this brings back the first.
+    set(COPY, `cp -R "${elsewhere}/${first.name}/." "$OSMLS_FETCH_DIR"`);
+    expect((await backUp(after(1))).copy).toEqual({ outcome: "failed", detail: "What was brought back is a whole backup, but not the one that was just made." });
+  }, 180_000);
+
+  it("needs both commands: with one alone nothing is run, and it is reported as a copy that failed", async () => {
+    const mail = inbox();
+    const ran = path.join(work, "the-copy-command-ran");
+    set(`touch "${ran}"`, undefined);
+    const { copy } = await backUp(start);
+    expect(copy).toMatchObject({ outcome: "failed" });
+    expect(copy.outcome === "failed" && copy.detail).toContain("Only one of BACKUP_COPY_COMMAND and BACKUP_FETCH_COMMAND is set.");
+    expect(existsSync(ran)).toBe(false);
+    await scheduled(after(1), mail.send);
+    expect(await open()).toEqual(["copy-failed"]);
+  }, 180_000);
+
+  it("whose command does not end is stopped, with whatever it started, and has failed", async () => {
+    const began = Date.now();
+    set("sleep 60", FETCH);
+    const { copy } = await runBackup(target, { keep: 14, applicationVersion: "test", now: () => start, copyLimit: 1500 });
+    expect(copy).toMatchObject({ outcome: "failed" });
+    expect(copy.outcome === "failed" && copy.detail).toMatch(/^The copy command had not ended after .* and was stopped\.$/);
+    expect(Date.now() - began).toBeLessThan(45_000);
+  }, 180_000);
+
+  it("is run without the application's own secrets, in both commands, and each is told which backup", async () => {
+    const [copySaw, fetchSaw] = [path.join(work, "what-the-copy-command-was-given"), path.join(work, "what-the-fetch-command-was-given")];
+    set(`env > "${copySaw}" && ${COPY}`, `env > "${fetchSaw}" && ${FETCH}`);
+    // Each secret is given a value of its own, so that one passed on under another name would still be found.
+    const before = Object.fromEntries(NOT_PASSED_ON.map((name) => [name, process.env[name]]));
+    const restore = () => {
+      for (const name of NOT_PASSED_ON) {
+        if (before[name] === undefined) delete process.env[name];
+        else process.env[name] = before[name];
+      }
+    };
+    // The test's own database address is among them, and the records are written through it: it is kept as it is.
+    for (const name of NOT_PASSED_ON) if (name !== "DATABASE_URL") process.env[name] = `not-to-be-passed-on-${name}`;
+    try {
+      const { made, copy } = await backUp(start);
+      expect(copy.outcome).toBe("made");
+      for (const [saw, folder] of [[copySaw, `OSMLS_BACKUP_DIR=${made.dir}`], [fetchSaw, "OSMLS_FETCH_DIR="]] as const) {
+        const given = readFileSync(saw, "utf8");
+        expect(given).toContain(`OSMLS_BACKUP_NAME=${made.name}`);
+        expect(given).toContain(folder);
+        for (const name of NOT_PASSED_ON) expect(given).not.toMatch(new RegExp(`^${name}=`, "m"));
+        expect(given).not.toContain("not-to-be-passed-on-");
+        expect(given).not.toContain(process.env.DATABASE_URL!);
+        // What the operator's own tool may need is still there.
+        expect(given).toMatch(/^PATH=/m);
+      }
+      expect([...NOT_PASSED_ON].sort()).toEqual(["AI_API_KEY", "BETTER_AUTH_SECRET", "DATABASE_URL", "DEMO_PASSWORD", "OSMLS_DB_PASSWORD", "SMTP_URL", "TEST_DATABASE_URL"]);
+    } finally {
+      restore();
+    }
+  }, 180_000);
+
+  it("is overdue when none has been shown to be good for too long, and stops being owed when the operator stops keeping copies", async () => {
+    const mail = inbox();
+    expect((await backUp(start)).copy.outcome).toBe("made");
+    // Backups go on succeeding. Their copies do not.
+    set("exit 1", FETCH);
+    expect((await backUp(after(20))).copy.outcome).toBe("failed");
+    await scheduled(after(21), mail.send);
+    expect(await open()).toEqual(["copy-failed"]);
+    await scheduled(after(25), mail.send);
+    expect(await open()).toEqual(["copy-failed"]);
+    // More than 26 hours since a copy was shown to be good. The backups themselves are not overdue.
+    await scheduled(after(27), mail.send);
+    expect((await open()).sort()).toEqual(["copy-failed", "copy-overdue"]);
+    expect(mail.delivered.map((m) => m.subject)).toEqual(["OSMLS: Copy of the backup elsewhere failed", "OSMLS: Copy of the backup elsewhere overdue"]);
+
+    // The operator takes the two commands away. No copy is owed, and each condition ends.
+    set();
+    await scheduled(after(28), mail.send);
+    expect(await open()).toEqual([]);
+    expect(mail.delivered.map((m) => m.subject).slice(2).sort()).toEqual(["OSMLS: Copy of the backup elsewhere failed has ended", "OSMLS: Copy of the backup elsewhere overdue has ended"]);
+  }, 180_000);
+
+  it("is shown on the status screen: whether one is set up, and when one was last good", async () => {
+    const members = await db.select().from(member);
+    const staff = { ...members.find((m) => m.MemberEmail === "morgan.ellis@osmls.example")!, MemberStatus: "Active", OsmlsCapabilities: ["settings"] };
+    expect((await getOperationsStatus(staff))!.copy).toEqual({ setUp: "yes", last: null, lastSuccessful: null, overdue: false });
+    await backUp(start);
+    expect((await getOperationsStatus(staff, after(1)))!.copy).toMatchObject({ setUp: "yes", last: { Outcome: "Succeeded" }, lastSuccessful: { Outcome: "Succeeded" }, overdue: false });
+    expect((await getOperationsStatus(staff, after(30)))!.copy).toMatchObject({ setUp: "yes", overdue: true });
+    set(COPY, undefined);
+    expect((await getOperationsStatus(staff, after(1)))!.copy.setUp).toBe("incomplete");
+    set();
+    expect((await getOperationsStatus(staff, after(30)))!.copy).toMatchObject({ setUp: "no", overdue: false });
   }, 180_000);
 });
 
