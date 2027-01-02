@@ -74,6 +74,43 @@ describe("is it the same property?", () => {
     expect(normalizeParcel("  ")).toBeNull();
     expect(normalizeParcel(null)).toBeNull();
   });
+
+  it("gives the same answer whether a listing's details were cleaned when it was read or are cleaned as it is compared", () => {
+    const noParcel = { ...home, parcelNumber: null };
+    const listings: Identity[] = [
+      home,
+      noParcel,
+      { ...home, countyOrParish: null },
+      { ...home, countyOrParish: null, parcelNumber: "99" },
+      { ...home, parcelNumber: "12 345 678", streetName: "Different St" },
+      { ...home, parcelNumber: "99-999-999" },
+      { ...home, countyOrParish: "Other County" },
+      { ...home, stateOrProvince: " wa " },
+      { ...home, stateOrProvince: "OR" },
+      { ...home, unitNumber: "4" },
+      { ...home, unitNumber: " 4 " },
+      { ...noParcel, unitNumber: "4" },
+      { ...noParcel, streetName: " oak  st " },
+      { ...noParcel, streetName: "Oak Street" },
+      { ...noParcel, postalCode: "98002" },
+      { ...noParcel, city: "" },
+      { ...noParcel, streetNumber: null },
+    ];
+    const cleaned = listings.map((l) => ({ ...l, matching: rules.cleanedForMatching(l) }));
+    let matches = 0;
+    for (const settings of [START, { ...START, addressFallback: false }])
+      for (const [i, one] of listings.entries())
+        for (const [j, other] of listings.entries()) {
+          const asCompared = sameProperty(one, other, settings);
+          expect([i, j, sameProperty(cleaned[i], cleaned[j], settings)]).toEqual([i, j, asCompared]);
+          // Cleaned on one side only, as when a listing read from the database meets one that was not.
+          expect([i, j, sameProperty(cleaned[i], other, settings)]).toEqual([i, j, asCompared]);
+          if (asCompared) matches++;
+        }
+    // Not every pair one way: the list holds matches by parcel and by address, and pairs that are neither.
+    expect(matches).toBeGreaterThan(40);
+    expect(matches).toBeLessThan(2 * listings.length * listings.length - 100);
+  });
 });
 
 describe("choosing and testing the predecessor", () => {

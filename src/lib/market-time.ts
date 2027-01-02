@@ -88,6 +88,11 @@ export type MarketFacts = {
   brokerageKey: string;
   /** Filed for its brokerage alone, and seen by no other member. */
   filedInConfidence?: boolean;
+  /**
+   * Its details as they are compared with another listing's, cleaned once where the listing was read. It
+   * belongs to the details it was made from: a copy of this record with a detail changed must not keep it.
+   */
+  matching?: Matching;
   daysOnMarket: number;
   firstOnMarketDate: string | null;
   /** When the count last stopped. Null while the listing is accumulating days, or if it never has. */
@@ -117,33 +122,52 @@ export function normalizeParcel(v: string | null | undefined): string | null {
 
 type Identity = Pick<
   MarketFacts,
-  "parcelNumber" | "countyOrParish" | "stateOrProvince" | "streetNumber" | "streetName" | "unitNumber" | "city" | "postalCode"
+  "parcelNumber" | "countyOrParish" | "stateOrProvince" | "streetNumber" | "streetName" | "unitNumber" | "city" | "postalCode" | "matching"
 >;
 
+/**
+ * A listing's details as they are compared to decide whether two listings are of the same property: spaces,
+ * case and punctuation cleaned away. A page of listings is compared with thousands of possible earlier
+ * listings, and cleaning the same words again for every pair was most of the work of showing a page. So it
+ * is done once for a listing, where the listing is read, and kept with it (MarketFacts.matching).
+ */
+export type Matching = {
+  unit: string;
+  parcel: string | null;
+  county: string;
+  state: string;
+  /** Street number, street name, city, state and ZIP code. */
+  address: readonly string[];
+};
+
+export function cleanedForMatching(x: Omit<Identity, "matching">): Matching {
+  return {
+    unit: text(x.unitNumber),
+    parcel: normalizeParcel(x.parcelNumber),
+    county: text(x.countyOrParish),
+    state: text(x.stateOrProvince),
+    address: [x.streetNumber, x.streetName, x.city, x.stateOrProvince, x.postalCode].map(text),
+  };
+}
+
 /** A parcel number means something only together with the county and state that issued it. */
-const hasParcelIdentity = (x: Identity) =>
-  normalizeParcel(x.parcelNumber) !== null && text(x.countyOrParish) !== "" && text(x.stateOrProvince) !== "";
+const hasParcelIdentity = (x: Matching) => x.parcel !== null && x.county !== "" && x.state !== "";
 
 /**
  * Whether two listings are of the same property. Deliberately narrow: a wrong
  * match would give one property another's market time.
  */
 export function sameProperty(a: Identity, b: Identity, settings: MarketTimeSettings): boolean {
+  const [one, other] = [a.matching ?? cleanedForMatching(a), b.matching ?? cleanedForMatching(b)];
   // Units in one building can share a parcel and always share a street address.
-  if (text(a.unitNumber) !== text(b.unitNumber)) return false;
+  if (one.unit !== other.unit) return false;
 
-  if (hasParcelIdentity(a) && hasParcelIdentity(b))
+  if (hasParcelIdentity(one) && hasParcelIdentity(other))
     // Both are fully identified, so this is the answer. The address is not consulted.
-    return (
-      normalizeParcel(a.parcelNumber) === normalizeParcel(b.parcelNumber) &&
-      text(a.countyOrParish) === text(b.countyOrParish) &&
-      text(a.stateOrProvince) === text(b.stateOrProvince)
-    );
+    return one.parcel === other.parcel && one.county === other.county && one.state === other.state;
 
   if (!settings.addressFallback) return false;
-  const address = (x: Identity) => [x.streetNumber, x.streetName, x.city, x.stateOrProvince, x.postalCode].map(text);
-  const [one, other] = [address(a), address(b)];
-  return one.every((part) => part !== "") && one.every((part, i) => part === other[i]);
+  return one.address.every((part, i) => part !== "" && part === other.address[i]);
 }
 
 /** Whole days from one YYYY-MM-DD date to another. */
@@ -343,7 +367,7 @@ async function fetchFacts(where: SQL, asOf: Date, settings: MarketTimeSettings, 
     join "Office" o on o."OfficeKey" = p."ListOfficeKey"
     left join ${figures.from} on ${figures.on}
     where ${where}`);
-  return (result.rows as unknown as MarketFacts[]).map((row) => ({ ...row, enteredAt: new Date(row.enteredAt) }));
+  return (result.rows as unknown as MarketFacts[]).map((row) => ({ ...row, enteredAt: new Date(row.enteredAt), matching: cleanedForMatching(row) }));
 }
 
 const inList = (values: readonly string[]) =>
