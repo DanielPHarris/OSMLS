@@ -370,14 +370,16 @@ on a developer's machine, which says nothing about a server.
 - **What it plays is assumed.** No MLS has published how many searches its
   members make in an hour. The rates are in `bench/load-plan.ts`, each with what
   it rests on: one subscriber in ten at work, 60 searches a minute for 1,000
-  subscribers, two listings opened for each search, and so on. A real MLS's own
+  subscribers, two listings opened for each search, five outside systems
+  reading the feed and each checking for changes every fifteen minutes, and so
+  on. A real MLS's own
   figures should replace them.
 - **Requests are sent at moments fixed beforehand,** whether or not earlier ones
   have been answered, and each is timed from its moment. A tool that waited for
   each answer would slow down with the installation, and the waiting it was
   there to find would not be counted. The results say how many requests were
-  planned, sent late by the tool itself, answered, refused, failed, timed out
-  and never answered, with the times.
+  planned, sent late, never sent, answered, refused, failed, timed out and never
+  answered, with the times.
 - **Signing in and saving are done in real browser pages,** because they go
   through the application's own forms. The rest are plain requests.
 - **It is only for invented data.** It signs in as members and changes the

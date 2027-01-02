@@ -36,7 +36,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium, type BrowserContext, type Page } from "@playwright/test";
-import { KIND_NAMES, PLANNED_KINDS, TARGETS, busyHour, byMinute, percentile, random, schedule, summarize, type Kind, type Outcome, type Planned, type Sample } from "./load-plan";
+import { KINDS, KIND_NAMES, TARGETS, busyHour, byMinute, percentile, random, schedule, summarize, type Kind, type Outcome, type Planned, type Sample } from "./load-plan";
 import type { Population } from "./load-population";
 
 // ---- What was asked for ----
@@ -60,7 +60,7 @@ if (!password) throw new Error("Set LOAD_PASSWORD to the password the invented m
 const population = JSON.parse(readFileSync(path.resolve(option("population", "data/load/population.json")), "utf8")) as Population;
 if (population.towns.length === 0 || population.forSale.length === 0) throw new Error("The population has no towns or no listings for sale to search and open.");
 const hour = busyHour(population.subscribers, times);
-const plan = schedule(hour.perMinute, minutes, seed);
+const plan = schedule(hour, minutes, seed);
 // Every request not yet answered holds a connection open, and an installation that has stopped answering
 // leaves them all open for as long as the player waits. A player that runs out of them fails requests itself.
 const mostAtOnce = Math.ceil((plan.length / (minutes * 60)) * (waitMs / 1000)) + 500;
@@ -125,8 +125,8 @@ let firstRefusal = "";
 let zero = 0;
 const now = () => performance.now() - zero;
 const samples: Sample[] = [];
-const begin = (kind: Kind, planned: number): Sample => {
-  const sample: Sample = { kind, planned, sent: now(), finished: null, outcome: "not answered" };
+const begin = (kind: Kind, planned: number, sent: number | null = now()): Sample => {
+  const sample: Sample = { kind, planned, sent, finished: null, outcome: "not answered" };
   samples.push(sample);
   return sample;
 };
@@ -182,15 +182,33 @@ async function asMember(kind: "search" | "open", planned: number, address: strin
 const readers = population.readers.map((key) => ({ headers: { authorization: `Bearer ${key}`, prefer: "odata.maxpagesize=200" }, last: population.lastChange }));
 const follow = (link: unknown) => (typeof link === "string" ? ((at) => `${at.pathname}${at.search}`)(new URL(link)) : null);
 
-/** A reader that keeps a copy asks what has changed since the last number it read, then for each listing named, fifty at a time. */
-async function whatChanged(planned: number, n: number) {
-  const reader = readers[n % readers.length];
-  const sample = begin("changes", planned);
+/** One page of the feed, timed by itself from when it was asked for. */
+async function feedPage(kind: "checkPage" | "copy", address: string, headers: Record<string, string>) {
+  const sample = begin(kind, now());
+  const page = await get(address, headers);
+  end(sample, page.outcome, page.said);
+  return page;
+}
+
+const pagesOfChecks: number[] = [];
+/**
+ * A reader's check for changes: it asks what has changed since the last number it read, then for each listing
+ * named, fifty at a time. The check is timed as a whole, and has no target; each page it asks for is timed too.
+ */
+async function whatChanged(planned: number, which: number) {
+  const reader = readers[which % readers.length];
+  const sample = begin("check", planned);
   const listings = new Set<string>();
   let last = reader.last;
+  let pages = 0;
+  const done = (outcome: Outcome, said?: string) => {
+    pagesOfChecks.push(pages);
+    end(sample, outcome, said);
+  };
   for (let address: string | null = `/api/reso/EntityEvent?$filter=${encodeURIComponent(`EntityEventSequence gt ${reader.last}`)}`; address; ) {
-    const page = await get(address, reader.headers);
-    if (page.outcome !== "answered") return end(sample, page.outcome, page.said);
+    const page = await feedPage("checkPage", address, reader.headers);
+    pages++;
+    if (page.outcome !== "answered") return done(page.outcome, page.said);
     const read = JSON.parse(page.body) as { value: { EntityEventSequence: number; ResourceName: string; ResourceRecordKey: string }[]; "@odata.nextLink"?: string };
     for (const row of read.value) {
       last = Math.max(last, row.EntityEventSequence);
@@ -202,13 +220,14 @@ async function whatChanged(planned: number, n: number) {
   for (let from = 0; from < keys.length; from += 50) {
     const asked = keys.slice(from, from + 50).map((key) => `ListingKey eq '${key}'`).join(" or ");
     for (let address: string | null = `/api/reso/Property?$filter=${encodeURIComponent(asked)}`; address; ) {
-      const page = await get(address, reader.headers);
-      if (page.outcome !== "answered") return end(sample, page.outcome, page.said);
+      const page = await feedPage("checkPage", address, reader.headers);
+      pages++;
+      if (page.outcome !== "answered") return done(page.outcome, page.said);
       address = follow((JSON.parse(page.body) as { "@odata.nextLink"?: string })["@odata.nextLink"]);
     }
   }
   reader.last = Math.max(reader.last, last);
-  end(sample, "answered");
+  done("answered");
 }
 
 /**
@@ -219,9 +238,7 @@ async function fullCopy(until: number): Promise<number | null> {
   const reader = readers.at(-1)!;
   for (let address: string | null = "/api/reso/Property"; address; ) {
     if (now() >= until) return null;
-    const sample = begin("copy", now());
-    const page = await get(address, reader.headers);
-    end(sample, page.outcome, page.said);
+    const page = await feedPage("copy", address, reader.headers);
     // A page that was not given is asked for again, after a pause, as a reader would.
     if (page.outcome !== "answered") await sleep(5000);
     else address = follow((JSON.parse(page.body) as { "@odata.nextLink"?: string })["@odata.nextLink"]);
@@ -250,12 +267,13 @@ const waiting: number[] = [];
 const free: Saver[] = [];
 /** A save is the click on "Save changes" until the listing's own page shows the new price. */
 async function save(saver: Saver, planned: number) {
-  const sample = begin("save", planned);
+  // Not sent yet: a save waiting for its member's page has no moment of sending, and may never have one.
+  const sample = begin("save", planned, null);
   const form = await saver.ready;
-  // Sent when the form was ready to be saved: later than planned if this member's page was still busy.
-  sample.sent = now();
-  if (!form) end(sample, "refused", "the edit page did not open");
+  if (!form) Object.assign(sample, { outcome: "never sent", said: "the edit page did not open" });
   else {
+    // Sent now: later than planned if this member's page was still busy with the save before.
+    sample.sent = now();
     try {
       await saver.page.getByRole("button", { name: "Save changes" }).click({ noWaitAfter: true, timeout: waitMs });
       await saver.page.waitForFunction(
@@ -312,7 +330,7 @@ let behind = 0;
 for (const saver of savers) saver.ready = prepare(saver);
 await Promise.all(savers.map((s) => s.ready));
 free.push(...savers);
-say(`${KIND_NAMES.search}: ${hour.perMinute.search.toFixed(1)} a minute; ${KIND_NAMES.open}: ${hour.perMinute.open.toFixed(1)}; ${KIND_NAMES.save}: ${hour.perMinute.save.toFixed(2)}; readers asking what changed: ${hour.perMinute.changes.toFixed(2)}. ${plan.length} requests planned over ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
+say(`${KIND_NAMES.search}: ${hour.perMinute.search.toFixed(1)} a minute; ${KIND_NAMES.open}: ${hour.perMinute.open.toFixed(1)}; ${KIND_NAMES.save}: ${hour.perMinute.save.toFixed(2)}; ${hour.readers} feed readers, each checking for changes every ${hour.checksEvery} minutes. ${plan.length} planned over ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
 
 zero = performance.now();
 const length = minutes * 60_000;
@@ -335,7 +353,7 @@ const copying = fullCopy(length);
 const fire = (p: Planned) => {
   if (p.kind === "search") void asMember("search", p.at, aSearch());
   else if (p.kind === "open") void asMember("open", p.at, `/listings/${pick() < 0.85 ? one(population.forSale) : one(population.sold.length ? population.sold : population.forSale)}`);
-  else if (p.kind === "changes") void whatChanged(p.at, p.n);
+  else if (p.kind === "check") void whatChanged(p.at, p.reader ?? p.n);
   else aSave(p.at);
 };
 let minute = 0;
@@ -352,7 +370,8 @@ for (const p of plan) {
 await sleep(Math.max(0, length - now()));
 // Everything has been sent. What is still out is given the longest wait, and no more.
 for (const from = now(); now() - from < waitMs + 5000 && (samples.some((s) => s.outcome === "not answered" && s.kind !== "copy") || waiting.length > 0); ) await sleep(250);
-for (const planned of waiting.splice(0)) samples.push({ kind: "save", planned, sent: now(), finished: null, outcome: "not answered", said: "no browser page came free" });
+for (const planned of waiting.splice(0)) samples.push({ kind: "save", planned, sent: null, finished: null, outcome: "never sent", said: "no browser page came free" });
+for (const sample of samples) if (sample.outcome === "not answered" && sample.sent === null) Object.assign(sample, { outcome: "never sent", said: "its page was still opening when the run ended" });
 const copied = await Promise.race([copying, sleep(waitMs).then(() => null)]);
 clearInterval(probing);
 clearInterval(lagging);
@@ -361,7 +380,7 @@ await browser.close();
 
 // ---- What is written down ----
 
-const kinds = [...PLANNED_KINDS, "copy"] as Kind[];
+const kinds = KINDS;
 const results = Object.fromEntries(kinds.map((kind) => [kind, summarize(samples.filter((s) => s.kind === kind), TARGETS[kind])]));
 const everyMinute = { search: byMinute(samples.filter((s) => s.kind === "search"), minutes, TARGETS.search), open: byMinute(samples.filter((s) => s.kind === "open"), minutes, TARGETS.open) };
 const probed = Object.fromEntries(
@@ -376,7 +395,7 @@ const record = {
   url,
   note,
   player: { machine: `${os.cpus()[0]?.model ?? "unknown"}, ${os.cpus().length} cores`, node: process.version, browsers, longestWaitSeconds: waitMs / 1000, fellBehindByAtMostMs: Math.round(behind), openFiles: Number.isFinite(openFiles) ? openFiles : "unlimited", warning: tooFew },
-  played: { minutes, times, seed, subscribers: population.subscribers, listings: population.listings, atWork: hour.atWork, readers: hour.readers, perMinute: hour.perMinute, planned: plan.length },
+  played: { minutes, times, seed, subscribers: population.subscribers, listings: population.listings, atWork: hour.atWork, readers: hour.readers, checksEvery: hour.checksEvery, perMinute: hour.perMinute, planned: plan.length },
   signIns,
   results,
   everyMinute,
@@ -395,18 +414,20 @@ const lines = [
   `Played ${record.when.slice(0, 16).replace("T", " ")} UTC for ${minutes} ${minutes === 1 ? "minute" : "minutes"} against ${url}.${note ? ` ${note}` : ""}`,
   `The installation held ${population.listings.toLocaleString("en-US")} listings. ${hour.atWork.toLocaleString("en-US")} members were to be at work, and ${hour.readers === 1 ? "one outside system was" : `${hour.readers} outside systems were`} reading the feed. One reader took a full copy of the listings from the start: ${copied === null ? `it had read ${results.copy.answered} pages of 200 when the run ended` : `${results.copy.answered} pages of 200, finished after ${copied.toFixed(0)} seconds`}.`,
   "",
-  "Every request but the full copy's was sent at a moment fixed beforehand, answered or not, and is timed from that moment, in seconds. Within target counts those answered; the targets are assumptions, and these are measurements, not pass marks.",
+  "Searches, listings opened, saves and readers' checks were each begun at a moment fixed beforehand, answered or not, and are timed from that moment, in seconds. A page of the feed is timed from when it was asked for. Within target counts those answered; the targets are assumptions, and these are measurements, not pass marks.",
   "",
-  "| | A minute | Planned | Sent late | Answered | Refused | Failed | Timed out | Not answered | Middle | 95 in 100 within | 99 in 100 within | Slowest | Within target |",
-  "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+  "| | A minute | Planned | Sent late | Never sent | Answered | Refused | Failed | Timed out | Not answered | Middle | 95 in 100 within | 99 in 100 within | Slowest | Within target |",
+  "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
   ...kinds.map((kind) => {
     const r = results[kind];
-    const rate = kind === "copy" ? "as answered" : hour.perMinute[kind].toFixed(kind === "search" || kind === "open" ? 0 : 2);
-    return `| ${KIND_NAMES[kind]} | ${rate} | ${r.planned} | ${r.sentLate} | ${r.answered} | ${r.refused} | ${r.failed} | ${r.timedOut} | ${r.notAnswered} | ${seconds(r.ms.middle)} | ${seconds(r.ms.p95)} | ${seconds(r.ms.p99)} | ${seconds(r.ms.slowest)} | ${r.withinTarget} of ${r.answered} (${TARGETS[kind] / 1000} s) |`;
+    const rate = kind === "copy" || kind === "checkPage" ? "as they come" : hour.perMinute[kind].toFixed(kind === "search" || kind === "open" ? 0 : 2);
+    return `| ${KIND_NAMES[kind]} | ${rate} | ${r.planned} | ${r.sentLate} | ${r.neverSent} | ${r.answered} | ${r.refused} | ${r.failed} | ${r.timedOut} | ${r.notAnswered} | ${seconds(r.ms.middle)} | ${seconds(r.ms.p95)} | ${seconds(r.ms.p99)} | ${seconds(r.ms.slowest)} | ${r.withinTarget === null ? "no target" : `${r.withinTarget} of ${r.answered} (${TARGETS[kind]! / 1000} s)`} |`;
   }),
   "",
   ...kinds.flatMap((kind) => (Object.keys(results[kind].refusals).length ? [`- ${KIND_NAMES[kind]}, not answered as asked: ${Object.entries(results[kind].refusals).map(([what, n]) => `${what} (${n})`).join(", ")}.`] : [])),
-  `- Sent late means the player itself fell behind by more than a tenth of a second; a save is late when no browser page was free for it. The player's own clock fell behind by at most ${Math.round(behind)} ms.`,
+  `- Sent late: sent more than a tenth of a second after its moment. For a search, a listing or a check that means the player fell behind; its own clock fell behind by at most ${Math.round(behind)} ms. For a save it means the member's page was still busy with the save before.`,
+  "- Never sent: the page a save is made from did not open, or no page came free. These were planned and are counted, but nothing was submitted, so they are not refusals.",
+  ...(pagesOfChecks.length ? [`- A reader's check asks what changed and then for the changed listings, fifty at a time: ${(pagesOfChecks.reduce((a, b) => a + b, 0) / pagesOfChecks.length).toFixed(1)} pages a check on average, ${Math.max(...pagesOfChecks)} at most. It is timed as a whole and has no target; the target is for one page.`] : []),
   ...(tooFew ? [`- **${tooFew}**`] : []),
   `- Signing in: ${signIns.signedIn} of ${signIns.asked} members signed in, ${browsers} at a time, before the run began; the middle one took ${seconds(signIns.ms.middle)} s and the slowest ${seconds(signIns.ms.slowest)} s.${signIns.refused ? ` ${signIns.refused} could not: ${firstRefusal}` : ""}`,
   "",
