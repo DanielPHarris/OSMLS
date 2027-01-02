@@ -36,7 +36,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium, type BrowserContext, type Page } from "@playwright/test";
-import { KINDS, KIND_NAMES, TARGETS, busyHour, byMinute, percentile, random, schedule, summarize, type Kind, type Outcome, type Planned, type Sample } from "./load-plan";
+import { KINDS, KIND_NAMES, TARGETS, busyHour, byMinute, canStillBeSent, percentile, random, schedule, summarize, writeOffUnsent, type Kind, type Outcome, type Planned, type Sample } from "./load-plan";
 import type { Population } from "./load-population";
 
 // ---- What was asked for ----
@@ -130,7 +130,9 @@ const begin = (kind: Kind, planned: number, sent: number | null = now()): Sample
   samples.push(sample);
   return sample;
 };
-const end = (sample: Sample, outcome: Outcome, said?: string) => Object.assign(sample, { finished: now(), outcome, ...(said ? { said } : {}) });
+/** Set when the results are about to be written. What happens after that, such as a page failing as its browser is shut, changes nothing. */
+let closed = false;
+const end = (sample: Sample, outcome: Outcome, said?: string) => (closed ? sample : Object.assign(sample, { finished: now(), outcome, ...(said ? { said } : {}) }));
 
 /** Asks for one address and reads the whole answer. */
 async function get(address: string, headers: Record<string, string>): Promise<{ outcome: Outcome; said?: string; body: string }> {
@@ -265,11 +267,15 @@ async function prepare(saver: Saver): Promise<{ key: string; price: number } | n
 }
 const waiting: number[] = [];
 const free: Saver[] = [];
+/** Set when the run's results are closed. No page is opened for another save after that. */
+let over = false;
 /** A save is the click on "Save changes" until the listing's own page shows the new price. */
 async function save(saver: Saver, planned: number) {
   // Not sent yet: a save waiting for its member's page has no moment of sending, and may never have one.
   const sample = begin("save", planned, null);
   const form = await saver.ready;
+  // The run can end, and this save be written down as never sent, while its page is still opening. Nothing is submitted after that.
+  if (!canStillBeSent(sample)) return;
   if (!form) Object.assign(sample, { outcome: "never sent", said: "the edit page did not open" });
   else {
     // Sent now: later than planned if this member's page was still busy with the save before.
@@ -286,6 +292,7 @@ async function save(saver: Saver, planned: number) {
       end(sample, (error as Error).name === "TimeoutError" ? "timed out" : "failed", (error as Error).name === "TimeoutError" ? undefined : "the page broke");
     }
   }
+  if (over) return;
   saver.ready = prepare(saver);
   const next = waiting.shift();
   if (next === undefined) free.push(saver);
@@ -371,11 +378,13 @@ await sleep(Math.max(0, length - now()));
 // Everything has been sent. What is still out is given the longest wait, and no more.
 for (const from = now(); now() - from < waitMs + 5000 && (samples.some((s) => s.outcome === "not answered" && s.kind !== "copy") || waiting.length > 0); ) await sleep(250);
 for (const planned of waiting.splice(0)) samples.push({ kind: "save", planned, sent: null, finished: null, outcome: "never sent", said: "no browser page came free" });
-for (const sample of samples) if (sample.outcome === "not answered" && sample.sent === null) Object.assign(sample, { outcome: "never sent", said: "its page was still opening when the run ended" });
+over = true;
+writeOffUnsent(samples, "its page was still opening when the run ended");
 const copied = await Promise.race([copying, sleep(waitMs).then(() => null)]);
 clearInterval(probing);
 clearInterval(lagging);
 for (const from = now(); ran.length < during.length && now() - from < 30 * 60_000; ) await sleep(1000);
+closed = true;
 await browser.close();
 
 // ---- What is written down ----

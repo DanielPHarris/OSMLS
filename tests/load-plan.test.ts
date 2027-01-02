@@ -4,7 +4,7 @@
  * installation and is not part of the checks.
  */
 import { describe, expect, it } from "vitest";
-import { busyHour, byMinute, percentile, readersFor, schedule, summarize, type Outcome, type Sample } from "../bench/load-plan";
+import { busyHour, byMinute, canStillBeSent, percentile, readersFor, schedule, summarize, writeOffUnsent, type Outcome, type Sample } from "../bench/load-plan";
 
 describe("the busiest hour", () => {
   it("is what the assumptions say for 1,000 and for 15,000 subscribers", () => {
@@ -112,6 +112,18 @@ describe("what is said about a run", () => {
     );
     expect(summary).toMatchObject({ planned: 3, sentLate: 1, neverSent: 2, answered: 1, refused: 0, notAnswered: 0 });
     expect(summary.refusals).toEqual({ "the edit page did not open": 2 });
+  });
+
+  it("writes off at the end what was never sent, and lets none of it be sent afterwards", () => {
+    // Three saves when the run ends: one whose page is still opening, one submitted and not yet answered, one answered.
+    const [opening, submitted, done] = [asked(1000, null, null, "not answered"), asked(2000, 2100, null, "not answered"), asked(3000, 3000, 3400, "answered")];
+    expect([opening, submitted, done].map(canStillBeSent)).toEqual([true, false, false]);
+    expect(writeOffUnsent([opening, submitted, done], "its page was still opening when the run ended")).toBe(1);
+    expect(opening).toMatchObject({ outcome: "never sent", sent: null, finished: null, said: "its page was still opening when the run ended" });
+    // The page turning up late changes nothing: the save may no longer be sent, so what was written stands.
+    expect(canStillBeSent(opening)).toBe(false);
+    expect([submitted.outcome, done.outcome]).toEqual(["not answered", "answered"]);
+    expect(writeOffUnsent([opening, submitted, done], "again")).toBe(0);
   });
 
   it("counts everything planned, whatever became of it", () => {

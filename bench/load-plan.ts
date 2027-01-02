@@ -150,6 +150,21 @@ export type Sample = {
   said?: string;
 };
 
+/** Whether something planned may still be sent: only while it has neither been sent nor been written down as anything else. */
+export const canStillBeSent = (sample: Sample) => sample.outcome === "not answered" && sample.sent === null;
+
+/**
+ * At the end of a run, whatever was planned and has still not been sent never will be, and is written down so.
+ * Returns how many there were. After this the player sends none of them, however late the page one was
+ * waiting for turns up: a run's results do not change once they are written, and nothing is done to the
+ * installation in their name afterwards.
+ */
+export function writeOffUnsent(samples: Sample[], said: string): number {
+  const unsent = samples.filter(canStillBeSent);
+  for (const sample of unsent) Object.assign(sample, { outcome: "never sent", said });
+  return unsent.length;
+}
+
 /** The value below which `share` of the numbers fall (nearest rank). */
 export function percentile(sorted: readonly number[], share: number): number | null {
   if (sorted.length === 0) return null;
