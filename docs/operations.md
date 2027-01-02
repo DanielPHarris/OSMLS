@@ -153,7 +153,8 @@ docker compose run --rm backup pnpm media:claim   # the same, for the Docker Com
 
 **Where and how often.** `pnpm backup` writes to `BACKUP_DIR` on the same machine
 and keeps the newest `BACKUP_KEEP` complete backups (14 unless set). The Docker
-Compose setup runs it once a day. Until an installation sets up a copy somewhere
+Compose setup runs it when it starts and then once a day, each a day after the
+last one began, however long that one took. Until an installation sets up a copy somewhere
 else, losing the disk loses the backups with the data. Encrypting backups is not
 done: it is possible, and is left out by choice.
 
@@ -179,9 +180,10 @@ BACKUP_FETCH_COMMAND='cp -R "/mnt/elsewhere/$OSMLS_BACKUP_NAME/." "$OSMLS_FETCH_
   and is given `OSMLS_BACKUP_NAME`; the first is also given `OSMLS_BACKUP_DIR`, the
   backup's folder, and the second `OSMLS_FETCH_DIR`, the empty folder to fill.
 - **What your tool needs is yours to give it,** such as its own settings or
-  credentials. The commands are not given `BETTER_AUTH_SECRET`, `DATABASE_URL` or
-  `SMTP_URL`. Their output goes to the backup command's own output and is not
-  recorded by OSMLS.
+  credentials. The commands are not given the application's own secrets:
+  `BETTER_AUTH_SECRET`, `DATABASE_URL`, `OSMLS_DB_PASSWORD`, `SMTP_URL`,
+  `AI_API_KEY`, `DEMO_PASSWORD` and `TEST_DATABASE_URL`. Their output goes to the
+  backup command's own output and is not recorded by OSMLS.
 - **A copy that fails takes nothing from the backup.** The backup is complete and
   recorded before the copy begins, and stays. `pnpm backup` then exits with an
   error, so that whatever runs it can tell.
@@ -191,8 +193,12 @@ BACKUP_FETCH_COMMAND='cp -R "/mnt/elsewhere/$OSMLS_BACKUP_NAME/." "$OSMLS_FETCH_
   [Monitoring](#monitoring) are. Setting only one of the two commands counts as a
   copy that failed. An installation with neither set is told nothing: the screen
   says that no copy is kept elsewhere.
-- **Set it up, then run `pnpm backup` once** and read what it says. Until a copy
-  has been made and checked, one is overdue.
+- **Set it up, then run `pnpm backup` once** and read what it says. A copy is
+  overdue when none has been made and checked for 26 hours, counted, until the
+  first one, from the first thing this installation recorded. So on an
+  installation that has been running longer than that, a copy is overdue as soon
+  as the two commands are set and until the first copy is made; on a new one, not
+  until 26 hours have passed.
 - **It needs room and time.** The copy is brought back beside the backups, so
   `BACKUP_DIR` needs room for one more backup while it is checked; it is deleted
   afterwards. One backup and its copy run at a time, and the next backup waits for

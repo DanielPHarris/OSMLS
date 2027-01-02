@@ -85,13 +85,14 @@ services:
   # Backs up the database and the files together when it starts and once a day.
   # They stay on this machine unless BACKUP_COPY_COMMAND and BACKUP_FETCH_COMMAND
   # are set in .env, which copy each backup elsewhere and bring the copy back to
-  # be checked (docs/operations.md). Those commands run in this container.
+  # be checked (docs/operations.md). Those commands run in this container. Each
+  # backup begins a day after the last one began, however long that one took.
   backup:
     <<: *osmls
     depends_on:
       app:
         condition: service_healthy
-    command: ["sh", "-c", "while true; do pnpm backup; sleep 86400; done"]
+    command: ["sh", "scripts/daily-backup.sh"]
 
 volumes:
   database:

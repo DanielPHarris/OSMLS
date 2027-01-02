@@ -21,6 +21,7 @@ import { db } from "../src/db";
 import { jobRun, member, operatingCondition, savedSearch } from "../src/db/schema";
 import { setAlertFrequency } from "../src/lib/alerts";
 import { checkBackup, knownMigrations } from "../src/lib/backup";
+import { NOT_PASSED_ON } from "../src/lib/backup-copy";
 import { createListing, updateListing } from "../src/lib/listings";
 import { MailError } from "../src/lib/mail";
 import { createSavedSearch } from "../src/lib/saved-work";
@@ -358,21 +359,35 @@ describe("a copy of each backup, kept somewhere else", () => {
     expect(Date.now() - began).toBeLessThan(45_000);
   }, 180_000);
 
-  it("is run without the application's own secrets, and is told which backup", async () => {
-    const seen = path.join(work, "what-the-command-was-given");
-    set(`env > "${seen}" && ${COPY}`, FETCH);
-    const secretBefore = process.env.BETTER_AUTH_SECRET;
-    process.env.BETTER_AUTH_SECRET = "a-secret-that-must-not-be-passed-on";
+  it("is run without the application's own secrets, in both commands, and each is told which backup", async () => {
+    const [copySaw, fetchSaw] = [path.join(work, "what-the-copy-command-was-given"), path.join(work, "what-the-fetch-command-was-given")];
+    set(`env > "${copySaw}" && ${COPY}`, `env > "${fetchSaw}" && ${FETCH}`);
+    // Each secret is given a value of its own, so that one passed on under another name would still be found.
+    const before = Object.fromEntries(NOT_PASSED_ON.map((name) => [name, process.env[name]]));
+    const restore = () => {
+      for (const name of NOT_PASSED_ON) {
+        if (before[name] === undefined) delete process.env[name];
+        else process.env[name] = before[name];
+      }
+    };
+    // The test's own database address is among them, and the records are written through it: it is kept as it is.
+    for (const name of NOT_PASSED_ON) if (name !== "DATABASE_URL") process.env[name] = `not-to-be-passed-on-${name}`;
     try {
-      const { made } = await backUp(start);
-      const given = readFileSync(seen, "utf8");
-      expect(given).toContain(`OSMLS_BACKUP_NAME=${made.name}`);
-      expect(given).toContain(`OSMLS_BACKUP_DIR=${made.dir}`);
-      expect(given).not.toMatch(/^(BETTER_AUTH_SECRET|DATABASE_URL|SMTP_URL)=/m);
-      expect(given).not.toContain("a-secret-that-must-not-be-passed-on");
+      const { made, copy } = await backUp(start);
+      expect(copy.outcome).toBe("made");
+      for (const [saw, folder] of [[copySaw, `OSMLS_BACKUP_DIR=${made.dir}`], [fetchSaw, "OSMLS_FETCH_DIR="]] as const) {
+        const given = readFileSync(saw, "utf8");
+        expect(given).toContain(`OSMLS_BACKUP_NAME=${made.name}`);
+        expect(given).toContain(folder);
+        for (const name of NOT_PASSED_ON) expect(given).not.toMatch(new RegExp(`^${name}=`, "m"));
+        expect(given).not.toContain("not-to-be-passed-on-");
+        expect(given).not.toContain(process.env.DATABASE_URL!);
+        // What the operator's own tool may need is still there.
+        expect(given).toMatch(/^PATH=/m);
+      }
+      expect([...NOT_PASSED_ON].sort()).toEqual(["AI_API_KEY", "BETTER_AUTH_SECRET", "DATABASE_URL", "DEMO_PASSWORD", "OSMLS_DB_PASSWORD", "SMTP_URL", "TEST_DATABASE_URL"]);
     } finally {
-      if (secretBefore === undefined) delete process.env.BETTER_AUTH_SECRET;
-      else process.env.BETTER_AUTH_SECRET = secretBefore;
+      restore();
     }
   }, 180_000);
 

@@ -52,8 +52,13 @@ export class CopyError extends Error {
 /** The longest either command may run. One that has not ended by then is stopped, and the copy has failed. */
 export const COPY_COMMAND_LIMIT = 12 * 60 * 60 * 1000;
 
-// The application's own secrets are no business of a copying tool, and are kept out of what it is given.
-const NOT_PASSED_ON = ["BETTER_AUTH_SECRET", "DATABASE_URL", "SMTP_URL"];
+/**
+ * The application's own secrets. They are no business of a copying tool, and are kept out of what either
+ * command is given: the secret that signs sessions, the database's address and password, the mail server's
+ * address, which can hold a password, the key for the AI provider, and the demonstration's password. A
+ * setting added later that holds a secret belongs in this list.
+ */
+export const NOT_PASSED_ON = ["BETTER_AUTH_SECRET", "DATABASE_URL", "TEST_DATABASE_URL", "OSMLS_DB_PASSWORD", "SMTP_URL", "AI_API_KEY", "DEMO_PASSWORD"] as const;
 
 /** Runs one of the operator's commands. Its output goes where this process's goes, for the operator's log, and nowhere else. */
 function run(command: string, given: Record<string, string>, limit: number): Promise<{ ended: "ok" } | { ended: "error"; code: number | null } | { ended: "stopped" }> {
