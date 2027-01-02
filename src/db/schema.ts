@@ -1154,7 +1154,7 @@ export const jobRun = pgTable(
     Tasks: jsonb().$type<RunTask[]>().notNull(),
   },
   (t) => [
-    check("OsmlsJobRun_Job_valid", sql.raw(`"Job" IN ('scheduled', 'backup')`)),
+    check("OsmlsJobRun_Job_valid", sql.raw(`"Job" IN ('scheduled', 'backup', 'copy')`)),
     check("OsmlsJobRun_Outcome_valid", sql.raw(`"Outcome" IN ('Succeeded', 'Failed', 'Skipped')`)),
     index("OsmlsJobRun_latest").on(t.Job, t.FinishedAt),
   ],

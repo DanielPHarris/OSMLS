@@ -28,7 +28,7 @@ export default async function OperationsPage() {
   // Null for anyone who does not manage settings: the screen does not exist for them.
   const status = await getOperationsStatus(current);
   if (!status) notFound();
-  const { readiness, scheduled, backup, conditions } = status;
+  const { readiness, scheduled, backup, copy, conditions } = status;
   return (
     <div className="space-y-6">
       <div>
@@ -106,6 +106,35 @@ export default async function OperationsPage() {
         )}
         <p className="text-sm">{backup.lastSuccessful ? `Last successful backup: ${formatDateTime(backup.lastSuccessful.FinishedAt)}.` : "No backup has succeeded yet."}</p>
         {backup.last && backup.last.Outcome === "Failed" && <p className="text-sm">The latest backup, at {formatDateTime(backup.last.FinishedAt)}, failed.</p>}
+        <div className="space-y-2" data-testid="backup-copy">
+          {copy.overdue && (
+            <Message tone="attention" role="alert">
+              A copy of the backups elsewhere is overdue.
+            </Message>
+          )}
+          {copy.setUp === "no" ? (
+            <p className="text-sm">No copy of the backups is kept elsewhere by this installation, so losing this machine&apos;s disk would lose them with the data.</p>
+          ) : (
+            <>
+              {copy.setUp === "incomplete" && (
+                <p className="text-sm">
+                  Only one of the two commands for keeping a copy elsewhere is set (BACKUP_COPY_COMMAND and BACKUP_FETCH_COMMAND), so no copy is being made.
+                </p>
+              )}
+              <p className="text-sm">
+                {copy.lastSuccessful
+                  ? `Last copy elsewhere, brought back and checked: ${formatDateTime(copy.lastSuccessful.FinishedAt)}.`
+                  : "No copy elsewhere has been made and checked yet."}
+              </p>
+              {copy.last && copy.last.Outcome === "Failed" && (
+                <>
+                  <p className="text-sm">The latest copy, at {formatDateTime(copy.last.FinishedAt)}, failed. The backup it was of is not affected.</p>
+                  <Tasks run={copy.last} />
+                </>
+              )}
+            </>
+          )}
+        </div>
         <p className="text-sm">
           {status.mediaFolder === "this-database"
             ? "The media folder has been given to this database, so backup runs delete files that no record refers to."

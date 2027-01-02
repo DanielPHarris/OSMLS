@@ -78,8 +78,9 @@ with synthetic data, and no backups are arranged for it. The backup and
 restore mechanism is proved locally, by a drill in the test suite that destroys a
 database and its files and restores them. That shows the mechanism works. It does
 not show that any installation is protected: whether backups run, where they are
-kept, and whether they are copied elsewhere and encrypted are for the installation
-to arrange.
+kept, and whether they are encrypted are for the installation to arrange. A copy
+of each backup elsewhere is made and checked only where the installation has set
+one up (see "A copy somewhere else" below).
 
 ```bash
 pnpm backup                                             # one backup, into BACKUP_DIR (default ./data/backups)
@@ -152,9 +153,55 @@ docker compose run --rm backup pnpm media:claim   # the same, for the Docker Com
 
 **Where and how often.** `pnpm backup` writes to `BACKUP_DIR` on the same machine
 and keeps the newest `BACKUP_KEEP` complete backups (14 unless set). The Docker
-Compose setup runs it once a day. Copying backups off the machine and encrypting
-them are not done: both are possible and are left out by choice.
-Until an installation does both, losing the disk loses the backups with the data.
+Compose setup runs it once a day. Until an installation sets up a copy somewhere
+else, losing the disk loses the backups with the data. Encrypting backups is not
+done: it is possible, and is left out by choice.
+
+**A copy somewhere else.** Set two commands, and `pnpm backup` copies each backup
+that succeeds to wherever you keep copies, and shows that the copy is good:
+
+```bash
+# in the settings file: both, or neither
+BACKUP_COPY_COMMAND='cp -R "$OSMLS_BACKUP_DIR" "/mnt/elsewhere/$OSMLS_BACKUP_NAME"'
+BACKUP_FETCH_COMMAND='cp -R "/mnt/elsewhere/$OSMLS_BACKUP_NAME/." "$OSMLS_FETCH_DIR"'
+```
+
+- **The first copies the backup; the second brings the copy back.** A copy command
+  that ends without an error shows only that the command ended. It does not show
+  that the place it copied to holds a backup that can be restored. So OSMLS then
+  runs the second command, which must fill an empty folder with what the backup's
+  folder held, and checks what came back exactly as `pnpm backup:check` does. It
+  must also be the very backup that was just made, not an older one. Only then is
+  the copy recorded as made.
+- **Where it goes, and with what, is yours.** OSMLS talks to no storage service.
+  The examples copy to a disk mounted from another machine; any tool that copies a
+  folder somewhere and can bring it back will do. Each command is run by the shell
+  and is given `OSMLS_BACKUP_NAME`; the first is also given `OSMLS_BACKUP_DIR`, the
+  backup's folder, and the second `OSMLS_FETCH_DIR`, the empty folder to fill.
+- **What your tool needs is yours to give it,** such as its own settings or
+  credentials. The commands are not given `BETTER_AUTH_SECRET`, `DATABASE_URL` or
+  `SMTP_URL`. Their output goes to the backup command's own output and is not
+  recorded by OSMLS.
+- **A copy that fails takes nothing from the backup.** The backup is complete and
+  recorded before the copy begins, and stays. `pnpm backup` then exits with an
+  error, so that whatever runs it can tell.
+- **You are told.** A copy that failed, and no good copy for longer than
+  `BACKUP_COPY_OVERDUE_HOURS` (26 unless set), are each recorded, shown on the
+  Operations screen and emailed as the other conditions under
+  [Monitoring](#monitoring) are. Setting only one of the two commands counts as a
+  copy that failed. An installation with neither set is told nothing: the screen
+  says that no copy is kept elsewhere.
+- **Set it up, then run `pnpm backup` once** and read what it says. Until a copy
+  has been made and checked, one is overdue.
+- **It needs room and time.** The copy is brought back beside the backups, so
+  `BACKUP_DIR` needs room for one more backup while it is checked; it is deleted
+  afterwards. One backup and its copy run at a time, and the next backup waits for
+  them. A command that has not ended after 12 hours is stopped, and the copy has
+  failed.
+- **Old copies are not deleted by OSMLS.** `BACKUP_KEEP` is for this machine's
+  backups. How many copies are kept elsewhere is for that place to settle.
+- **In the Docker Compose setup** the commands run inside the `backup` container,
+  so the tool and the place it copies to must be reachable from there.
 
 **What a restore loses.** Everything since the last completed backup. There is no
 point-in-time recovery.
@@ -176,8 +223,8 @@ ones on the `PATH` are another version, as on many developers' machines, the sam
 tools are run from the PostgreSQL Docker image of the server's version;
 `OSMLS_PG_TOOLS=path` or `=docker` settles it without looking.
 
-Not included: copying backups off the machine, encrypting them, point-in-time
-recovery, and restoring part of a backup.
+Not included: encrypting backups, deleting old copies kept elsewhere,
+point-in-time recovery, and restoring part of a backup.
 
 A backup is for carrying on with OSMLS. For an MLS that is leaving, see
 [the full export](data-exchange.md#taking-everything-out-the-full-export).
@@ -218,6 +265,8 @@ emailed to the address in `OPS_EMAIL`:
 | --- | --- | --- |
 | Backup overdue | No backup has succeeded in 26 hours (`BACKUP_OVERDUE_HOURS`) | A backup succeeds |
 | Backup failed | The latest backup run recorded a failure | A backup succeeds |
+| Copy of the backup elsewhere overdue | A copy elsewhere is set up, and none has been made and checked in 26 hours (`BACKUP_COPY_OVERDUE_HOURS`) | A copy is made and checked |
+| Copy of the backup elsewhere failed | The latest copy could not be made, could not be brought back, or was not the whole backup when it was | A copy is made and checked |
 | Scheduled run failed | A task of the run did not finish | A later run's tasks all finish |
 | Alerts failing | At least one alert email was refused, may not have arrived, was paused after repeated failures, or could not be prepared | A later run sends at least one alert with none failing |
 | Media folder not writable | Photos and documents cannot be stored | They can |
@@ -247,7 +296,8 @@ emailed to the address in `OPS_EMAIL`:
 **Status screen.** Staff who hold "Manage settings" have an **Operations**
 screen: what is recorded as wrong and when it was last emailed, each readiness
 check, the last scheduled run with each task's outcome, the last successful
-backup, and whether the media folder has been given to this database. It does
+backup, whether a copy of the backups is kept elsewhere and when one was last
+made and checked, and whether the media folder has been given to this database. It does
 not exist for anyone else.
 
 **Server errors.** Each server error the application did not handle writes one
