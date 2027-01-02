@@ -357,5 +357,49 @@ minutes, works only in databases named `osmls_bench_*` on the server in
 `DATABASE_URL`, and writes `bench/results/`. The checks run it small, to show
 that it works and that its counts agree. They hold it to no speed.
 
-Not included: any change to how listing changes are committed, load through the
-web server, how fast searches and reports are, and a measurement on a server.
+Not included: any change to how listing changes are committed, how fast searches
+and reports are, and a measurement on a server.
+
+### Playing the busiest hour
+
+A second tool plays the busiest hour of an MLS through the web server: members
+searching, opening listings and saving changes, and outside systems reading the
+feed, all at once. **No result from it is published here.** It has been run only
+on a developer's machine, which says nothing about a server.
+
+- **What it plays is assumed.** No MLS has published how many searches its
+  members make in an hour. The rates are in `bench/load-plan.ts`, each with what
+  it rests on: one subscriber in ten at work, 60 searches a minute for 1,000
+  subscribers, two listings opened for each search, five outside systems
+  reading the feed and each checking for changes every fifteen minutes, and so
+  on. A real MLS's own
+  figures should replace them.
+- **Requests are sent at moments fixed beforehand,** whether or not earlier ones
+  have been answered, and each is timed from its moment. A tool that waited for
+  each answer would slow down with the installation, and the waiting it was
+  there to find would not be counted. The results say how many requests were
+  planned, sent late, never sent, answered, refused, failed, timed out and never
+  answered, with the times.
+- **Signing in and saving are done in real browser pages,** because they go
+  through the application's own forms. The rest are plain requests.
+- **It is only for invented data.** It signs in as members and changes the
+  prices of their listings. The preparation refuses an installation with any
+  member whose address does not end in `.example`.
+
+To run it, against an installation of invented data that is already running:
+
+1. `pnpm load:population`, with `DATABASE_URL` naming that installation's
+   database. It writes `data/load/population.json`: the members at work, the
+   listings to open and change, and the keys of feed readers, which it adds to
+   the installation. The file holds those keys, and `data/` is not committed.
+2. `LOAD_PASSWORD=… pnpm load --url https://… --minutes 60`, from any machine
+   that can reach the installation. `LOAD_PASSWORD` is the password the invented
+   members share. It needs the browser the checks use:
+   `pnpm exec playwright install chromium`.
+
+The player cannot see the server's processor, memory or disk. Give it a command
+for each with `--probe`, and a command to run meanwhile, such as a backup, with
+`--during`; the comment at the top of `bench/load.ts` has every option. Raise
+the limit on open files first (`ulimit -n 10240`), on the server as well: each
+request not yet answered holds a connection open. Results are written to
+`data/load/results/`.

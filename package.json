@@ -25,6 +25,8 @@
     "media:claim": "tsx --env-file-if-exists=.env scripts/claim-media.ts",
     "restore": "tsx --env-file-if-exists=.env scripts/restore.ts",
     "measure": "tsx --env-file-if-exists=.env bench/measure.ts",
+    "load": "tsx --env-file-if-exists=.env bench/load.ts",
+    "load:population": "tsx --env-file-if-exists=.env bench/load-population.ts",
     "test": "pnpm test:db && vitest run",
     "test:e2e": "pnpm test:db && playwright test",
     "test:db": "tsx --env-file-if-exists=.env scripts/prepare-test-db.ts"
